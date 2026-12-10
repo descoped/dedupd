@@ -50,6 +50,11 @@ jobs:
             command -v "$tool" >/dev/null || brew install "$tool"
           done
 
+      # The app's window is wider than the screen some of these machines have;
+      # buttons then lie outside it, and the layout aborts.
+      - name: Make the screen big enough for the window
+        run: swift macos-app/scripts/runner-screen.swift
+
       # Signed to run locally, without the team's certificate. The hardened
       # runtime would then refuse to load Sparkle, so it is off for this run.
       - name: Run the UI tests
