@@ -30,7 +30,7 @@ struct ModelNameCell: View {
     var body: some View {
         HStack(spacing: 6) {
             names
-                .opacity(fit?.state == .tooLarge ? 0.55 : 1)
+                .opacity(fit?.state.isDimmed == true ? 0.55 : 1)
             if let fit {
                 FitMark(fit: fit)
             }

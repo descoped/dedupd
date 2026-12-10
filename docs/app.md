@@ -53,14 +53,17 @@ The search list marks your favorites with a star.
 
 ### What fits this Mac
 
-dedupd reads the Mac's chip, its memory and how much of the memory macOS lets the GPU use, and judges each model by
-the size of its weights against that:
+This is in the source and comes with the next release; version 0.4.0 does not have it.
+
+dedupd reads the Mac's chip, its memory and how much of the memory macOS lets the GPU use. It judges each model by
+the size of its weights against that, and by what the model is for:
 
 | Mark | Meaning |
 |---|---|
 | (none) | The weights take at most four fifths of what the GPU may use, which leaves room for the context |
 | **Tight** | It can be loaded, with little left for the context |
 | **Too large** | The weights are more than the GPU may use. The row is dimmed; it can still be downloaded |
+| **Unsupported** | A kind of model that Bionic and Ollama are not known to run: image, video or speech generation and recognition, and others. The row is dimmed; the Hugging Face cache can still hold it for the tools that do |
 | **Recommended** | Of several quantizations that fit, the balance of size and quality: `Q4_K_M` first, then its neighbours |
 
 Only the exceptions are marked, with the reason in the mark's tooltip. The marks are in the variant lists of
@@ -68,6 +71,9 @@ Discover and the Library and beside the model's name in both tables. A search re
 mark is an estimate from the model's number of parameters, and a result without that number is not marked. A row
 also says when the disk has not enough free space for what is left to download. The Daemon screen shows what was
 read of the Mac, and `dedupd apps` prints it.
+
+The kind is the task Hugging Face states for the model (for a GGUF without one, its architecture). A model whose
+kind is not stated is judged by its format and size only.
 
 The verdict is an estimate. How much memory a model needs beyond its weights depends on the context length it is run
 with, and dedupd does not run a model to find out. It judges one Mac; running one model across two is not covered.

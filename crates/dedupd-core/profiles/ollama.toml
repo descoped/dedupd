@@ -18,11 +18,13 @@ id = "clone"
 built = true
 cost = "none"
 formats = ["gguf"]
+kinds = ["language", "embedding"]
 says = "Shares the stored file"
 tested = ["0.40.16"]
 
 [method.unless]
 split = "Ollama cannot use a GGUF that is split into parts"
+draft = "A draft model helps another one; Ollama does not run it by itself"
 
 # An MLX weights file as a clone with only its index rewritten (the
 # `ollama_mlx` module; spikes/ollama_mlx_shared_clone.py shows why it works).
@@ -35,6 +37,7 @@ built = true
 needs_app = true
 cost = "megabytes"
 formats = ["mlx"]
+kinds = ["language", "embedding"]
 bits = [4, 8]
 says = "Shares the stored files; only the index of each weights file is new"
 tested = ["0.40.16"]

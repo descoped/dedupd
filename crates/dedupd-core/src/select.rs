@@ -57,7 +57,7 @@ fn is_projector(path: &str) -> bool {
 
 /// A small model that helps another one answer faster (speculative
 /// decoding), not a model to run by itself.
-fn is_draft(path: &str) -> bool {
+pub(crate) fn is_draft(path: &str) -> bool {
     let group = gguf_group(&file_name(path).to_lowercase());
     group.starts_with("mtp-") || group.ends_with("-draft")
 }

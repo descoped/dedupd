@@ -314,6 +314,8 @@ pub enum FitState {
     Tight,
     /// More than the GPU may use.
     TooLarge,
+    /// A kind of model that no app dedupd serves is known to run.
+    Unsupported,
     /// This Mac or the model's size is not known.
     #[default]
     Unknown,

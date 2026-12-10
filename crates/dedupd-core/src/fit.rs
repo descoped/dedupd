@@ -5,7 +5,8 @@
 //! The app's canned daemon says the same verdicts and sentences
 //! (`FixtureData+Fit.swift`); a change here is made there too.
 
-use crate::{human, select};
+use crate::kind::Kind;
+use crate::{human, profile, select};
 use dedupd_api::app::Machine;
 use dedupd_api::library::{Fit, FitState};
 use serde_json::Value;
@@ -60,6 +61,26 @@ fn verdict(weights: u64, machines: &[Machine], about: &str) -> Fit {
             weights,
             format!("{about}{size} of the {may_use} this Mac's GPU may use"),
         )
+    }
+}
+
+/// The verdict for a model of this kind: one that no app runs is
+/// `unsupported`, however small it is.
+pub fn of_kind(fit: Fit, kind: Option<Kind>) -> Fit {
+    let Some((kind, apps)) = kind.and_then(|k| {
+        let (apps, runs) = profile::runners(k);
+        (!runs).then_some((k, apps))
+    }) else {
+        return fit;
+    };
+    Fit {
+        state: FitState::Unsupported,
+        reason: format!(
+            "{} are not known to run {}",
+            apps.join(" and "),
+            kind.models()
+        ),
+        ..fit
     }
 }
 
@@ -257,6 +278,19 @@ mod tests {
             over.reason,
             "101.00 GB, more than the 100.00 GB this Mac's GPU may use"
         );
+    }
+
+    #[test]
+    fn a_kind_no_app_runs_is_said_so_whatever_its_size() {
+        let small = judge(GB, &mac(100 * GB));
+        let image = of_kind(small.clone(), Some(Kind::Image));
+        assert_eq!(image.state, FitState::Unsupported);
+        assert_eq!(
+            image.reason,
+            "Bionic and Ollama are not known to run image models"
+        );
+        assert_eq!(of_kind(small.clone(), Some(Kind::Language)), small);
+        assert_eq!(of_kind(small.clone(), None), small);
     }
 
     #[test]

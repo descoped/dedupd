@@ -23,6 +23,13 @@ to each Activate button.
 Each method records the application versions it was tested with (Ollama 0.40.16, Bionic 1.2.0). Another version
 is not refused; dedupd reports that the method was not tested with it.
 
+### Kinds of model
+
+A format an app takes is not enough: an image model can come as a GGUF, which Bionic and Ollama cannot run. Their
+profiles name the kinds they run, language models (also with pictures or sound as input) and embedding models, and
+dedupd does not activate another kind in them. The Hugging Face cache holds any kind, for the tools that read it. A
+draft model, which helps another model answer faster, is not given to Ollama.
+
 ## MLX models in Ollama
 
 Ollama cannot pull an MLX repository from Hugging Face, and its own import writes a complete second copy of the

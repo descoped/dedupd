@@ -6,6 +6,7 @@
 //! the app into one answer: the method, its cost and a reason in a sentence.
 //! The same input always gives the same answer.
 
+use crate::kind::Kind;
 use crate::place::AppDirs;
 use crate::refusals::Refusals;
 use crate::store::Store;
@@ -51,6 +52,8 @@ pub struct Detect {
 pub enum Trait {
     /// A GGUF in several parts.
     Split,
+    /// A draft model, which helps another one answer faster.
+    Draft,
 }
 
 /// One way of putting a model into an app.
@@ -70,6 +73,10 @@ pub struct Method {
     /// The quantization widths the app runs; empty when that does not matter.
     #[serde(default)]
     pub bits: Vec<u32>,
+    /// The kinds of model the app runs; empty when it takes files of any
+    /// kind. A model whose kind is not known is not refused.
+    #[serde(default)]
+    pub kinds: Vec<Kind>,
     /// The method asks the installed app about the model, so the app has
     /// to be found.
     #[serde(default)]
@@ -108,6 +115,9 @@ pub struct Traits {
     pub format: Format,
     /// A GGUF in several parts.
     pub split: bool,
+    pub draft: bool,
+    /// What the model is for, where that is known.
+    pub kind: Option<Kind>,
     /// The quantization widths in the model: `None` while they are not
     /// known (the model is not downloaded yet), empty for a model that is
     /// not quantized.
@@ -126,6 +136,8 @@ impl Traits {
         Self {
             format,
             split: ggufs > 1,
+            draft: false,
+            kind: None,
             bits: None,
         }
     }
@@ -138,6 +150,7 @@ impl Traits {
     fn has(&self, which: Trait) -> bool {
         match which {
             Trait::Split => self.split,
+            Trait::Draft => self.draft,
         }
     }
 }
@@ -181,6 +194,12 @@ fn widths(bits: &[u32]) -> String {
             .map(|b| format!("{b}-bit"))
             .collect::<Vec<String>>(),
     )
+}
+
+impl Method {
+    fn runs(&self, kind: Kind) -> bool {
+        self.kinds.is_empty() || self.kinds.contains(&kind)
+    }
 }
 
 impl Profile {
@@ -253,6 +272,17 @@ impl Profile {
             .then(|| self.width_reason(method, traits, version))
     }
 
+    fn kind_reason(&self, kind: Kind) -> String {
+        format!("{} is not known to run {}", self.name, kind.models())
+    }
+
+    /// Why no method of the app takes a model of this kind, if none does.
+    /// For a placement that asks nothing else of the profile.
+    pub fn kind_refusal(&self, kind: Option<Kind>) -> Option<String> {
+        kind.filter(|k| !self.methods.iter().any(|m| m.runs(*k)))
+            .map(|k| self.kind_reason(k))
+    }
+
     /// The method for a model, given the app's installed version.
     pub fn decide(&self, traits: &Traits, version: Option<&str>) -> Decision {
         self.decide_as_found(traits, version, version.is_some())
@@ -291,6 +321,8 @@ impl Profile {
                 ))
             } else if let Some((_, reason)) = method.unless.iter().find(|(t, _)| traits.has(**t)) {
                 Some(reason.clone())
+            } else if let Some(kind) = traits.kind.filter(|k| !method.runs(*k)) {
+                Some(self.kind_reason(kind))
             } else if let Some(reason) = self.width_refusal(method, traits, version) {
                 Some(reason)
             } else if method.needs_app && version.is_none() {
@@ -457,25 +489,38 @@ fn decisions(traits: &Traits, installed: &Installed) -> Vec<Decision> {
         .collect()
 }
 
+/// What is asked about one variant.
+#[derive(Debug, Clone, Copy)]
+pub struct Asked<'a> {
+    /// The number of GGUF weight files.
+    pub ggufs: usize,
+    /// The formats the provider lists for the repository.
+    pub formats: &'a [String],
+    /// What the model is for, where the provider says.
+    pub kind: Option<Kind>,
+    /// The variant is a draft model.
+    pub draft: bool,
+    /// The sha256 of the variant's `config.json`. The bit widths are read
+    /// from that file once it is in the store; before that they are not
+    /// known.
+    pub config: Option<&'a str>,
+}
+
 /// What every app says about one variant, and the format it was judged
 /// as. The one way to decide: the Library, Discover and a pull all ask here.
-///
-/// `ggufs` is the number of GGUF weight files, `formats` what the provider
-/// lists for the repository, and `config` the sha256 of the variant's
-/// `config.json`. The bit widths are read from that file once it is in the
-/// store; before that they are not known.
 pub fn decide_for(
     store: &Store,
     installed: &Installed,
     refusals: &Refusals,
-    ggufs: usize,
-    formats: &[String],
-    config: Option<&str>,
+    asked: Asked,
 ) -> Judged {
-    let mut traits = Traits::of_files(ggufs, formats);
-    if ggufs == 0 {
+    let mut traits = Traits::of_files(asked.ggufs, asked.formats);
+    traits.kind = asked.kind;
+    traits.draft = asked.draft;
+    if asked.ggufs == 0 {
         traits = traits.with_bits(
-            config
+            asked
+                .config
                 .and_then(|sha| store.find(sha))
                 .and_then(|path| quantization_of(&path)),
         );
@@ -484,9 +529,22 @@ pub fn decide_for(
         format: traits.format,
         decisions: decisions(&traits, installed)
             .into_iter()
-            .map(|d| unless_refused(d, refusals, config))
+            .map(|d| unless_refused(d, refusals, asked.config))
             .collect(),
     }
+}
+
+/// The names of the apps that run models, and whether one of them runs this
+/// kind. An app whose profile names no kinds only keeps files.
+pub fn runners(kind: Kind) -> (Vec<&'static str>, bool) {
+    let running = || {
+        profiles()
+            .iter()
+            .filter(|p| p.methods.iter().any(|m| !m.kinds.is_empty()))
+    };
+    let names = running().map(|p| p.name.as_str()).collect();
+    let runs = running().any(|p| p.methods.iter().any(|m| m.kinds.contains(&kind)));
+    (names, runs)
 }
 
 /// The answer of [`decide_for`].
@@ -582,8 +640,46 @@ mod tests {
         Traits {
             format,
             split: false,
+            draft: false,
+            kind: None,
             bits: None,
         }
+    }
+
+    #[test]
+    fn a_kind_an_app_does_not_run_is_not_offered_to_it() {
+        let mut image = traits(Format::Gguf);
+        image.kind = Some(Kind::Image);
+        assert_eq!(
+            states(&image),
+            [
+                (App::Bionic, DecisionState::No),
+                (App::Ollama, DecisionState::No),
+                // The cache keeps files for any tool.
+                (App::Hf, DecisionState::Ready),
+            ]
+        );
+        assert_eq!(
+            profile(App::Ollama).decide(&image, None).reason,
+            "Ollama is not known to run image models"
+        );
+        image.kind = Some(Kind::Embedding);
+        assert!(
+            states(&image)
+                .iter()
+                .all(|(_, s)| *s == DecisionState::Ready)
+        );
+
+        let mut draft = traits(Format::Gguf);
+        draft.draft = true;
+        assert_eq!(
+            profile(App::Ollama).decide(&draft, None).state,
+            DecisionState::No
+        );
+        assert_eq!(
+            profile(App::Bionic).decide(&draft, None).state,
+            DecisionState::Ready
+        );
     }
 
     fn states(traits: &Traits) -> Vec<(App, DecisionState)> {

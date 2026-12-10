@@ -13,5 +13,6 @@ id = "clone"
 built = true
 cost = "none"
 formats = ["gguf", "mlx"]
+kinds = ["language", "embedding"]
 says = "Shares the stored files"
 tested = ["1.2.0+2"]

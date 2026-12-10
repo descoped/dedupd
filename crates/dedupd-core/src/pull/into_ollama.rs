@@ -6,6 +6,7 @@ use super::{PullRequest, ollama_mlx, profile};
 use crate::engine::{Engine, blocking};
 use crate::fetch::{Expect, Unwatched};
 use crate::hub::{HubError, Snapshot, TreeEntry, model_meta};
+use crate::kind::Kind;
 use crate::ollama;
 use crate::place::{self, Item, Placed};
 use crate::profile::Installed;
@@ -173,16 +174,21 @@ pub(super) async fn place_into_ollama(
         .map(|i| i.sha256.clone());
     // The decision reads files (the apps' versions, the refusals kept,
     // the model's config.json), so it is made off the async runtime.
-    let (ggufs, formats, asked) = (weights.len(), model_meta(&info).formats, config.clone());
+    let (ggufs, meta, asked) = (weights.len(), model_meta(&info), config.clone());
+    let draft = !weights.is_empty() && weights.iter().all(|w| select::is_draft(&w.path));
     let (installed, decision) = blocking(engine, move |engine| {
         let installed = Installed::detect(&engine.dirs);
         let decision = profile::decide_for(
             &engine.store,
             &installed,
             &Refusals::load(engine.store.home()),
-            ggufs,
-            &formats,
-            asked.as_deref(),
+            profile::Asked {
+                ggufs,
+                formats: &meta.formats,
+                kind: Kind::of(&meta),
+                draft,
+                config: asked.as_deref(),
+            },
         )
         .of(App::Ollama)
         .clone();

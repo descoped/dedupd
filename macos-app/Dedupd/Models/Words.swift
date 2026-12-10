@@ -140,9 +140,6 @@ extension Variant {
         canActivate ? chosen.filter { !isPlaced(in: $0) } : chosen
     }
 
-    /// More than this Mac's GPU may use; its row is dimmed.
-    var isTooLarge: Bool { fit.state == .tooLarge }
-
     /// What to say when the disk has no room for the rest of it.
     var diskWarning: String? {
         shortOfDisk > 0 ? "Not enough free disk space: \(ByteFormat.string(shortOfDisk)) more is needed" : nil
@@ -261,9 +258,14 @@ extension FitState {
         switch self {
         case .tight: "Tight"
         case .tooLarge: "Too large"
+        case .unsupported: "Unsupported"
         case .fits, .unknown: nil
         }
     }
+
+    /// It does not run here, for want of memory or of an app that runs this
+    /// kind of model; its name is dimmed. It can still be downloaded.
+    var isDimmed: Bool { self == .tooLarge || self == .unsupported }
 }
 
 extension Machine {

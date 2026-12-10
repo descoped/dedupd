@@ -7,6 +7,7 @@ use crate::db::{Db, PROVIDER_HF};
 use crate::engine::Engine;
 use crate::fit;
 use crate::hub::{HubError, TreeEntry, model_meta};
+use crate::kind::Kind;
 use crate::place::AppDirs;
 use crate::profile::{self, Installed};
 use crate::pull;
@@ -17,8 +18,8 @@ use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::app::Machine;
 use dedupd_api::library::{
-    Fit, FitState, LibraryModel, Location, LocationKind, Locations, ModelDetail, Revision,
-    RevisionFile, StoreCopy, UpstreamCheck, UpstreamState, Variant, VariantKind,
+    Fit, FitState, LibraryModel, Location, LocationKind, Locations, ModelDetail, ModelMeta,
+    Revision, RevisionFile, StoreCopy, UpstreamCheck, UpstreamState, Variant, VariantKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -49,7 +50,13 @@ fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel>
     if meta.author.is_none() && row.provider == PROVIDER_HF {
         meta.author = row.name.split_once('/').map(|(org, _)| org.to_string());
     }
-    let fit = held_fit(db, row.id, facts.commit.as_deref(), machines)?;
+    let fit = held_fit(
+        db,
+        row.id,
+        facts.commit.as_deref(),
+        Kind::of(&meta),
+        machines,
+    )?;
     Ok(LibraryModel {
         fit,
         provider: row.provider,
@@ -79,7 +86,13 @@ fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel>
 /// The fit of the smallest way to use the newest revision that has its
 /// weights here, or of the smallest way there is when none has. A draft
 /// model does not speak for the model it helps.
-fn held_fit(db: &Db, repo_id: i64, commit: Option<&str>, machines: &[Machine]) -> Result<Fit> {
+fn held_fit(
+    db: &Db,
+    repo_id: i64,
+    commit: Option<&str>,
+    kind: Option<Kind>,
+    machines: &[Machine],
+) -> Result<Fit> {
     let Some(revision) = db.revisions_of(repo_id, commit)?.into_iter().next() else {
         return Ok(Fit::default());
     };
@@ -101,7 +114,7 @@ fn held_fit(db: &Db, repo_id: i64, commit: Option<&str>, machines: &[Machine]) -
             .min()
     };
     let bytes = smallest(true).or_else(|| smallest(false)).unwrap_or(0);
-    Ok(fit::judge(bytes, machines))
+    Ok(fit::of_kind(fit::judge(bytes, machines), kind))
 }
 
 /// Every repository the database knows, by name.
@@ -150,12 +163,12 @@ pub fn local_variants(
     dirs: &AppDirs,
     repo: &str,
     entries: &[TreeEntry],
-    formats: &[String],
+    meta: &ModelMeta,
     installed: &Installed,
 ) -> Result<Vec<Variant>> {
     let rows = variant_rows(&crate::db::lock(db), repo, entries)?;
     Ok(variants_of(
-        &rows, store, dirs, repo, entries, formats, installed,
+        &rows, store, dirs, repo, entries, meta, installed,
     ))
 }
 
@@ -174,7 +187,7 @@ fn variants_of(
     dirs: &AppDirs,
     repo: &str,
     entries: &[TreeEntry],
-    formats: &[String],
+    meta: &ModelMeta,
     installed: &Installed,
 ) -> Vec<Variant> {
     let holders = &rows.holders;
@@ -182,6 +195,7 @@ fn variants_of(
     let sha_of = |path: &str| rows.content.get(path).and_then(|s| s.as_deref());
     // What an app said when it was asked about this model before.
     let refusals = Refusals::load(store.home());
+    let kind = Kind::of(meta);
     let mut choices = Vec::new();
     let mut variants: Vec<Variant> = select::variants(entries)
         .into_iter()
@@ -207,7 +221,14 @@ fn variants_of(
                 .iter()
                 .find(|e| e.path == "config.json")
                 .and_then(|e| sha_of(&e.path));
-            let judged = profile::decide_for(store, installed, &refusals, ggufs, formats, config);
+            let asked = profile::Asked {
+                ggufs,
+                formats: &meta.formats,
+                kind,
+                draft: v.draft,
+                config,
+            };
+            let judged = profile::decide_for(store, installed, &refusals, asked);
             // What Activate copies first: the files another store has and
             // the one on the app's disk lacks.
             let copies = serving
@@ -246,7 +267,7 @@ fn variants_of(
                 .map(|e| e.size)
                 .sum();
             Variant {
-                fit: fit::judge(v.loaded_bytes(), &installed.machines),
+                fit: fit::of_kind(fit::judge(v.loaded_bytes(), &installed.machines), kind),
                 recommended: false,
                 short_of_disk,
                 spec: spec_of(repo, &v),
@@ -423,7 +444,7 @@ pub fn model(
         dirs,
         &name,
         &newest,
-        &model.meta.formats,
+        &model.meta,
         installed,
     );
 

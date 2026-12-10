@@ -6644,6 +6644,10 @@ public enum FitState: Equatable, Hashable, CaseIterable {
      */
     case tooLarge
     /**
+     * A kind of model that no app dedupd serves is known to run.
+     */
+    case unsupported
+    /**
      * This Mac or the model's size is not known.
      */
     case unknown
@@ -6674,7 +6678,9 @@ public struct FfiConverterTypeFitState: FfiConverterRustBuffer {
         
         case 3: return .tooLarge
         
-        case 4: return .unknown
+        case 4: return .unsupported
+        
+        case 5: return .unknown
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -6696,8 +6702,12 @@ public struct FfiConverterTypeFitState: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .unknown:
+        case .unsupported:
             writeInt(&buf, Int32(4))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(5))
         
         }
     }

@@ -26,7 +26,7 @@ with a command line and a macOS app.
   and fetches what it does not have.
 - **App profiles.** For each app, dedupd knows which formats it takes, by which method and at what cost in disk
   space, and states this before a model is activated.
-- **What fits your Mac.** Each way to download a model is judged against the memory the Mac's GPU may use; one
+- **What fits your Mac** (in the next release). Each way to download a model is judged against the memory the Mac's GPU may use; one
   that is tight or too large is marked, and one quantization is recommended. See
   [the app](docs/app.md#what-fits-this-mac).
 - **Archives.** Copies of models on other disks, each with a name. One archive can receive a copy of every stored

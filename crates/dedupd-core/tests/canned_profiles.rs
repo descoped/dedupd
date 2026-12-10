@@ -21,6 +21,8 @@ fn cases() -> Vec<(&'static str, Traits)> {
         format,
         split,
         bits,
+        draft: false,
+        kind: None,
     };
     vec![
         ("gguf", traits(Format::Gguf, false, None)),

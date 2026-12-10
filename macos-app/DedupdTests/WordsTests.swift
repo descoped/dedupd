@@ -111,3 +111,13 @@ struct WordsTests {
         #expect(Markdown.indented(json: "not json") == "not json")
     }
 }
+
+/// What the marks on a model say.
+struct FitWordsTests {
+    @Test("Only what does not simply work is marked, and only what does not run is dimmed")
+    func marks() {
+        let states: [FitState] = [.fits, .tight, .tooLarge, .unsupported, .unknown]
+        #expect(states.map(\.mark) == [nil, "Tight", "Too large", "Unsupported", nil])
+        #expect(states.map(\.isDimmed) == [false, false, true, true, false])
+    }
+}
