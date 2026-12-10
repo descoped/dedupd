@@ -174,7 +174,7 @@ enum FixtureData {
             checkedAt: 1_793_980_000,
             ollamaTags: ["Q4_K_M"],
             archivedAt: nil,
-            fit: fit(105_460_000, runsIn: runners(of: ["gguf"]))
+            fit: fit(105_460_000, runsIn: running(judged(smolGGUF, formats: ["gguf"], stored: true).usableBy))
         ),
         LibraryModel(
             provider: "hf",
@@ -197,7 +197,7 @@ enum FixtureData {
             checkedAt: 1_793_900_000,
             ollamaTags: [],
             archivedAt: nil,
-            fit: fit(156_380_000_000, runsIn: runners(of: ["gguf"]))
+            fit: fit(156_380_000_000, runsIn: running(judged(deepSeek, formats: ["gguf"], stored: true).usableBy))
         ),
         LibraryModel(
             provider: "hf",
@@ -217,7 +217,7 @@ enum FixtureData {
             checkedAt: 1_793_900_000,
             ollamaTags: [],
             archivedAt: nil,
-            fit: fit(16_080_000_000, runsIn: runners(of: ["mlx"]))
+            fit: fit(16_080_000_000, runsIn: running(judged(qwen, formats: ["mlx"], stored: true).usableBy))
         ),
         LibraryModel(
             provider: "hf",
@@ -240,7 +240,7 @@ enum FixtureData {
             checkedAt: 1_793_900_000,
             ollamaTags: [],
             archivedAt: nil,
-            fit: fit(98_160_000_000, runsIn: runners(of: ["mlx"]))
+            fit: fit(98_160_000_000, runsIn: running(judged(nemotron, formats: ["mlx"], stored: true).usableBy))
         ),
         LibraryModel(
             provider: "hf",
@@ -260,7 +260,7 @@ enum FixtureData {
             checkedAt: 1_793_900_000,
             ollamaTags: [],
             archivedAt: nil,
-            fit: fit(79_220_000, runsIn: runners(of: ["mlx"]))
+            fit: fit(79_220_000, runsIn: running(judged(smolMLX, formats: ["mlx"], stored: true).usableBy))
         ),
     ]
 }

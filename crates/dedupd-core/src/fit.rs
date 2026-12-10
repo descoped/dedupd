@@ -8,7 +8,7 @@
 use crate::kind::Kind;
 use crate::profile::Installed;
 use crate::{human, profile, select};
-use dedupd_api::app::Machine;
+use dedupd_api::app::{App, Machine};
 use dedupd_api::library::{Fit, FitState, ModelMeta};
 use serde_json::Value;
 
@@ -94,16 +94,23 @@ pub fn is_adapter(meta: &ModelMeta) -> bool {
         .any(|tag| tag.starts_with("base_model:adapter:"))
 }
 
-/// The verdict with the apps that could run the model the provider
-/// describes like this, under the name `repo`.
+/// The apps that could run a model the provider describes like this, under
+/// the name `repo`, whose weights are `ggufs` GGUF files (none for another
+/// format).
+pub fn runners(repo: &str, meta: &ModelMeta, ggufs: usize, installed: &Installed) -> Vec<App> {
+    if is_adapter(meta) {
+        return Vec::new();
+    }
+    let bits = named_bits(meta.tags.iter().map(String::as_str), repo);
+    let bits = bits.map(|b| vec![b]);
+    profile::would_run(installed, ggufs, &meta.formats, Kind::of(meta), bits)
+}
+
+/// The verdict with those apps, for a model whose files are not listed: a
+/// GGUF repository is taken to hold it in one file.
 pub fn with_runners(fit: Fit, repo: &str, meta: &ModelMeta, installed: &Installed) -> Fit {
-    let runs_in = if is_adapter(meta) {
-        Vec::new()
-    } else {
-        let bits = named_bits(meta.tags.iter().map(String::as_str), repo);
-        let bits = bits.map(|b| vec![b]);
-        profile::would_run(installed, &meta.formats, Kind::of(meta), bits)
-    };
+    let ggufs = usize::from(meta.formats.iter().any(|f| f == "gguf"));
+    let runs_in = runners(repo, meta, ggufs, installed);
     Fit { runs_in, ..fit }
 }
 
@@ -295,7 +302,6 @@ pub fn balance_rank(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dedupd_api::app::App;
     use serde_json::json;
 
     const GB: u64 = 1_000_000_000;

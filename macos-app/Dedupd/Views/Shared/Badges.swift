@@ -81,6 +81,7 @@ struct VariantLabel: View {
             HStack(spacing: 6) {
                 Text(variant.name)
                     .font(.callout.weight(.medium))
+                    .fixedSize()
                     .help(variant.fit.explanation)
                 if variant.recommended {
                     Tag(text: "Recommended", tint: .accentColor)

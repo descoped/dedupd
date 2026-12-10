@@ -131,5 +131,7 @@ struct FitWordsTests {
         #expect(fit(.fits, runsIn: [.bionic, .ollama]).explanation == "Why. Bionic and Ollama can take it.")
         #expect(fit(.fits, runsIn: []).explanation == "Why")
         #expect(fit(.tooLarge, runsIn: [.ollama]).explanation == "Why")
+        let unknown = Fit(state: .unknown, runsIn: [.ollama], need: 0, reason: "")
+        #expect(unknown.explanation.isEmpty)
     }
 }

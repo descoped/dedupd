@@ -257,7 +257,8 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     let engine = server.engine.clone();
     let (here, installed) = blocking(move || {
         let installed = Installed::detect(&engine.dirs).on(&engine.machines);
-        library::presence(&engine.db()).map(|here| (here, installed))
+        let here = library::presence(&engine.db()).unwrap_or_default();
+        anyhow::Ok((here, installed))
     })
     .await
     .unwrap_or_default();

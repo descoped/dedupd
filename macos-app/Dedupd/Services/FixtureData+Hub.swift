@@ -20,7 +20,10 @@ extension FixtureData {
             archived: local != nil,
             apps: local?.appNames ?? [],
             downloading: false,
-            fit: estimate(formats: formats, parameters: parameters)
+            fit: estimate(
+                formats: formats, parameters: parameters,
+                runsIn: running(judged(repo, formats: formats, stored: false).usableBy)
+            )
         )
     }
 

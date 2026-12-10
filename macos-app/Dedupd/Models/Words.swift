@@ -273,7 +273,7 @@ extension Fit {
 
     /// Why, and the apps that can take it.
     var explanation: String {
-        guard !runsIn.isEmpty, !state.isDimmed else { return reason }
+        guard !runsIn.isEmpty, !reason.isEmpty, !state.isDimmed else { return reason }
         return "\(reason). \(runsIn.map(\.title).joined(separator: " and ")) can take it."
     }
 }

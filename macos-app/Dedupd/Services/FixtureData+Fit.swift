@@ -7,12 +7,6 @@ import Foundation
 extension FixtureData {
     static let machine = Machine(chip: "Apple M4 Max", memory: 137_438_953_472, gpuMemory: 103_079_215_104)
 
-    /// The apps that run models and take one of these formats, as the app
-    /// profiles say it (`profile::would_run`).
-    static func runners(of formats: [String]) -> [ModelApp] {
-        formats.contains("gguf") || formats.contains("mlx") ? [.bionic, .ollama] : []
-    }
-
     /// Of the apps that can take a variant, those that run models.
     static func running(_ apps: [ModelApp]) -> [ModelApp] {
         apps.filter { $0 != .huggingFace }
@@ -38,8 +32,7 @@ extension FixtureData {
     }
 
     /// A search result's verdict, from its count of parameters.
-    static func estimate(formats: [String], parameters: UInt64) -> Fit {
-        let runsIn = runners(of: formats)
+    static func estimate(formats: [String], parameters: UInt64, runsIn: [ModelApp]) -> Fit {
         if formats.contains("gguf") {
             let (smallest, typical) = (parameters / 10 * 3, parameters / 10 * 6)
             let mayUse = ByteFormat.string(machine.gpuMemory)

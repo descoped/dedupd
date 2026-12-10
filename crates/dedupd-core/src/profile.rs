@@ -550,11 +550,11 @@ pub fn running(apps: &[App]) -> Vec<App> {
 /// of the library.
 pub fn would_run(
     installed: &Installed,
+    ggufs: usize,
     formats: &[String],
     kind: Option<Kind>,
     bits: Option<Vec<u32>>,
 ) -> Vec<App> {
-    let ggufs = usize::from(formats.iter().any(|f| f == "gguf"));
     let mut traits = Traits::of_files(ggufs, formats).with_bits(bits);
     traits.kind = kind;
     let ready: Vec<App> = decisions(&traits, installed)
