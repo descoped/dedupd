@@ -33,8 +33,9 @@ taken from it. Anything else that looks like an address is refused and sent nowh
 
 ## Library
 
-The models on this Mac: their format, their size, the apps each one is in, and whether its files are verified
-against Hugging Face. The inspector shows one model in full. Activate puts it into an app as clones; Deactivate
+The models on this Mac: whether each runs on it, their format, their size, the apps each one is in, and whether its
+files are verified against Hugging Face. The Mac is shown above the list, and each row is shaded by its answer, as
+under [What fits this Mac](#what-fits-this-mac). The inspector shows one model in full. Activate puts it into an app as clones; Deactivate
 takes it out again and leaves the stored copy; a model leaves Ollama whole or not at all, because Ollama needs every
 file of it. While a model is being activated, the app's row says so. An app that
 cannot use the model has no Activate button; its row says why, for example the version of Ollama that cannot run
@@ -45,9 +46,9 @@ a README the app it came from did not download; activating it fetches them first
 
 ## Discover
 
-Search Hugging Face, or paste a model's name or address into the search field. The list says which models are
-already on this Mac. The inspector shows a model's variants with their sizes; Download fetches one variant once
-and activates it in the apps you ticked.
+Search Hugging Face, or paste a model's name or address into the search field. The list says for each result whether
+it runs on this Mac, and which are already installed. The inspector shows a model's variants with their sizes;
+Download fetches one variant once and activates it in the apps you ticked.
 
 The search list marks your favorites with a star.
 
@@ -81,10 +82,8 @@ when the disk has not enough free space for what is left to download. The Daemon
 Mac, and `dedupd apps` prints it.
 
 The kind is the task Hugging Face states for the model (for a GGUF without one, its architecture). A model whose
-kind is not stated is judged by its format and size only.
-
-The verdict is an estimate. How much memory a model needs beyond its weights depends on the context length it is run
-with, and dedupd does not run a model to find out. It judges one Mac; running one model across two is not covered.
+kind is not stated is judged by its format and size only. How much memory a model needs beyond its weights depends on
+the context length it is run with. dedupd judges one Mac; running one model across two is not covered.
 
 ![The Discover screen](images/discover.png)
 
