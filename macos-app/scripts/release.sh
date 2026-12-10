@@ -35,20 +35,40 @@
 #     Developer.xcconfig;
 #   - gh, signed in, to ask GitHub for the latest release.
 #
+# On a build machine without those keychain items (the release workflow,
+# .github/workflows/release.yml), these take their place:
+#   DEDUPD_NOTARY_KEY, DEDUPD_NOTARY_KEY_ID, DEDUPD_NOTARY_ISSUER
+#                   the App Store Connect API key (.p8 file), its id and its
+#                   issuer, for notarytool;
+#   SPARKLE_KEY_FILE
+#                   a file holding the update key's private half, as
+#                   `generate_keys -x` writes it;
+#   DEDUPD_RELEASE_TAG
+#                   the tag the release is made for (v<version>), pushed
+#                   already: it must name this commit, where a local release
+#                   refuses a tag that exists.
+#
 # Usage: release.sh [--skip-notary | --check]
 #   --skip-notary   stop short of Apple: the image is signed but not
 #                   notarised, and is named so that nobody ships it. The
 #                   version check only warns, and the feed is written only
 #                   when the update key is there.
-#   --check         run the last version check only, and build nothing.
+#   --check         run the last version check only, and build nothing. On a
+#                   Mac without the update key it leaves that part to the
+#                   release workflow, which has the key.
 #
 # Writes: macos-app/build/release/dedupd-<version>.dmg and appcast.xml.
-# Publishing is `just app-publish`, after the owner has looked at both.
+# A release made on this Mac is published with `just app-publish`, after the
+# owner has looked at both. The release workflow (`just release-tag`) leaves a
+# draft release that the owner publishes on GitHub.
 set -eu
 
 app_dir=$(cd "$(dirname "$0")/.." && pwd)
 identity="Developer ID Application"
 profile=${DEDUPD_NOTARY_PROFILE:-dedupd-notary}
+notary_key=${DEDUPD_NOTARY_KEY:-}
+sparkle_key=${SPARKLE_KEY_FILE:-}
+release_tag=${DEDUPD_RELEASE_TAG:-}
 notarise=yes
 check_only=no
 case "${1:-}" in
@@ -71,6 +91,27 @@ fail() {
 
 step() {
   printf '\n== %s\n' "$*"
+}
+
+# notarytool with the team's credential: the API key when one is given, else
+# the keychain profile.
+notarytool() {
+  if [ -n "$notary_key" ]; then
+    xcrun notarytool "$@" --key "$notary_key" --key-id "${DEDUPD_NOTARY_KEY_ID:?}" \
+      --issuer "${DEDUPD_NOTARY_ISSUER:?}"
+  else
+    xcrun notarytool "$@" --keychain-profile "$profile"
+  fi
+}
+
+# The public half of the update key that signs this release: from the key file
+# when one is given, else from the keychain.
+sparkle_public_key() {
+  if [ -n "$sparkle_key" ]; then
+    swift "$app_dir/scripts/sparkle-public-key.swift" "$sparkle_key"
+  else
+    "$sparkle/generate_keys" -p 2>/dev/null
+  fi
 }
 
 # A refusal of a real release; for a package that is only checked, a warning.
@@ -109,7 +150,13 @@ elif ! greater "$version" "$latest"; then
 else
   echo "The latest release is $latest; $version is greater."
 fi
-if git rev-parse -q --verify "refs/tags/v$version" >/dev/null ||
+if [ -n "$release_tag" ]; then
+  # The workflow builds a tag that was pushed: it must be this version's, and
+  # name this commit.
+  [ "$release_tag" = "v$version" ] || refuse "the tag $release_tag is not v$version, the version in Cargo.toml."
+  [ "$(git rev-parse "$release_tag^{commit}" 2>/dev/null)" = "$(git rev-parse HEAD)" ] ||
+    refuse "the tag $release_tag does not name the commit being built."
+elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null ||
   git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
   refuse "the tag v$version exists already."
 fi
@@ -123,22 +170,31 @@ notes=$app_dir/release-notes/$version.md
 [ -s "$notes" ] || refuse "there are no release notes in macos-app/release-notes/$version.md; the update offer shows them."
 
 # The update key: the app's public half (Developer.xcconfig, or a
-# Local.xcconfig over it) and the private half in the keychain must match,
-# or installed copies could never take this release.
+# Local.xcconfig over it) and the private half must match, or installed
+# copies could never take this release.
 xcodebuild -resolvePackageDependencies -scheme Dedupd -derivedDataPath "$app_dir/build/DerivedData" \
   -project "$app_dir/Dedupd.xcodeproj" -quiet >/dev/null ||
   fail "Xcode could not fetch the Sparkle package (is this Mac online?)."
 public_key=$(xcodebuild -showBuildSettings -scheme Dedupd -configuration Release \
   -project "$app_dir/Dedupd.xcodeproj" 2>/dev/null | sed -n 's/^ *SPARKLE_PUBLIC_KEY = //p' | head -1)
+key_place=${sparkle_key:+in SPARKLE_KEY_FILE}
+key_place=${key_place:-in the keychain}
 feed=yes
 if [ -z "$public_key" ]; then
   refuse "SPARKLE_PUBLIC_KEY is empty in Developer.xcconfig: a release without it could never be updated. Make the key with $sparkle/generate_keys and put the public key printed there."
   feed=no
-elif [ "$("$sparkle/generate_keys" -p 2>/dev/null)" != "$public_key" ]; then
-  refuse "the update key in the keychain is not the one the app carries (SPARKLE_PUBLIC_KEY)."
+elif ! private_half=$(sparkle_public_key); then
+  if [ "$check_only" = yes ] && [ -z "$sparkle_key" ]; then
+    echo "This Mac has no update key; the release workflow checks it."
+  else
+    refuse "there is no usable update key $key_place."
+  fi
+  feed=no
+elif [ "$private_half" != "$public_key" ]; then
+  refuse "the update key $key_place is not the one the app carries (SPARKLE_PUBLIC_KEY)."
   feed=no
 else
-  echo "The app carries the update key, and its private half is in the keychain."
+  echo "The app carries the update key, and its private half is $key_place."
 fi
 if [ "$check_only" = yes ]; then
   [ "$refused" = no ] || fail "the last version check refused $version for the reasons above."
@@ -152,8 +208,11 @@ fi
 # Everything this needs is checked before the long build starts.
 security find-identity -v -p codesigning | grep -q "\"$identity:" ||
   fail "no \"$identity\" certificate with a private key in the keychain."
-if [ "$notarise" = yes ]; then
-  xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1 ||
+if [ "$notarise" = yes ] && [ -n "$notary_key" ]; then
+  notarytool history >/dev/null 2>&1 ||
+    fail "Apple did not take the API key in DEDUPD_NOTARY_KEY (with its key id and issuer)."
+elif [ "$notarise" = yes ]; then
+  notarytool history >/dev/null 2>&1 ||
     fail "no usable notary credential named \"$profile\" in the keychain. Store one with
        xcrun notarytool store-credentials $profile --key <AuthKey.p8> --key-id <key id> --issuer <issuer id>
        or run this with --skip-notary to stop short of Apple."
@@ -179,11 +238,11 @@ check_signature() {
 # when the answer is not "Accepted".
 notarise() {
   log=$out/notary-$(basename "$1").log
-  xcrun notarytool submit "$1" --keychain-profile "$profile" --wait 2>&1 | tee "$log"
+  notarytool submit "$1" --wait 2>&1 | tee "$log"
   if ! grep -q "status: Accepted" "$log"; then
     id=$(sed -n 's/^ *id: //p' "$log" | head -1)
     if [ -n "$id" ]; then
-      xcrun notarytool log "$id" --keychain-profile "$profile" >&2 || true
+      notarytool log "$id" >&2 || true
     fi
     fail "Apple did not accept $(basename "$1")."
   fi
@@ -250,7 +309,15 @@ staging=$out/image
 mkdir -p "$staging"
 ditto "$app" "$staging/Dedupd.app"
 ln -s /Applications "$staging/Applications"
-hdiutil create -quiet -volname "dedupd $version" -srcfolder "$staging" -format UDZO -ov "$dmg"
+# hdiutil fails now and then with "Resource busy" while Spotlight or another
+# image holds a device; it is tried three times, with its own message shown.
+tries=0
+until hdiutil create -quiet -volname "dedupd $version" -srcfolder "$staging" -format UDZO -ov "$dmg"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 3 ] || fail "hdiutil could not make the disk image (see its message above)."
+  echo "hdiutil failed; trying again in 5 seconds." >&2
+  sleep 5
+done
 rm -rf "$staging"
 codesign --sign "$identity" --timestamp "$dmg"
 
@@ -279,9 +346,14 @@ if [ "$feed" = yes ]; then
   fi
   cp "$dmg" "$feed_dir/"
   [ -s "$notes" ] && cp "$notes" "$feed_dir/$(basename "$dmg" .dmg).md"
-  "$sparkle/generate_appcast" --download-url-prefix "https://github.com/$repo/releases/download/v$version/" \
+  if [ -n "$sparkle_key" ]; then
+    set -- --ed-key-file "$sparkle_key"
+  else
+    set --
+  fi
+  "$sparkle/generate_appcast" "$@" --download-url-prefix "https://github.com/$repo/releases/download/v$version/" \
     --maximum-deltas 0 --embed-release-notes "$feed_dir"
-  "$sparkle/sign_update" --verify "$feed_dir/appcast.xml"
+  "$sparkle/sign_update" "$@" --verify "$feed_dir/appcast.xml"
   grep -q "<sparkle:version>$version</sparkle:version>" "$feed_dir/appcast.xml" ||
     fail "the feed has no entry for $version."
   grep -q "url=\"https://github.com/$repo/releases/download/v$version/dedupd-$version.dmg\"" "$feed_dir/appcast.xml" ||

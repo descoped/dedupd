@@ -22,6 +22,8 @@ on:
       - '.github/workflows/pages.yml'
       - '.github/workflows/claude.yml'
       - '.github/workflows/codeql.yml'
+      - '.github/workflows/release.yml'
+      - '.github/actionlint.yaml'
       - '.github/renovate.json'
       - '.gitignore'
   pull_request:
@@ -38,6 +40,8 @@ on:
       - '.github/workflows/pages.yml'
       - '.github/workflows/claude.yml'
       - '.github/workflows/codeql.yml'
+      - '.github/workflows/release.yml'
+      - '.github/actionlint.yaml'
       - '.github/renovate.json'
       - '.gitignore'
   # To run the gate on any branch by hand.

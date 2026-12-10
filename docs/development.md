@@ -83,31 +83,43 @@ each module does.
 One version number, `version` in the workspace `Cargo.toml`, is the daemon's and the app's; the app's version and
 build number are synced from it.
 
-`just app-release` makes the app's release: a Release build signed with Developer ID, notarised by Apple, in a
-disk image, and the signed update feed (`appcast.xml`) that installed copies read. It needs the maintainer's
-certificate, notary credential and update key. Before it builds anything it runs a last version check, which
-`just app-release-check` runs alone. It refuses a release when:
+A release is built on GitHub's machines by `.github/workflows/release.yml`, from a pushed tag `v<version>`. The
+workflow runs `macos-app/scripts/release.sh`: a Release build signed with Developer ID, notarised by Apple, in a
+disk image, and the signed update feed (`appcast.xml`) that installed copies read. The certificate, the notary key
+and the update key are secrets of the GitHub organisation.
+
+Each release:
+
+1. Raise `version` in `Cargo.toml` and write `macos-app/release-notes/<version>.md`. Merge both to `main`.
+2. Optionally, a dry run: Actions > Release > Run workflow builds and signs without publishing anything (tick
+   "notarise" to send it to Apple too); what it built is kept as the run's artifacts.
+3. On `main`, run `just release-tag`: the last version check, then it tags `v<version>` and pushes the tag.
+4. Publish the draft release the workflow makes. From then on, installed copies offer the new version.
+
+The last version check, which `just app-release-check` runs alone, refuses a release when:
 
 - the version is not three numbers;
 - the version is not greater than the latest published release;
-- the tag already exists;
+- the tag already exists (for the workflow: the tag does not name the version and the commit being built);
 - the working tree has changes, or the commit is not on `main`;
 - `macos-app/release-notes/<version>.md` is missing;
 - the app does not carry the update key.
 
+Each file of a release carries a build attestation, which says that the release workflow built it:
+
+```sh
+gh attestation verify <file> -R descoped/dedupd --signer-workflow descoped/dedupd/.github/workflows/release.yml
+```
+
+The same release can be made on a Mac that holds the certificate, the notary credential and the update key:
+`just app-release` builds and notarises, `just app-publish` tags and makes the GitHub release.
 `just app-package` does everything short of sending it to Apple, for checking.
-
-`just app-publish` publishes what `app-release` made:
-
-1. It tags `v<version>` on the commit the release was built from and pushes the tag.
-2. It makes the GitHub release, with the disk image, the feed, the release notes and the image's sha256.
-
-From then on, installed copies offer the new version.
 
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs `just check` on macOS for pull requests and pushes to `main`. The app is checked
-on the developer's Mac, because its debug build is signed with a development certificate.
+on the developer's Mac, because its debug build is signed with a development certificate. Releases are built by
+`release.yml` (above).
 
 ## Documentation site
 
