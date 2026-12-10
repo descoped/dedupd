@@ -91,7 +91,8 @@ extension FixtureData {
                     kind: .gguf, format: judged.format, name: quant, spec: "\(repo):\(quant)", files: 4,
                     bytes: bytes, storedBytes: here ? bytes : 0, weightsStored: here, usableBy: judged.usableBy,
                     placedIn: here ? local?.appNames ?? [] : [], decisions: judged.decisions, copies: copies,
-                    fit: fit(bytes), recommended: quant == "Q4_K_M" && fit(bytes).state == .fits, shortOfDisk: 0
+                    fit: fit(bytes), recommended: quant == "Q4_K_M" && fit(bytes).state == .fits && !judged.usableBy.isEmpty,
+                    shortOfDisk: 0
                 )
             }
             files = quants.map { quant, bytes in

@@ -1,6 +1,9 @@
 //! Whether a model fits in this Mac's memory, judged by the size of its
 //! weights against what the GPU may use. An estimate: what a model needs
 //! beyond its weights (the context) depends on how it is run.
+//!
+//! The app's canned daemon says the same verdicts and sentences
+//! (`FixtureData+Fit.swift`); a change here is made there too.
 
 use crate::{human, select};
 use dedupd_api::app::Machine;
@@ -74,12 +77,24 @@ fn width(kind: &str) -> Option<f64> {
 
 /// The bit width an MLX repository's tags or name say it was quantized to.
 fn tagged_bits(info: &Value) -> Option<u32> {
-    let tags = info.get("tags")?.as_array()?;
-    tags.iter().filter_map(Value::as_str).find_map(|tag| {
-        let digits = tag
+    let width = |word: &str| -> Option<u32> {
+        let word = word.to_ascii_lowercase();
+        let digits = word
             .strip_suffix("-bit")
-            .or_else(|| tag.strip_suffix("bit"))?;
+            .or_else(|| word.strip_suffix("bit"))?;
         digits.parse().ok().filter(|bits| (1..=16).contains(bits))
+    };
+    let tags = info.get("tags").and_then(Value::as_array);
+    let tagged = tags
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find_map(width);
+    // `org/Model-8bit`, `org/Model-8-bit`.
+    tagged.or_else(|| {
+        let name = info.get("id")?.as_str()?.to_ascii_lowercase();
+        let name = name.replace("-bit", "bit");
+        name.rsplit(['-', '_', '/']).find_map(width)
     })
 }
 
@@ -279,6 +294,11 @@ mod tests {
         });
         let judged = estimate(&info, &["mlx".into()], &machines);
         assert!((15 * GB..17 * GB).contains(&judged.need), "{}", judged.need);
+        // The width can be in the name alone.
+        let named = json!({"id": "org/Model-8bit", "tags": ["mlx"],
+                           "safetensors": {"total": 27 * GB, "parameters": {"U32": 27 * GB}}});
+        let judged = estimate(&named, &["mlx".into()], &machines);
+        assert!((29 * GB..30 * GB).contains(&judged.need), "{}", judged.need);
         // Weights that are not quantized take their full width.
         let full = json!({"safetensors": {"total": GB, "parameters": {"BF16": 60 * GB}}});
         assert_eq!(

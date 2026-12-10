@@ -9,6 +9,7 @@ use crate::fit;
 use crate::hub::{HubError, TreeEntry, model_meta};
 use crate::place::AppDirs;
 use crate::profile::{self, Installed};
+use crate::pull;
 use crate::refusals::Refusals;
 use crate::select;
 use crate::store::Store;
@@ -153,9 +154,8 @@ pub fn local_variants(
     installed: &Installed,
 ) -> Result<Vec<Variant>> {
     let rows = variant_rows(&crate::db::lock(db), repo, entries)?;
-    let serving = serving(store, dirs);
     Ok(variants_of(
-        &rows, store, &serving, repo, entries, formats, installed,
+        &rows, store, dirs, repo, entries, formats, installed,
     ))
 }
 
@@ -171,18 +171,17 @@ fn serving(store: &Store, dirs: &AppDirs) -> Vec<(App, Option<Store>)> {
 fn variants_of(
     rows: &VariantRows,
     store: &Store,
-    serving: &[(App, Option<Store>)],
+    dirs: &AppDirs,
     repo: &str,
     entries: &[TreeEntry],
     formats: &[String],
     installed: &Installed,
 ) -> Vec<Variant> {
     let holders = &rows.holders;
+    let serving = serving(store, dirs);
     let sha_of = |path: &str| rows.content.get(path).and_then(|s| s.as_deref());
     // What an app said when it was asked about this model before.
     let refusals = Refusals::load(store.home());
-    // A disk that cannot be asked is not said to be full.
-    let free = store.free_bytes().unwrap_or(u64::MAX);
     let mut choices = Vec::new();
     let mut variants: Vec<Variant> = select::variants(entries)
         .into_iter()
@@ -238,6 +237,8 @@ fn variants_of(
             if !v.draft {
                 choices.push(v.name.clone());
             }
+            let usable_by = judged.ready();
+            let short_of_disk = short_of_disk(store, dirs, &usable_by, &v.files, &sha_of);
             let stored_bytes: u64 = v
                 .files
                 .iter()
@@ -247,9 +248,9 @@ fn variants_of(
             Variant {
                 fit: fit::judge(v.loaded_bytes(), &installed.machines),
                 recommended: false,
-                short_of_disk: v.bytes.saturating_sub(stored_bytes).saturating_sub(free),
+                short_of_disk,
                 spec: spec_of(repo, &v),
-                usable_by: judged.ready(),
+                usable_by,
                 format: judged.format,
                 placed_in,
                 decisions: judged.decisions,
@@ -268,6 +269,26 @@ fn variants_of(
         .collect();
     recommend(&mut variants, &choices);
     variants
+}
+
+/// How many bytes of free space are lacking on the disk a download of these
+/// files for `apps` would go to: what the store there does not hold yet,
+/// whether it is fetched or copied from another store, less what is free.
+fn short_of_disk<'a>(
+    store: &Store,
+    dirs: &AppDirs,
+    apps: &[App],
+    files: &[TreeEntry],
+    sha_of: &impl Fn(&str) -> Option<&'a str>,
+) -> u64 {
+    let target = pull::download_store(store, dirs, apps);
+    let lacking: u64 = files
+        .iter()
+        .filter(|e| !sha_of(&e.path).is_some_and(|sha| target.contains(sha)))
+        .map(|e| e.size)
+        .sum();
+    // A disk that cannot be asked is not said to be full.
+    lacking.saturating_sub(target.free_bytes().unwrap_or(u64::MAX))
 }
 
 /// Mark the one to take among several quantizations: of those that fit and
@@ -396,11 +417,10 @@ pub fn model(
         .next()
         .map(|files| files.into_iter().map(|(e, _)| e).collect())
         .unwrap_or_default();
-    let serving = serving(store, dirs);
     let variants = variants_of(
         &variant_rows,
         store,
-        &serving,
+        dirs,
         &name,
         &newest,
         &model.meta.formats,
