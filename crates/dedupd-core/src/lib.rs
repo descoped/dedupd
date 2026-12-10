@@ -14,6 +14,7 @@ pub mod fit;
 pub mod governor;
 pub mod hash;
 pub mod hub;
+pub mod kind;
 pub mod library;
 pub mod machine;
 pub mod maintain;

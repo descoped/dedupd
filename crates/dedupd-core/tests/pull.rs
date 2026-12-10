@@ -774,7 +774,7 @@ fn the_balanced_quantization_that_fits_is_recommended() {
             &e.dirs,
             "org/m",
             entries,
-            &["gguf".to_string()],
+            &dedupd_core::hub::model_meta(&json!({"tags": ["gguf"]})),
             &installed,
         )
         .unwrap()
@@ -815,10 +815,10 @@ fn an_mlx_model_tells_each_app_what_it_can_do() {
         lfs_sha256: lfs.then(|| sha256(bytes)),
     };
     let installed = Installed::unknown().with(App::Ollama, "0.40.16");
-    let formats = ["mlx".to_string(), "safetensors".to_string()];
+    let meta = dedupd_core::hub::model_meta(&json!({"tags": ["mlx", "safetensors"]}));
     let variant = |entries: &[TreeEntry]| {
         library::local_variants(
-            &e.db, &e.store, &e.dirs, "org/m", entries, &formats, &installed,
+            &e.db, &e.store, &e.dirs, "org/m", entries, &meta, &installed,
         )
         .unwrap()
         .remove(0)

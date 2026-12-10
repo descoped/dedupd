@@ -46,22 +46,30 @@ struct PrimaryFormat: View {
     }
 }
 
-/// The mark on a model that is tight or too large for this Mac, with why
-/// in its tooltip; nothing for one that fits.
+/// The mark on a model that is tight or too large for this Mac, or of a kind
+/// no app runs, with why in its tooltip; nothing for one that fits.
 struct FitMark: View {
     let fit: Fit
 
     var body: some View {
         if let mark = fit.state.mark {
-            Tag(text: mark, tint: fit.state == .tooLarge ? .red : .orange)
+            Tag(text: mark, tint: tint)
                 .help(fit.reason)
                 .accessibilityLabel("\(mark): \(fit.reason)")
+        }
+    }
+
+    private var tint: Color {
+        switch fit.state {
+        case .tooLarge: .red
+        case .tight: .orange
+        case .unsupported, .fits, .unknown: .secondary
         }
     }
 }
 
 /// The name of one way to take a model, with what this Mac makes of it, and
-/// a line about it. A model too large to run here is dimmed; it can still be
+/// a line about it. A model that does not run here is dimmed; it can still be
 /// downloaded.
 struct VariantLabel: View {
     let variant: Variant
@@ -89,7 +97,7 @@ struct VariantLabel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .opacity(variant.isTooLarge ? 0.55 : 1)
+        .opacity(variant.fit.state.isDimmed ? 0.55 : 1)
     }
 }
 

@@ -16,6 +16,7 @@ use dedupd_api::url::{decode_path, decode_query, encode_component, encode_path};
 use dedupd_core::db::PROVIDER_HF;
 use dedupd_core::fit;
 use dedupd_core::hub::{HubError, TreeEntry, model_meta, next_link};
+use dedupd_core::kind::Kind;
 use dedupd_core::library;
 use dedupd_core::profile::Installed;
 use serde_json::Value;
@@ -98,7 +99,10 @@ fn hit(
     let id = info.get("id").and_then(|v| v.as_str())?;
     let meta = model_meta(info);
     Some(SearchHit {
-        fit: fit::estimate(info, &meta.formats, machines),
+        fit: fit::of_kind(
+            fit::estimate(info, &meta.formats, machines),
+            Kind::of(&meta),
+        ),
         id: id.to_string(),
         meta,
         archived: here.contains_key(id),
@@ -355,7 +359,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
     };
     let local = {
         let (engine, repo) = (engine.clone(), repo.to_string());
-        let (files, formats) = (files.clone(), meta.formats.clone());
+        let (files, meta) = (files.clone(), meta.clone());
         blocking(move || {
             let db = &engine.db;
             let installed = Installed::detect(&engine.dirs).on(&engine.machines);
@@ -365,7 +369,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
                 &engine.dirs,
                 &repo,
                 &files,
-                &formats,
+                &meta,
                 &installed,
             )?;
             let detail = library::model(db, &engine.store, &engine.dirs, &repo, &installed)?;
