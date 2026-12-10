@@ -69,7 +69,8 @@ struct StoreListTests {
         return Variant(
             kind: .gguf, format: .gguf, name: "v", spec: "a/b", files: 1, bytes: 10, storedBytes: 10,
             weightsStored: true, usableBy: judged.usableBy, placedIn: [], decisions: RecordedProfiles.gguf,
-            copies: copies
+            copies: copies, fit: Fit(state: .unknown, need: 0, reason: ""), recommended: false,
+            shortOfDisk: 0
         )
     }
 

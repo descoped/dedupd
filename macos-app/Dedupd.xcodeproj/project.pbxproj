@@ -27,6 +27,7 @@
 		37C26DB652F67B909E7E1127 /* Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FC13091A57DBF7E735CD1F /* Card.swift */; };
 		3932077004844FC1277E1994 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2D5EFA9EB621A8420990B3 /* Words.swift */; };
 		3AC454FCBA296C2903BDFC1A /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 635A38C2BD7A47A2216655A9 /* AppIcon.icon */; };
+		3C4599C04D65F7EA67C812E5 /* FixtureData+Fit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22FC4009D1A5442DD4349D3 /* FixtureData+Fit.swift */; };
 		41A06DFAF3DFB77E7A2F6162 /* DaemonClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBAF6E2E67E61B1088FCFEBD /* DaemonClient.swift */; };
 		41CE9B8500DE113519CE7C8C /* FixtureData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9516F41E38D52026256E24B /* FixtureData.swift */; };
 		420014E49115BE139BEA5DAC /* FixtureData+Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7876623E8ED3978D1523B7 /* FixtureData+Stores.swift */; };
@@ -222,6 +223,7 @@
 		BA590A639E56662A566C5687 /* DaemonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonView.swift; sourceTree = "<group>"; };
 		BCE0FE66106D647E15B825C4 /* ScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenContractTests.swift; sourceTree = "<group>"; };
 		BED56796CC243AB0EC543476 /* StorageStore+Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StorageStore+Stores.swift"; sourceTree = "<group>"; };
+		C22FC4009D1A5442DD4349D3 /* FixtureData+Fit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FixtureData+Fit.swift"; sourceTree = "<group>"; };
 		C6442A60E899AE602AB7EC67 /* WordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsTests.swift; sourceTree = "<group>"; };
 		C762101D553FCD327F8986B9 /* DaemonStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonStoreTests.swift; sourceTree = "<group>"; };
 		CD0BA62BB6D5D15A8823CCCD /* DiscoverInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverInspector.swift; sourceTree = "<group>"; };
@@ -289,6 +291,7 @@
 				9A5514AD825D1F5D2AE9C649 /* FixtureDaemonClient+Queue.swift */,
 				A9516F41E38D52026256E24B /* FixtureData.swift */,
 				9E9FE57113CB3B4456ABB3CE /* FixtureData+Archives.swift */,
+				C22FC4009D1A5442DD4349D3 /* FixtureData+Fit.swift */,
 				DB58C35208D40317284AACA3 /* FixtureData+Hub.swift */,
 				AA57E67C3E5A9313FDE93449 /* FixtureData+Storage.swift */,
 				9A7876623E8ED3978D1523B7 /* FixtureData+Stores.swift */,
@@ -911,6 +914,7 @@
 				79D7A21FADD82A605FC11596 /* FixtureDaemonClient+Queue.swift in Sources */,
 				6E504A5BDD7B3F70B68F40E1 /* FixtureDaemonClient.swift in Sources */,
 				5A57024F3CA94DB951810FC2 /* FixtureData+Archives.swift in Sources */,
+				3C4599C04D65F7EA67C812E5 /* FixtureData+Fit.swift in Sources */,
 				02186801691965893EA4BCF2 /* FixtureData+Hub.swift in Sources */,
 				93FE2EB92A99B490E4D11C33 /* FixtureData+Storage.swift in Sources */,
 				420014E49115BE139BEA5DAC /* FixtureData+Stores.swift in Sources */,

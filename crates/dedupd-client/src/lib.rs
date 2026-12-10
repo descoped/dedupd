@@ -7,7 +7,7 @@
 pub mod events;
 
 use dedupd_api::activity::{ActivityEntry, ActivityList};
-use dedupd_api::app::{App, AppInfo, AppList};
+use dedupd_api::app::{App, AppList};
 use dedupd_api::daemon::{
     ArchiveEntry, ArchivesBody, DEFAULT_ADDRESS, DaemonSettings, DaemonStatus, Failure, LogTail,
     ScanResult, SettingChange, Started, StoreCheck, StoresBody,
@@ -231,10 +231,10 @@ pub fn models(address: String) -> Result<Vec<LibraryModel>, ClientError> {
 }
 
 /// Every app with its installed version and the formats dedupd can put
-/// into it, in the daemon's order.
+/// into it, in the daemon's order, and the Mac they are on.
 #[uniffi::export]
-pub fn apps(address: String) -> Result<Vec<AppInfo>, ClientError> {
-    get::<AppList>(&address, "apps", QUICK).map(|list| list.apps)
+pub fn apps(address: String) -> Result<AppList, ClientError> {
+    get(&address, "apps", QUICK)
 }
 
 /// Everything about one model in the library: its revisions and files,

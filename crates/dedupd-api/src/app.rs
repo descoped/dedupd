@@ -82,6 +82,7 @@ pub struct Machine {
 
 /// The answer to `apps`: every app, in the order of [`App::ALL`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct AppList {
     pub apps: Vec<AppInfo>,
     /// This Mac, which each variant's `fit` is judged against; none when

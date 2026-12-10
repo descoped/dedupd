@@ -146,7 +146,8 @@ struct LibraryView: View {
                     name: model.name,
                     organisation: model.organisation,
                     detail: model.meta.license ?? "",
-                    comfortable: comfortable
+                    comfortable: comfortable,
+                    fit: model.fit
                 )
                 .accessibilityIdentifier("model-\(model.repo)")
             }

@@ -173,7 +173,8 @@ enum FixtureData {
             upstream: .ok,
             checkedAt: 1_793_980_000,
             ollamaTags: ["Q4_K_M"],
-            archivedAt: nil
+            archivedAt: nil,
+            fit: fit(105_460_000)
         ),
         LibraryModel(
             provider: "hf",
@@ -195,7 +196,8 @@ enum FixtureData {
             upstream: .ok,
             checkedAt: 1_793_900_000,
             ollamaTags: [],
-            archivedAt: nil
+            archivedAt: nil,
+            fit: fit(156_380_000_000)
         ),
         LibraryModel(
             provider: "hf",
@@ -214,7 +216,8 @@ enum FixtureData {
             upstream: .ok,
             checkedAt: 1_793_900_000,
             ollamaTags: [],
-            archivedAt: nil
+            archivedAt: nil,
+            fit: fit(16_080_000_000)
         ),
         LibraryModel(
             provider: "hf",
@@ -236,7 +239,8 @@ enum FixtureData {
             upstream: .gone,
             checkedAt: 1_793_900_000,
             ollamaTags: [],
-            archivedAt: nil
+            archivedAt: nil,
+            fit: fit(98_160_000_000)
         ),
         LibraryModel(
             provider: "hf",
@@ -255,7 +259,8 @@ enum FixtureData {
             upstream: .ok,
             checkedAt: 1_793_900_000,
             ollamaTags: [],
-            archivedAt: nil
+            archivedAt: nil,
+            fit: fit(79_220_000)
         ),
     ]
 }
@@ -374,7 +379,8 @@ extension FixtureData {
                 Variant(
                     kind: .gguf, format: judged.format, name: "Q4_K_M", spec: "\(model.repo):Q4_K_M", files: 4,
                     bytes: model.storedBytes, storedBytes: stored, weightsStored: here, usableBy: judged.usableBy,
-                    placedIn: model.appNames, decisions: judged.decisions, copies: copies
+                    placedIn: model.appNames, decisions: judged.decisions, copies: copies,
+                    fit: fit(model.storedBytes), recommended: false, shortOfDisk: 0
                 ),
             ]
         }
@@ -382,7 +388,8 @@ extension FixtureData {
             Variant(
                 kind: .files, format: judged.format, name: "all files", spec: model.repo, files: model.storedFiles,
                 bytes: model.storedBytes, storedBytes: stored, weightsStored: here, usableBy: judged.usableBy,
-                placedIn: model.appNames, decisions: judged.decisions, copies: copies
+                placedIn: model.appNames, decisions: judged.decisions, copies: copies,
+                fit: fit(model.storedBytes), recommended: false, shortOfDisk: 0
             ),
         ]
     }

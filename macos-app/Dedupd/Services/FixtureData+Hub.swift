@@ -19,7 +19,8 @@ extension FixtureData {
             meta: meta(repo, formats: formats, parameters: parameters, license: license, downloads: downloads, likes: likes),
             archived: local != nil,
             apps: local?.appNames ?? [],
-            downloading: false
+            downloading: false,
+            fit: estimate(formats: formats, parameters: parameters)
         )
     }
 
@@ -89,7 +90,8 @@ extension FixtureData {
                 return Variant(
                     kind: .gguf, format: judged.format, name: quant, spec: "\(repo):\(quant)", files: 4,
                     bytes: bytes, storedBytes: here ? bytes : 0, weightsStored: here, usableBy: judged.usableBy,
-                    placedIn: here ? local?.appNames ?? [] : [], decisions: judged.decisions, copies: copies
+                    placedIn: here ? local?.appNames ?? [] : [], decisions: judged.decisions, copies: copies,
+                    fit: fit(bytes), recommended: quant == "Q4_K_M" && fit(bytes).state == .fits, shortOfDisk: 0
                 )
             }
             files = quants.map { quant, bytes in
@@ -109,7 +111,8 @@ extension FixtureData {
                     kind: .files, format: judged.format, name: "all files", spec: repo, files: 8, bytes: bytes,
                     storedBytes: weights ? bytes : (inStore ? bytes - offloadBytes : 0), weightsStored: weights,
                     usableBy: judged.usableBy,
-                    placedIn: local?.appNames ?? [], decisions: judged.decisions, copies: copies
+                    placedIn: local?.appNames ?? [], decisions: judged.decisions, copies: copies,
+                    fit: fit(bytes), recommended: false, shortOfDisk: 0
                 ),
             ]
             files = [

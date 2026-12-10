@@ -46,6 +46,68 @@ struct PrimaryFormat: View {
     }
 }
 
+/// The mark on a model that is tight or too large for this Mac, with why
+/// in its tooltip; nothing for one that fits.
+struct FitMark: View {
+    let fit: Fit
+
+    var body: some View {
+        if let mark = fit.state.mark {
+            Tag(text: mark, tint: fit.state == .tooLarge ? .red : .orange)
+                .help(fit.reason)
+                .accessibilityLabel("\(mark): \(fit.reason)")
+        }
+    }
+}
+
+/// The name of one way to take a model, with what this Mac makes of it, and
+/// a line about it. A model too large to run here is dimmed; it can still be
+/// downloaded.
+struct VariantLabel: View {
+    let variant: Variant
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Text(variant.name)
+                    .font(.callout.weight(.medium))
+                    .help(variant.fit.reason)
+                if variant.recommended {
+                    Tag(text: "Recommended", tint: .accentColor)
+                        .help("The balance of size and quality that fits this Mac")
+                }
+                FitMark(fit: variant.fit)
+            }
+            Text(verbatim: detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let warning = variant.diskWarning {
+                Text(warning)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .opacity(variant.isTooLarge ? 0.55 : 1)
+    }
+}
+
+/// Which Mac the marks are about.
+struct MachineNote: View {
+    @Environment(DaemonStore.self) private var daemon
+
+    var body: some View {
+        if let machine = daemon.machine {
+            Text(verbatim: "Marked for this Mac: \(machine.summary).")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("machine-note")
+        }
+    }
+}
+
 /// The apps that have a model, as their short names.
 struct AppBadges: View {
     let apps: [ModelApp]

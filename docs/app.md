@@ -51,6 +51,27 @@ and activates it in the apps you ticked.
 
 The search list marks your favorites with a star.
 
+### What fits this Mac
+
+dedupd reads the Mac's chip, its memory and how much of the memory macOS lets the GPU use, and judges each model by
+the size of its weights against that:
+
+| Mark | Meaning |
+|---|---|
+| (none) | The weights take at most four fifths of what the GPU may use, which leaves room for the context |
+| **Tight** | It can be loaded, with little left for the context |
+| **Too large** | The weights are more than the GPU may use. The row is dimmed; it can still be downloaded |
+| **Recommended** | Of several quantizations that fit, the balance of size and quality: `Q4_K_M` first, then its neighbours |
+
+Only the exceptions are marked, with the reason in the mark's tooltip. The marks are in the variant lists of
+Discover and the Library and beside the model's name in both tables. A search result has no file sizes yet, so its
+mark is an estimate from the model's number of parameters, and a result without that number is not marked. A row
+also says when the disk has not enough free space for what is left to download. The Daemon screen shows what was
+read of the Mac, and `dedupd apps` prints it.
+
+The verdict is an estimate. How much memory a model needs beyond its weights depends on the context length it is run
+with, and dedupd does not run a model to find out. It judges one Mac; running one model across two is not covered.
+
 ![The Discover screen](images/discover.png)
 
 ## Favorites

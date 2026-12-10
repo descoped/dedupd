@@ -1,3 +1,4 @@
+import DedupdClient
 import SwiftUI
 
 /// The widths of the columns that hold one short thing, the same in every
@@ -23,8 +24,30 @@ struct ModelNameCell: View {
     let organisation: String
     let detail: String
     let comfortable: Bool
+    /// What this Mac makes of the model, where that is known.
+    var fit: Fit?
 
     var body: some View {
+        HStack(spacing: 6) {
+            names
+                .opacity(fit?.state == .tooLarge ? 0.55 : 1)
+            if let fit {
+                FitMark(fit: fit)
+            }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        var words = "\(organisation)/\(name)"
+        if comfortable, !detail.isEmpty { words += ", \(detail)" }
+        if let mark = fit?.state.mark { words += ", \(mark)" }
+        return words
+    }
+
+    private var names: some View {
         Group {
             if comfortable {
                 VStack(alignment: .leading, spacing: 2) {
@@ -50,8 +73,5 @@ struct ModelNameCell: View {
                 .help("\(organisation)/\(name)")
             }
         }
-        .lineLimit(1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(comfortable && !detail.isEmpty ? "\(organisation)/\(name), \(detail)" : "\(organisation)/\(name)")
     }
 }

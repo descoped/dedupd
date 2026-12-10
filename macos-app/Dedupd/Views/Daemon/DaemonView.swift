@@ -63,6 +63,7 @@ private struct DaemonStateCard: View {
                     FactRow("Home folder", status.home, monospaced: true)
                     FactRow("Fetches from", status.endpoint)
                     FactRow("Hugging Face token", info.tokenWords)
+                    if let machine = daemon.machine { FactRow("This Mac", machine.summary) }
                 }
             } else if case .otherBuild = daemon.connection {
                 Text(

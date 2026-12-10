@@ -123,6 +123,7 @@ private struct LibraryOverview: View {
                     ForEach(variants) { variant in
                         LocalVariantRow(variant: variant, archived: model.isArchived)
                     }
+                    MachineNote()
                 }
             }
         } else {
@@ -345,13 +346,7 @@ private struct LocalVariantRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(variant.name)
-                    .font(.callout.weight(.medium))
-                Text(verbatim: variant.libraryDetail(archived: archived))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            VariantLabel(variant: variant, detail: variant.libraryDetail(archived: archived))
             Spacer()
             AppBadges(apps: variant.placedIn, none: "")
             if !variant.canActivate, !archived {
