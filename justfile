@@ -70,8 +70,8 @@ app-unit: app-gen
     cd macos-app && {{xcb}} -only-testing:DedupdTests test
 
 # Run the app's UI tests against canned daemons (takes over the screen for a minute)
-app-uitest: app-gen
-    cd macos-app && rm -rf build/UITestResults.xcresult && {{xcb}} -only-testing:DedupdUITests -resultBundlePath build/UITestResults.xcresult test
+app-uitest *settings: app-gen
+    cd macos-app && rm -rf build/UITestResults.xcresult && {{xcb}} -only-testing:DedupdUITests -resultBundlePath build/UITestResults.xcresult {{settings}} test
 
 # Run all the app's tests: unit and UI
 app-test: app-gen
