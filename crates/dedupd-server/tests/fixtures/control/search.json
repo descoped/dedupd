@@ -7,6 +7,10 @@
       "fit": {
         "need": 0,
         "reason": "",
+        "runs_in": [
+          "bionic",
+          "ollama"
+        ],
         "state": "unknown"
       },
       "id": "org/Repo-GGUF",
@@ -44,6 +48,9 @@
       "fit": {
         "need": 0,
         "reason": "",
+        "runs_in": [
+          "bionic"
+        ],
         "state": "unknown"
       },
       "id": "mlx-community/Repo-4bit",

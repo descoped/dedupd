@@ -6,9 +6,10 @@
 //! (`FixtureData+Fit.swift`); a change here is made there too.
 
 use crate::kind::Kind;
+use crate::profile::Installed;
 use crate::{human, profile, select};
 use dedupd_api::app::Machine;
-use dedupd_api::library::{Fit, FitState};
+use dedupd_api::library::{Fit, FitState, ModelMeta};
 use serde_json::Value;
 
 /// The most of the GPU's memory the weights may take and still leave a
@@ -25,6 +26,7 @@ fn largest(machines: &[Machine]) -> Option<u64> {
 fn fit(state: FitState, need: u64, reason: String) -> Fit {
     Fit {
         state,
+        runs_in: Vec::new(),
         need,
         reason,
     }
@@ -84,6 +86,27 @@ pub fn of_kind(fit: Fit, kind: Option<Kind>) -> Fit {
     }
 }
 
+/// Whether the model is an adapter, which changes another model and does
+/// not run by itself.
+pub fn is_adapter(meta: &ModelMeta) -> bool {
+    meta.tags
+        .iter()
+        .any(|tag| tag.starts_with("base_model:adapter:"))
+}
+
+/// The verdict with the apps that could run the model the provider
+/// describes like this, under the name `repo`.
+pub fn with_runners(fit: Fit, repo: &str, meta: &ModelMeta, installed: &Installed) -> Fit {
+    let runs_in = if is_adapter(meta) {
+        Vec::new()
+    } else {
+        let bits = named_bits(meta.tags.iter().map(String::as_str), repo);
+        let bits = bits.map(|b| vec![b]);
+        profile::would_run(installed, &meta.formats, Kind::of(meta), bits)
+    };
+    Fit { runs_in, ..fit }
+}
+
 /// How many bytes one number of this type takes; the types are the ones the
 /// provider counts parameters by.
 fn width(kind: &str) -> Option<f64> {
@@ -97,7 +120,7 @@ fn width(kind: &str) -> Option<f64> {
 }
 
 /// The bit width an MLX repository's tags or name say it was quantized to.
-fn tagged_bits(info: &Value) -> Option<u32> {
+fn named_bits<'a>(tags: impl IntoIterator<Item = &'a str>, name: &str) -> Option<u32> {
     let width = |word: &str| -> Option<u32> {
         let word = word.to_ascii_lowercase();
         let digits = word
@@ -105,18 +128,19 @@ fn tagged_bits(info: &Value) -> Option<u32> {
             .or_else(|| word.strip_suffix("bit"))?;
         digits.parse().ok().filter(|bits| (1..=16).contains(bits))
     };
-    let tags = info.get("tags").and_then(Value::as_array);
-    let tagged = tags
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .find_map(width);
     // `org/Model-8bit`, `org/Model-8-bit`.
-    tagged.or_else(|| {
-        let name = info.get("id")?.as_str()?.to_ascii_lowercase();
-        let name = name.replace("-bit", "bit");
+    tags.into_iter().find_map(width).or_else(|| {
+        let name = name.to_ascii_lowercase().replace("-bit", "bit");
         name.rsplit(['-', '_', '/']).find_map(width)
     })
+}
+
+/// [`named_bits`] of the provider's description of a repository.
+fn tagged_bits(info: &Value) -> Option<u32> {
+    let tags = info.get("tags").and_then(Value::as_array);
+    let tags = tags.into_iter().flatten().filter_map(Value::as_str);
+    let name = info.get("id").and_then(Value::as_str).unwrap_or_default();
+    named_bits(tags, name)
 }
 
 /// The bytes an MLX repository of `bits` bits takes, from the provider's
@@ -145,6 +169,15 @@ fn mlx_bytes(info: &Value, parameters: u64, bits: u32) -> u64 {
     bytes as u64
 }
 
+/// The billions of parameters a repository's name states: the 35 of
+/// `org/Model-35B-A3B-GGUF`.
+fn named_billions(repo: &str) -> Option<f64> {
+    let name = repo.rsplit('/').next()?.to_ascii_lowercase();
+    name.split(['-', '_'])
+        .find_map(|word| word.strip_suffix('b')?.parse().ok())
+        .filter(|billions| *billions >= 1.0)
+}
+
 /// The verdict for a repository whose files are not listed yet (a search
 /// result), from the provider's count of its parameters. `info` is the
 /// provider's description of it and `formats` the formats it lists.
@@ -158,6 +191,14 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
             .and_then(|p| p.get("total"))
             .and_then(Value::as_u64)
             .filter(|n| *n > 0)
+            // The provider counts one file of the repository, which can be
+            // a small helper beside the model: a count under a tenth of
+            // what the name states is not the model's.
+            .filter(|n| {
+                let name = info.get("id").and_then(Value::as_str);
+                let stated = name.and_then(named_billions);
+                stated.is_none_or(|billions| *n as f64 >= billions * 1e8)
+            })
     };
     if lists("gguf") {
         let Some(parameters) = counted("gguf").or_else(|| counted("safetensors")) else {
@@ -254,6 +295,7 @@ pub fn balance_rank(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dedupd_api::app::App;
     use serde_json::json;
 
     const GB: u64 = 1_000_000_000;
@@ -291,6 +333,39 @@ mod tests {
         );
         assert_eq!(of_kind(small.clone(), Some(Kind::Language)), small);
         assert_eq!(of_kind(small.clone(), None), small);
+    }
+
+    #[test]
+    fn a_count_of_another_file_is_not_believed() {
+        let machines = mac(100 * GB);
+        let of = |name: &str, parameters: u64| {
+            let info = json!({"id": name, "gguf": {"total": parameters}});
+            estimate(&info, &["gguf".into()], &machines).state
+        };
+        let named = "org/Model-35B-A3B-GGUF";
+        assert_eq!(of(named, 27_000_000), FitState::Unknown);
+        assert_eq!(of(named, 35_000_000_000), FitState::Fits);
+        // A name that states no size says nothing against the count.
+        assert_eq!(of("org/Model-4bit-GGUF", 27_000_000), FitState::Fits);
+    }
+
+    #[test]
+    fn only_what_an_app_can_take_names_it() {
+        let installed = Installed::unknown();
+        let runs = |formats: &[&str], tags: &[&str]| {
+            let meta = ModelMeta {
+                formats: formats.iter().map(|f| f.to_string()).collect(),
+                tags: tags.iter().map(|t| t.to_string()).collect(),
+                ..ModelMeta::default()
+            };
+            let fit = judge(GB, &mac(100 * GB));
+            with_runners(fit, "org/model", &meta, &installed).runs_in
+        };
+        assert_eq!(runs(&["gguf"], &[]), [App::Bionic, App::Ollama]);
+        // Ollama is asked about an MLX model, so it has to be there.
+        assert_eq!(runs(&["mlx", "safetensors"], &[]), [App::Bionic]);
+        assert!(runs(&["safetensors"], &[]).is_empty());
+        assert!(runs(&["gguf"], &["base_model:adapter:org/base"]).is_empty());
     }
 
     #[test]

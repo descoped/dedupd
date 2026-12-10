@@ -91,7 +91,8 @@ extension FixtureData {
                     kind: .gguf, format: judged.format, name: quant, spec: "\(repo):\(quant)", files: 4,
                     bytes: bytes, storedBytes: here ? bytes : 0, weightsStored: here, usableBy: judged.usableBy,
                     placedIn: here ? local?.appNames ?? [] : [], decisions: judged.decisions, copies: copies,
-                    fit: fit(bytes), recommended: quant == "Q4_K_M" && fit(bytes).state == .fits && !judged.usableBy.isEmpty,
+                    fit: fit(bytes, runsIn: running(judged.usableBy)),
+                    recommended: quant == "Q4_K_M" && fit(bytes).state == .fits && !judged.usableBy.isEmpty,
                     shortOfDisk: 0
                 )
             }
@@ -113,7 +114,7 @@ extension FixtureData {
                     storedBytes: weights ? bytes : (inStore ? bytes - offloadBytes : 0), weightsStored: weights,
                     usableBy: judged.usableBy,
                     placedIn: local?.appNames ?? [], decisions: judged.decisions, copies: copies,
-                    fit: fit(bytes), recommended: false, shortOfDisk: 0
+                    fit: fit(bytes, runsIn: running(judged.usableBy)), recommended: false, shortOfDisk: 0
                 ),
             ]
             files = [

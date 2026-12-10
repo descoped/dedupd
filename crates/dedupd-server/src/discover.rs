@@ -9,7 +9,7 @@ use crate::answer::{blocking, error, hub_error, ok};
 use crate::{Call, Server, held, plain};
 use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
-use dedupd_api::app::{App, Machine};
+use dedupd_api::app::App;
 use dedupd_api::hub::{HubFile, HubModel, SearchHit, SearchPage, SearchSort};
 use dedupd_api::library::ModelMeta;
 use dedupd_api::url::{decode_path, decode_query, encode_component, encode_path};
@@ -94,14 +94,19 @@ fn hit(
     info: &Value,
     here: &BTreeMap<String, Vec<App>>,
     busy: &[String],
-    machines: &[Machine],
+    installed: &Installed,
 ) -> Option<SearchHit> {
     let id = info.get("id").and_then(|v| v.as_str())?;
     let meta = model_meta(info);
     Some(SearchHit {
-        fit: fit::of_kind(
-            fit::estimate(info, &meta.formats, machines),
-            Kind::of(&meta),
+        fit: fit::with_runners(
+            fit::of_kind(
+                fit::estimate(info, &meta.formats, &installed.machines),
+                Kind::of(&meta),
+            ),
+            id,
+            &meta,
+            installed,
         ),
         id: id.to_string(),
         meta,
@@ -176,10 +181,14 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
     };
     // What is here changes while a search answer is kept, so it is added
     // each time.
-    let here = {
+    let (here, installed) = {
         let engine = server.engine.clone();
-        match blocking(move || library::presence(&engine.db())).await {
-            Ok(here) => here,
+        let asked = blocking(move || {
+            let installed = Installed::detect(&engine.dirs).on(&engine.machines);
+            library::presence(&engine.db()).map(|here| (here, installed))
+        });
+        match asked.await {
+            Ok(found) => found,
             Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
         }
     };
@@ -188,7 +197,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
         models: answer
             .models
             .iter()
-            .filter_map(|m| hit(m, &here, &busy, &server.engine.machines))
+            .filter_map(|m| hit(m, &here, &busy, &installed))
             .collect(),
         next: answer.next,
     })
@@ -246,14 +255,17 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     // Optional on the page: when it cannot be read, the related models
     // are shown without what is here.
     let engine = server.engine.clone();
-    let here = blocking(move || library::presence(&engine.db()))
-        .await
-        .unwrap_or_default();
+    let (here, installed) = blocking(move || {
+        let installed = Installed::detect(&engine.dirs).on(&engine.machines);
+        library::presence(&engine.db()).map(|here| (here, installed))
+    })
+    .await
+    .unwrap_or_default();
     let busy = downloading(server);
     models
         .iter()
         .filter(|m| m.get("id").and_then(|v| v.as_str()) != Some(repo))
-        .filter_map(|m| hit(m, &here, &busy, &server.engine.machines))
+        .filter_map(|m| hit(m, &here, &busy, &installed))
         .collect()
 }
 

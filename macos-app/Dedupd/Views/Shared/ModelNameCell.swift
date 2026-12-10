@@ -43,7 +43,7 @@ struct ModelNameCell: View {
     private var label: String {
         var words = "\(organisation)/\(name)"
         if comfortable, !detail.isEmpty { words += ", \(detail)" }
-        if let mark = fit?.state.mark { words += ", \(mark)" }
+        if let mark = fit?.mark { words += ", \(mark)" }
         return words
     }
 

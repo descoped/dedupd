@@ -2218,6 +2218,12 @@ public func FfiConverterTypeFavorites_lower(_ value: Favorites) -> RustBuffer {
 public struct Fit: Equatable, Hashable {
     public var state: FitState
     /**
+     * The apps that run models and can be given this one; none for a model
+     * that no app of this kind takes (plain safetensors, a draft model, an
+     * adapter).
+     */
+    public var runsIn: [ModelApp]
+    /**
      * The bytes of weights judged.
      */
     public var need: UInt64
@@ -2230,12 +2236,18 @@ public struct Fit: Equatable, Hashable {
     // declare one manually.
     public init(state: FitState, 
         /**
+         * The apps that run models and can be given this one; none for a model
+         * that no app of this kind takes (plain safetensors, a draft model, an
+         * adapter).
+         */runsIn: [ModelApp], 
+        /**
          * The bytes of weights judged.
          */need: UInt64, 
         /**
          * One sentence without a full stop; empty when the state is unknown.
          */reason: String) {
         self.state = state
+        self.runsIn = runsIn
         self.need = need
         self.reason = reason
     }
@@ -2257,6 +2269,7 @@ public struct FfiConverterTypeFit: FfiConverterRustBuffer {
         return
             try Fit(
                 state: FfiConverterTypeFitState.read(from: &buf), 
+                runsIn: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 need: FfiConverterUInt64.read(from: &buf), 
                 reason: FfiConverterString.read(from: &buf)
         )
@@ -2264,6 +2277,7 @@ public struct FfiConverterTypeFit: FfiConverterRustBuffer {
 
     public static func write(_ value: Fit, into buf: inout [UInt8]) {
         FfiConverterTypeFitState.write(value.state, into: &buf)
+        FfiConverterSequenceTypeModelApp.write(value.runsIn, into: &buf)
         FfiConverterUInt64.write(value.need, into: &buf)
         FfiConverterString.write(value.reason, into: &buf)
     }

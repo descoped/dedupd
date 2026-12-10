@@ -252,20 +252,30 @@ extension DaemonInfo {
 }
 
 extension FitState {
-    /// The mark on a model that is not simply fine: only the exceptions are
-    /// marked.
-    var mark: String? {
-        switch self {
-        case .tight: "Tight"
-        case .tooLarge: "Too large"
-        case .unsupported: "Unsupported"
-        case .fits, .unknown: nil
-        }
-    }
-
     /// It does not run here, for want of memory or of an app that runs this
     /// kind of model; its name is dimmed. It can still be downloaded.
     var isDimmed: Bool { self == .tooLarge || self == .unsupported }
+}
+
+extension Fit {
+    /// The mark on a model: one that fits and that an app can run is marked
+    /// as such, and so is one that is tight, too large or of a kind no app
+    /// runs. One that no app takes has none.
+    var mark: String? {
+        switch state {
+        case .fits: runsIn.isEmpty ? nil : "Fits"
+        case .tight: "Tight"
+        case .tooLarge: "Too large"
+        case .unsupported: "Unsupported"
+        case .unknown: nil
+        }
+    }
+
+    /// Why, and the apps that can take it.
+    var explanation: String {
+        guard !runsIn.isEmpty, !state.isDimmed else { return reason }
+        return "\(reason). \(runsIn.map(\.title).joined(separator: " and ")) can take it."
+    }
 }
 
 extension Machine {

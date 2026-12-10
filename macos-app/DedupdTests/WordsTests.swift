@@ -12,7 +12,7 @@ struct WordsTests {
         Variant(
             kind: .gguf, format: .gguf, name: "Q4_K_M", spec: "org/Repo-GGUF:Q4_K_M", files: 4, bytes: 1000,
             storedBytes: stored, weightsStored: weights, usableBy: usable, placedIn: placed, decisions: [],
-            copies: [], fit: Fit(state: .unknown, need: 0, reason: ""), recommended: false,
+            copies: [], fit: Fit(state: .unknown, runsIn: [], need: 0, reason: ""), recommended: false,
             shortOfDisk: 0
         )
     }
@@ -114,10 +114,22 @@ struct WordsTests {
 
 /// What the marks on a model say.
 struct FitWordsTests {
-    @Test("Only what does not simply work is marked, and only what does not run is dimmed")
+    private func fit(_ state: FitState, runsIn: [ModelApp]) -> Fit {
+        Fit(state: state, runsIn: runsIn, need: 0, reason: "Why")
+    }
+
+    @Test("What fits and an app can run is marked, and so are the exceptions")
     func marks() {
         let states: [FitState] = [.fits, .tight, .tooLarge, .unsupported, .unknown]
-        #expect(states.map(\.mark) == [nil, "Tight", "Too large", "Unsupported", nil])
+        #expect(states.map { fit($0, runsIn: [.ollama]).mark } == ["Fits", "Tight", "Too large", "Unsupported", nil])
+        #expect(fit(.fits, runsIn: []).mark == nil)
         #expect(states.map(\.isDimmed) == [false, false, true, true, false])
+    }
+
+    @Test("The explanation names the apps that can take the model")
+    func explanation() {
+        #expect(fit(.fits, runsIn: [.bionic, .ollama]).explanation == "Why. Bionic and Ollama can take it.")
+        #expect(fit(.fits, runsIn: []).explanation == "Why")
+        #expect(fit(.tooLarge, runsIn: [.ollama]).explanation == "Why")
     }
 }

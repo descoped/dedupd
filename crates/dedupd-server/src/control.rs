@@ -478,7 +478,10 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
         (&Method::GET, ["models"]) => answer(
             blocking(move || {
                 Ok(ModelList {
-                    models: library::models(&engine.db(), &engine.machines)?,
+                    models: library::models(
+                        &engine.db(),
+                        &Installed::detect(&engine.dirs).on(&engine.machines),
+                    )?,
                 })
             })
             .await,

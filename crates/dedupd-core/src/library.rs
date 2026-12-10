@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 /// The most of a README that is handed out.
 const README_LIMIT: u64 = 512 * 1024;
 
-fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel> {
+fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel> {
     let facts = db.repo_facts(row.id)?;
     let mut meta = facts
         .newest
@@ -55,8 +55,9 @@ fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel>
         row.id,
         facts.commit.as_deref(),
         Kind::of(&meta),
-        machines,
+        &installed.machines,
     )?;
+    let fit = fit::with_runners(fit, &row.name, &meta, installed);
     Ok(LibraryModel {
         fit,
         provider: row.provider,
@@ -118,10 +119,10 @@ fn held_fit(
 }
 
 /// Every repository the database knows, by name.
-pub fn models(db: &Db, machines: &[Machine]) -> Result<Vec<LibraryModel>> {
+pub fn models(db: &Db, installed: &Installed) -> Result<Vec<LibraryModel>> {
     db.repo_rows(None)?
         .into_iter()
-        .map(|row| model_of(db, row, machines))
+        .map(|row| model_of(db, row, installed))
         .collect()
 }
 
@@ -266,8 +267,15 @@ fn variants_of(
                 .filter(|e| sha_of(&e.path).is_some_and(|sha| store.contains_anywhere(sha)))
                 .map(|e| e.size)
                 .sum();
+            // A draft model and an adapter help another model.
+            let runs_in = if v.draft || fit::is_adapter(meta) {
+                Vec::new()
+            } else {
+                profile::running(&usable_by)
+            };
+            let fit = fit::of_kind(fit::judge(v.loaded_bytes(), &installed.machines), kind);
             Variant {
-                fit: fit::of_kind(fit::judge(v.loaded_bytes(), &installed.machines), kind),
+                fit: Fit { runs_in, ..fit },
                 recommended: false,
                 short_of_disk,
                 spec: spec_of(repo, &v),
@@ -355,7 +363,7 @@ pub fn model(
             return Ok(None);
         };
         let (repo_id, name) = (row.id, row.name.clone());
-        let model = model_of(&db, row, &installed.machines)?;
+        let model = model_of(&db, row, installed)?;
         let placements = db.placements_of(repo_id)?;
         let refs = db.refs(repo_id)?;
         let rows = db.revisions_of(repo_id, model.commit.as_deref())?;

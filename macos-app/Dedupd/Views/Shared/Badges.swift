@@ -46,16 +46,16 @@ struct PrimaryFormat: View {
     }
 }
 
-/// The mark on a model that is tight or too large for this Mac, or of a kind
-/// no app runs, with why in its tooltip; nothing for one that fits.
+/// What this Mac makes of a model, with why in its tooltip: green for one
+/// that fits and that an app can run, and the exceptions in their colours.
 struct FitMark: View {
     let fit: Fit
 
     var body: some View {
-        if let mark = fit.state.mark {
+        if let mark = fit.mark {
             Tag(text: mark, tint: tint)
-                .help(fit.reason)
-                .accessibilityLabel("\(mark): \(fit.reason)")
+                .help(fit.explanation)
+                .accessibilityLabel("\(mark): \(fit.explanation)")
         }
     }
 
@@ -63,7 +63,8 @@ struct FitMark: View {
         switch fit.state {
         case .tooLarge: .red
         case .tight: .orange
-        case .unsupported, .fits, .unknown: .secondary
+        case .fits: .green
+        case .unsupported, .unknown: .secondary
         }
     }
 }
@@ -80,7 +81,7 @@ struct VariantLabel: View {
             HStack(spacing: 6) {
                 Text(variant.name)
                     .font(.callout.weight(.medium))
-                    .help(variant.fit.reason)
+                    .help(variant.fit.explanation)
                 if variant.recommended {
                     Tag(text: "Recommended", tint: .accentColor)
                         .help("The balance of size and quality that fits this Mac")
