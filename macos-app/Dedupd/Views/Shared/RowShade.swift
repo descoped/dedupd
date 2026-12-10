@@ -75,9 +75,9 @@ extension Verdict.Tone {
     /// The colour behind a row with this answer; none where it is not known.
     var shade: NSColor? {
         switch self {
-        case .runs: NSColor.systemGreen.withAlphaComponent(0.26)
-        case .tight: NSColor.systemOrange.withAlphaComponent(0.26)
-        case .no: NSColor.systemRed.withAlphaComponent(0.18)
+        case .runs: NSColor.systemGreen.withAlphaComponent(0.16)
+        case .tight: NSColor.systemOrange.withAlphaComponent(0.16)
+        case .no: NSColor.systemRed.withAlphaComponent(0.11)
         case .unsure: nil
         }
     }
