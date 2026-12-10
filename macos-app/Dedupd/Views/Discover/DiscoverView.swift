@@ -136,14 +136,23 @@ struct DiscoverView: View {
             ProgressView("Asking Hugging Face…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            table
+            VStack(spacing: 0) {
+                MachineBar(running: discover.hits.filter(\.fit.runs).count, total: discover.hits.count)
+                Divider()
+                table
+            }
         }
+    }
+
+    /// The results listed: all of them, or those that run on this Mac.
+    private var shown: [SearchHit] {
+        settings.onlyRunnable ? discover.hits.filter(\.fit.runs) : discover.hits
     }
 
     private var table: some View {
         @Bindable var discover = discover
         let comfortable = settings.density == .comfortable
-        return Table(discover.hits, selection: $discover.selection) {
+        return Table(shown, selection: $discover.selection) {
             TableColumn("") { hit in
                 FavoriteMark(isFavorite: favorites.isFavorite(hit.id))
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -157,10 +166,16 @@ struct DiscoverView: View {
                     comfortable: comfortable,
                     fit: hit.fit
                 )
+                .background(RowShade(color: hit.fit.verdict(formats: hit.meta.formats).tone.shade))
                 .accessibilityIdentifier("hit-\(hit.id)")
             }
             .width(min: 180, ideal: 320)
-            TableColumn("On this Mac") { hit in
+            TableColumn("Runs here") { hit in
+                RunsHereCell(fit: hit.fit, formats: hit.meta.formats)
+                    .accessibilityIdentifier("runs-\(hit.id)")
+            }
+            .width(TableWidth.runs)
+            TableColumn("Installed") { hit in
                 HStack(spacing: 4) {
                     if hit.downloading {
                         Label("Downloading", systemImage: "arrow.down.circle")
@@ -175,7 +190,7 @@ struct DiscoverView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(hit.localState ?? "Not on this Mac")
             }
-            .width(min: 112, ideal: 130, max: 220)
+            .width(min: 80, ideal: 110, max: 220)
             TableColumn("Format") { hit in
                 PrimaryFormat(meta: hit.meta)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -237,6 +252,7 @@ struct DiscoverView: View {
                 .background(.bar)
             }
         }
+        .alternatingRowBackgrounds(.disabled)
         .accessibilityIdentifier("discover-table")
     }
 }

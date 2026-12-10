@@ -250,6 +250,7 @@ private struct HubVariantRow: View {
             Spacer(minLength: 8)
             action
         }
+        .shaded(by: variant.fit)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("variant-\(variant.name)")
     }

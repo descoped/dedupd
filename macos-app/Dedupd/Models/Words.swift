@@ -271,6 +271,40 @@ extension Fit {
         }
     }
 
+    /// It can be loaded here, and an app can be given it.
+    var runs: Bool { (state == .fits || state == .tight) && !runsIn.isEmpty }
+
+    /// The answer a row of a list gives, for a model that comes in these
+    /// formats. Every model has one.
+    func verdict(formats: [String]) -> Verdict {
+        switch state {
+        case .tooLarge:
+            Verdict(symbol: "xmark.circle", text: "Too large", tone: .no)
+        case .unsupported:
+            Verdict(symbol: "xmark.circle", text: "Unsupported", tone: .no)
+        case .fits, .tight, .unknown:
+            runsIn.isEmpty ? notRun(formats: formats) : run
+        }
+    }
+
+    /// The answer for a model that no app can be given.
+    private func notRun(formats: [String]) -> Verdict {
+        let taken = formats.contains("gguf") || formats.contains("mlx")
+        return Verdict(symbol: "minus.circle", text: taken ? "Add-on only" : "Needs GGUF/MLX", tone: .unsure)
+    }
+
+    /// The answer for a model that an app takes, by its size.
+    private var run: Verdict {
+        switch state {
+        case .fits:
+            Verdict(symbol: "checkmark.circle.fill", text: runsIn.map(\.title).joined(separator: " · "), tone: .runs)
+        case .tight:
+            Verdict(symbol: "exclamationmark.circle.fill", text: "Tight", tone: .tight)
+        case .tooLarge, .unsupported, .unknown:
+            Verdict(symbol: "questionmark.circle", text: "Open to check", tone: .unsure)
+        }
+    }
+
     /// Why, and the apps that can take it.
     var explanation: String {
         guard !runsIn.isEmpty, !reason.isEmpty, !state.isDimmed else { return reason }
@@ -278,7 +312,28 @@ extension Fit {
     }
 }
 
+/// What a list says about running one model on this Mac.
+struct Verdict: Equatable {
+    enum Tone {
+        case runs, tight, no, unsure
+    }
+
+    let symbol: String
+    let text: String
+    let tone: Tone
+}
+
 extension Machine {
+    /// "Apple M5 Ultra · 256 GB memory", in the units Apple sells it in.
+    var profile: String {
+        "\(chip) · \(memory / 1_073_741_824) GB memory"
+    }
+
+    /// The largest weights that leave room for the context (`fit.rs`).
+    var limit: String {
+        "Models up to \(ByteFormat.string(gpuMemory / 5 * 4)) fit"
+    }
+
     /// "Apple M4 Max · 137.44 GB memory, 103.08 GB of it for the GPU".
     var summary: String {
         "\(chip) · \(ByteFormat.string(memory)) memory, \(ByteFormat.string(gpuMemory)) of it for the GPU"

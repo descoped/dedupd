@@ -126,6 +126,23 @@ struct FitWordsTests {
         #expect(states.map(\.isDimmed) == [false, false, true, true, false])
     }
 
+    @Test("Every model in a list gets an answer")
+    func verdicts() {
+        let apps: [ModelApp] = [.bionic, .ollama]
+        let runs = fit(.fits, runsIn: apps).verdict(formats: ["gguf"])
+        #expect(runs.text == "Bionic · Ollama")
+        #expect(runs.tone == .runs)
+        #expect(fit(.tight, runsIn: apps).verdict(formats: ["gguf"]).text == "Tight")
+        #expect(fit(.tooLarge, runsIn: apps).verdict(formats: ["gguf"]).text == "Too large")
+        #expect(fit(.unsupported, runsIn: []).verdict(formats: ["safetensors"]).text == "Unsupported")
+        #expect(fit(.fits, runsIn: []).verdict(formats: ["safetensors"]).text == "Needs GGUF/MLX")
+        #expect(fit(.fits, runsIn: []).verdict(formats: ["gguf"]).text == "Add-on only")
+        #expect(fit(.unknown, runsIn: apps).verdict(formats: ["gguf"]).text == "Open to check")
+        #expect(fit(.tight, runsIn: apps).runs)
+        #expect(!fit(.unknown, runsIn: apps).runs)
+        #expect(!fit(.fits, runsIn: []).runs)
+    }
+
     @Test("The explanation names the apps that can take the model")
     func explanation() {
         #expect(fit(.fits, runsIn: [.bionic, .ollama]).explanation == "Why. Bionic and Ollama can take it.")

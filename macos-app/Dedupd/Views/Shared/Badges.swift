@@ -46,26 +46,84 @@ struct PrimaryFormat: View {
     }
 }
 
-/// What this Mac makes of a model, with why in its tooltip: green for one
-/// that fits and that an app can run, and the exceptions in their colours.
+/// What this Mac makes of one way to take a model, in a word, with why in its
+/// tooltip. The row's shade carries the colour.
 struct FitMark: View {
     let fit: Fit
 
     var body: some View {
         if let mark = fit.mark {
-            Tag(text: mark, tint: tint)
+            Tag(text: mark)
                 .help(fit.explanation)
                 .accessibilityLabel("\(mark): \(fit.explanation)")
         }
     }
+}
 
-    private var tint: Color {
-        switch fit.state {
-        case .tooLarge: .red
-        case .tight: .orange
-        case .fits: .green
-        case .unsupported, .unknown: .secondary
+/// One model's answer in a list: can it be run on this Mac, and where.
+struct RunsHereCell: View {
+    let fit: Fit
+    let formats: [String]
+
+    var body: some View {
+        let verdict = fit.verdict(formats: formats)
+        HStack(spacing: 4) {
+            Image(systemName: verdict.symbol)
+            Text(verbatim: verdict.text)
+                .fontWeight(verdict.tone == .runs ? .semibold : .regular)
+                .lineLimit(1)
         }
+        .foregroundStyle(verdict.tone == .unsure ? .secondary : .primary)
+        .help(fit.explanation)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(verdict.text)
+    }
+}
+
+/// This Mac, above a list of models, and the switch that hides what does not
+/// run on it.
+struct MachineBar: View {
+    let running: Int
+    let total: Int
+
+    @Environment(DaemonStore.self) private var daemon
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        if let machine = daemon.machine {
+            HStack(spacing: 10) {
+                Image(systemName: "desktopcomputer")
+                    .font(.title3)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: machine.profile)
+                        .fontWeight(.semibold)
+                    Text(verbatim: "\(machine.limit) · \(running) of \(total) listed run here")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("machine-bar")
+                Spacer(minLength: 12)
+                Toggle("Only what runs here", isOn: $settings.onlyRunnable)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("only-runnable")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+extension View {
+    /// A row of a list of downloads, shaded by what this Mac makes of it.
+    func shaded(by fit: Fit) -> some View {
+        let color = fit.verdict(formats: []).tone.shade
+        return padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(color.map { Color(nsColor: $0) } ?? Color.clear, in: .rect(cornerRadius: 6))
     }
 }
 
@@ -84,7 +142,7 @@ struct VariantLabel: View {
                     .fixedSize()
                     .help(variant.fit.explanation)
                 if variant.recommended {
-                    Tag(text: "Recommended", tint: .accentColor)
+                    Tag(text: "Recommended", tint: .primary)
                         .help("The balance of size and quality that fits this Mac")
                 }
                 FitMark(fit: variant.fit)
