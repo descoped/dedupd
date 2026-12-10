@@ -49,5 +49,10 @@
       ],
       "version": null
     }
-  ]
+  ],
+  "machine": {
+    "chip": "Apple M4",
+    "gpu_memory": 22906503168,
+    "memory": 34359738368
+  }
 }

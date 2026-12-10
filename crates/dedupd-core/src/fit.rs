@@ -1,0 +1,304 @@
+//! Whether a model fits in this Mac's memory, judged by the size of its
+//! weights against what the GPU may use. An estimate: what a model needs
+//! beyond its weights (the context) depends on how it is run.
+
+use crate::{human, select};
+use dedupd_api::app::Machine;
+use dedupd_api::library::{Fit, FitState};
+use serde_json::Value;
+
+/// The most of the GPU's memory the weights may take and still leave a
+/// comfortable room for the context: four fifths.
+fn comfortable(limit: u64) -> u64 {
+    limit / 5 * 4
+}
+
+/// The most memory any one of these machines lets its GPU use.
+fn largest(machines: &[Machine]) -> Option<u64> {
+    machines.iter().map(|m| m.gpu_memory).max()
+}
+
+fn fit(state: FitState, need: u64, reason: String) -> Fit {
+    Fit {
+        state,
+        need,
+        reason,
+    }
+}
+
+/// The verdict for `weights` bytes of a model. `machines` are the Macs a
+/// model can be run on, each by itself; none is not judged.
+pub fn judge(weights: u64, machines: &[Machine]) -> Fit {
+    verdict(weights, machines, "")
+}
+
+fn verdict(weights: u64, machines: &[Machine], about: &str) -> Fit {
+    let Some(limit) = largest(machines).filter(|_| weights > 0) else {
+        return Fit::default();
+    };
+    let (size, may_use) = (human(weights), human(limit));
+    if weights > limit {
+        fit(
+            FitState::TooLarge,
+            weights,
+            format!("{about}{size}, more than the {may_use} this Mac's GPU may use"),
+        )
+    } else if weights > comfortable(limit) {
+        fit(
+            FitState::Tight,
+            weights,
+            format!(
+                "{about}{size}, which leaves little of the {may_use} this Mac's GPU may use for the context"
+            ),
+        )
+    } else {
+        fit(
+            FitState::Fits,
+            weights,
+            format!("{about}{size} of the {may_use} this Mac's GPU may use"),
+        )
+    }
+}
+
+/// How many bytes one number of this type takes; the types are the ones the
+/// provider counts parameters by.
+fn width(kind: &str) -> Option<f64> {
+    Some(match kind {
+        "F64" | "I64" | "U64" => 8.0,
+        "F32" | "I32" | "U32" => 4.0,
+        "F16" | "BF16" | "I16" | "U16" => 2.0,
+        "I8" | "U8" | "BOOL" | "F8_E4M3" | "F8_E5M2" => 1.0,
+        _ => return None,
+    })
+}
+
+/// The bit width an MLX repository's tags or name say it was quantized to.
+fn tagged_bits(info: &Value) -> Option<u32> {
+    let tags = info.get("tags")?.as_array()?;
+    tags.iter().filter_map(Value::as_str).find_map(|tag| {
+        let digits = tag
+            .strip_suffix("-bit")
+            .or_else(|| tag.strip_suffix("bit"))?;
+        digits.parse().ok().filter(|bits| (1..=16).contains(bits))
+    })
+}
+
+/// The bytes an MLX repository of `bits` bits takes, from the provider's
+/// count of its parameters. A quantized layer's parameters are counted as
+/// `U32`, one for each, and take `bits` bits each, with a tenth more for
+/// their scales.
+fn mlx_bytes(info: &Value, parameters: u64, bits: u32) -> u64 {
+    let packed = |count: u64| count as f64 * f64::from(bits) / 8.0 * 1.1;
+    let counted = info
+        .get("safetensors")
+        .and_then(|s| s.get("parameters"))
+        .and_then(Value::as_object);
+    let bytes = match counted {
+        Some(counted) => counted
+            .iter()
+            .filter_map(|(kind, count)| {
+                let count = count.as_u64()?;
+                Some(match kind.as_str() {
+                    "U32" => packed(count),
+                    other => count as f64 * width(other)?,
+                })
+            })
+            .sum(),
+        None => packed(parameters),
+    };
+    bytes as u64
+}
+
+/// The verdict for a repository whose files are not listed yet (a search
+/// result), from the provider's count of its parameters. `info` is the
+/// provider's description of it and `formats` the formats it lists.
+pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
+    let Some(limit) = largest(machines) else {
+        return Fit::default();
+    };
+    let lists = |format: &str| formats.iter().any(|f| f == format);
+    let counted = |part: &str| {
+        info.get(part)
+            .and_then(|p| p.get("total"))
+            .and_then(Value::as_u64)
+            .filter(|n| *n > 0)
+    };
+    if lists("gguf") {
+        let Some(parameters) = counted("gguf").or_else(|| counted("safetensors")) else {
+            return Fit::default();
+        };
+        // About 2.4 bits a parameter in the smallest quantizations in use,
+        // and about 4.8 around Q4.
+        let (smallest, typical) = (parameters / 10 * 3, parameters / 10 * 6);
+        let may_use = human(limit);
+        return if smallest > limit {
+            fit(
+                FitState::TooLarge,
+                smallest,
+                format!(
+                    "About {} even in the smallest GGUF, more than the {may_use} this Mac's GPU may use",
+                    human(smallest)
+                ),
+            )
+        } else if typical > comfortable(limit) {
+            fit(
+                FitState::Tight,
+                typical,
+                format!(
+                    "About {} around Q4, so only a smaller quantization leaves room in the {may_use} this Mac's GPU may use",
+                    human(typical)
+                ),
+            )
+        } else {
+            fit(
+                FitState::Fits,
+                typical,
+                format!(
+                    "About {} around Q4, of the {may_use} this Mac's GPU may use",
+                    human(typical)
+                ),
+            )
+        };
+    }
+    let Some(parameters) = counted("safetensors") else {
+        return Fit::default();
+    };
+    if lists("mlx") {
+        let bytes = mlx_bytes(info, parameters, tagged_bits(info).unwrap_or(4));
+        return verdict(bytes, machines, "About ");
+    }
+    let bytes: f64 = info
+        .get("safetensors")
+        .and_then(|s| s.get("parameters"))
+        .and_then(Value::as_object)
+        .map(|counted| {
+            counted
+                .iter()
+                .filter_map(|(kind, count)| Some(count.as_u64()? as f64 * width(kind)?))
+                .sum()
+        })
+        .unwrap_or(0.0);
+    verdict(bytes as u64, machines, "About ")
+}
+
+/// How good a balance of size and quality the quantization in a variant's
+/// name is; lower is better. `None` when the name does not say.
+pub fn balance_rank(name: &str) -> Option<u32> {
+    const BEST: [&str; 13] = [
+        "q4_k_m", "q5_k_m", "q4_k_xl", "q4_k_l", "q4_k_s", "q4_k", "q6_k", "q5_k_s", "q5_k_xl",
+        "q5_k", "iq4_xs", "q4_1", "q4_0",
+    ];
+    let label = select::quant_label(name).to_lowercase();
+    if let Some(place) = BEST.iter().position(|q| *q == label) {
+        return Some(place as u32);
+    }
+    if ["f16", "bf16", "fp16"].contains(&label.as_str()) {
+        return Some(70);
+    }
+    if ["f32", "fp32"].contains(&label.as_str()) {
+        return Some(80);
+    }
+    let bits = label
+        .strip_prefix("iq")
+        .or_else(|| label.strip_prefix('q'))
+        .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse::<u32>().ok())?;
+    match bits {
+        4 => Some(20),
+        5 => Some(21),
+        6 => Some(22),
+        8 => Some(30),
+        3 => Some(40),
+        2 => Some(50),
+        1 => Some(60),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const GB: u64 = 1_000_000_000;
+
+    fn mac(gpu: u64) -> Vec<Machine> {
+        vec![Machine {
+            chip: "Apple M0".into(),
+            memory: gpu + GB,
+            gpu_memory: gpu,
+        }]
+    }
+
+    #[test]
+    fn four_fifths_fits_and_the_whole_is_tight() {
+        let machines = mac(100 * GB);
+        assert_eq!(judge(80 * GB, &machines).state, FitState::Fits);
+        assert_eq!(judge(81 * GB, &machines).state, FitState::Tight);
+        assert_eq!(judge(100 * GB, &machines).state, FitState::Tight);
+        let over = judge(101 * GB, &machines);
+        assert_eq!(over.state, FitState::TooLarge);
+        assert_eq!(
+            over.reason,
+            "101.00 GB, more than the 100.00 GB this Mac's GPU may use"
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_measured_is_not_judged() {
+        assert_eq!(judge(GB, &[]).state, FitState::Unknown);
+        assert_eq!(judge(0, &mac(GB)).state, FitState::Unknown);
+    }
+
+    #[test]
+    fn the_largest_of_several_machines_counts() {
+        let mut machines = mac(10 * GB);
+        machines.extend(mac(100 * GB));
+        assert_eq!(judge(50 * GB, &machines).state, FitState::Fits);
+    }
+
+    #[test]
+    fn a_search_result_is_estimated_by_its_parameters() {
+        let machines = mac(100 * GB);
+        let gguf = |parameters: u64| {
+            estimate(
+                &json!({"gguf": {"total": parameters}}),
+                &["gguf".into()],
+                &machines,
+            )
+            .state
+        };
+        assert_eq!(gguf(27 * GB), FitState::Fits);
+        assert_eq!(gguf(200 * GB), FitState::Tight);
+        assert_eq!(gguf(400 * GB), FitState::TooLarge);
+        // A 4-bit MLX model: its quantized parameters are counted as U32.
+        let info = json!({
+            "tags": ["mlx", "4-bit"],
+            "safetensors": {"total": 27_356_728_560u64,
+                            "parameters": {"U32": 26_893_352_960u64, "BF16": 463_375_600}},
+        });
+        let judged = estimate(&info, &["mlx".into()], &machines);
+        assert!((15 * GB..17 * GB).contains(&judged.need), "{}", judged.need);
+        // Weights that are not quantized take their full width.
+        let full = json!({"safetensors": {"total": GB, "parameters": {"BF16": 60 * GB}}});
+        assert_eq!(
+            estimate(&full, &["safetensors".into()], &machines).state,
+            FitState::TooLarge
+        );
+        assert_eq!(
+            estimate(&json!({}), &["gguf".into()], &machines).state,
+            FitState::Unknown
+        );
+    }
+
+    #[test]
+    fn a_balanced_quantization_comes_first() {
+        let rank = |name: &str| balance_rank(name).unwrap_or(u32::MAX);
+        assert!(rank("Q4_K_M") < rank("Q5_K_M"));
+        assert!(rank("Q6_K") < rank("Q8_0"));
+        assert!(rank("Q8_0") < rank("IQ3_M"));
+        assert!(rank("IQ2_XS") < rank("BF16"));
+        assert!(rank("Model-UD-Q4_K_M") == rank("q4_k_m"));
+        assert_eq!(balance_rank("Qwen3.8-27B-NariQ-3.0bpw"), None);
+    }
+}

@@ -4,6 +4,11 @@
       "apps": [],
       "archived": false,
       "downloading": false,
+      "fit": {
+        "need": 0,
+        "reason": "",
+        "state": "unknown"
+      },
       "id": "org/Repo-GGUF",
       "meta": {
         "architecture": null,
@@ -36,6 +41,11 @@
       "apps": [],
       "archived": false,
       "downloading": false,
+      "fit": {
+        "need": 0,
+        "reason": "",
+        "state": "unknown"
+      },
       "id": "mlx-community/Repo-4bit",
       "meta": {
         "architecture": null,

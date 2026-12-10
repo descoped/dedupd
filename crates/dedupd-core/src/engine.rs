@@ -8,6 +8,7 @@ use crate::hub::HubClient;
 use crate::place::AppDirs;
 use crate::store::Store;
 use anyhow::Result;
+use dedupd_api::app::Machine;
 use std::sync::{Arc, Mutex};
 
 /// Everything an operation needs.
@@ -17,6 +18,8 @@ pub struct Engine {
     pub hub: HubClient,
     pub fetcher: Fetcher,
     pub dirs: AppDirs,
+    /// The Macs models can be run on, this one first.
+    pub machines: Vec<Machine>,
     /// Paces every request to the provider; shared by `hub` and `fetcher`.
     pub governor: Arc<Governor>,
 }
