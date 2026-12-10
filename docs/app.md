@@ -53,6 +53,8 @@ The search list marks your favorites with a star.
 
 ### What fits this Mac
 
+This is in the source and comes with the next release; version 0.4.0 does not have it.
+
 dedupd reads the Mac's chip, its memory and how much of the memory macOS lets the GPU use. It judges each model by
 the size of its weights against that, and by what the model is for:
 
