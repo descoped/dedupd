@@ -49,8 +49,79 @@ pub fn is_gguf(path: &str) -> bool {
     path.to_lowercase().ends_with(".gguf")
 }
 
+/// The vision add-on of a model. Repositories name it `mmproj-F16.gguf` or
+/// `Model-mmproj-F16.gguf`.
 fn is_projector(path: &str) -> bool {
-    file_name(path).to_lowercase().starts_with("mmproj")
+    file_name(path).to_lowercase().contains("mmproj")
+}
+
+/// A small model that helps another one answer faster (speculative
+/// decoding), not a model to run by itself.
+fn is_draft(path: &str) -> bool {
+    let group = gguf_group(&file_name(path).to_lowercase());
+    group.starts_with("mtp-") || group.ends_with("-draft")
+}
+
+/// The data a repository's quantizations were made with. No app runs it.
+fn is_imatrix(path: &str) -> bool {
+    let group = gguf_group(&file_name(path).to_lowercase());
+    // A quantization made with one says so too, and is a model.
+    (group.starts_with("imatrix") || group.ends_with("imatrix")) && quant_token(&group).is_none()
+}
+
+/// Weights that are not the GGUF a variant is made of: another edition in
+/// the same repository, or a part of a GGUF cut up under another ending.
+fn is_other_weights(e: &TreeEntry) -> bool {
+    const ENDINGS: [&str; 13] = [
+        ".safetensors",
+        ".bin",
+        ".pt",
+        ".pth",
+        ".ckpt",
+        ".onnx",
+        ".onnx_data",
+        ".h5",
+        ".msgpack",
+        ".npz",
+        ".tflite",
+        ".mlmodel",
+        ".nemo",
+    ];
+    let path = e.path.to_lowercase();
+    ENDINGS.iter().any(|end| path.ends_with(end))
+        || (e.lfs_sha256.is_some() && path.contains(".gguf") && !is_gguf(&path))
+}
+
+/// Whether a file goes with every quantization of a GGUF repository: the
+/// small files and the vision add-on.
+fn is_shared(e: &TreeEntry) -> bool {
+    if is_gguf(&e.path) {
+        is_projector(&e.path)
+    } else {
+        !is_other_weights(e)
+    }
+}
+
+/// The files one choice of a GGUF repository is made of. A draft model takes
+/// no vision add-on.
+fn files_of(entries: &[TreeEntry], group: &str, parts: &[&TreeEntry]) -> Vec<TreeEntry> {
+    let mut files: Vec<TreeEntry> = entries
+        .iter()
+        .filter(|e| is_shared(e) && !(is_draft(group) && is_projector(&e.path)))
+        .chain(parts.iter().copied())
+        .cloned()
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    files
+}
+
+/// The GGUF choices of a repository, each with its parts.
+fn gguf_groups(entries: &[TreeEntry]) -> BTreeMap<String, Vec<&TreeEntry>> {
+    let mut groups: BTreeMap<String, Vec<&TreeEntry>> = BTreeMap::new();
+    for e in weights(entries) {
+        groups.entry(gguf_group(&e.path)).or_default().push(e);
+    }
+    groups
 }
 
 /// The name of a GGUF without the `-00001-of-00004` part of a split file.
@@ -74,6 +145,11 @@ fn gguf_group(path: &str) -> String {
 /// `Model-Q4_K_M`. The whole name when it does not say.
 pub(crate) fn quant_label(group: &str) -> String {
     let name = file_name(group);
+    quant_token(name).unwrap_or(name).to_string()
+}
+
+/// The part of a file's name that names a quantization, if it has one.
+fn quant_token(name: &str) -> Option<&str> {
     let looks_like_one = |token: &str| {
         let t = token.to_lowercase();
         let digit_after = |prefix: &str| {
@@ -85,10 +161,7 @@ pub(crate) fn quant_label(group: &str) -> String {
             .iter()
             .any(|p| digit_after(p))
     };
-    name.rsplit(['-', '.'])
-        .find(|token| looks_like_one(token))
-        .unwrap_or(name)
-        .to_string()
+    name.rsplit(['-', '.']).find(|token| looks_like_one(token))
 }
 
 /// One thing a repository can be downloaded as: a quantization of a GGUF
@@ -117,8 +190,8 @@ impl Variant {
 
 /// What the repository can be downloaded as, smallest first.
 pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
-    let ggufs = weights(entries);
-    if ggufs.is_empty() {
+    let groups = gguf_groups(entries);
+    if groups.is_empty() {
         return vec![Variant {
             kind: VariantKind::Files,
             name: "all files".into(),
@@ -132,19 +205,12 @@ pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
             files: entries.to_vec(),
         }];
     }
-    let shared: Vec<&TreeEntry> = entries
-        .iter()
-        .filter(|e| !is_gguf(&e.path) || is_projector(&e.path))
-        .collect();
-    let mut groups: BTreeMap<String, Vec<&TreeEntry>> = BTreeMap::new();
-    for e in ggufs {
-        groups.entry(gguf_group(&e.path)).or_default().push(e);
-    }
     // Two files can carry one quantization (two base models in one
     // repository). Their label would name both, so each is then named by
-    // its file, which `select` reads as exactly that file.
+    // its file, which `select` reads as exactly that file. A draft model is
+    // always named by its file and takes no label from a model.
     let mut labelled: BTreeMap<String, usize> = BTreeMap::new();
-    for group in groups.keys() {
+    for group in groups.keys().filter(|g| !is_draft(g)) {
         *labelled
             .entry(quant_label(group).to_lowercase())
             .or_default() += 1;
@@ -152,15 +218,12 @@ pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
     let mut out: Vec<Variant> = groups
         .iter()
         .map(|(group, parts)| {
-            let mut files: Vec<TreeEntry> = shared
-                .iter()
-                .chain(parts.iter())
-                .map(|e| (*e).clone())
-                .collect();
-            files.sort_by(|a, b| a.path.cmp(&b.path));
-            let label = match quant_label(group) {
-                label if labelled[&label.to_lowercase()] == 1 => label,
-                _ => file_name(group).to_string(),
+            let files = files_of(entries, group, parts);
+            let label = quant_label(group);
+            let label = if !is_draft(group) && labelled[&label.to_lowercase()] == 1 {
+                label
+            } else {
+                file_name(group).to_string()
             };
             Variant {
                 kind: VariantKind::Gguf,
@@ -176,11 +239,13 @@ pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
     out
 }
 
-/// The weight files (GGUF, not projectors) among `entries`.
+/// The GGUF files among `entries` that are models: not a vision add-on or
+/// quantization data. A draft model counts, as it can be downloaded by name;
+/// a repository of nothing else is of those.
 pub fn weights(entries: &[TreeEntry]) -> Vec<&TreeEntry> {
     entries
         .iter()
-        .filter(|e| is_gguf(&e.path) && !is_projector(&e.path))
+        .filter(|e| is_gguf(&e.path) && !is_projector(&e.path) && !is_imatrix(&e.path))
         .collect()
 }
 
@@ -188,7 +253,8 @@ pub fn weights(entries: &[TreeEntry]) -> Vec<&TreeEntry> {
 ///
 /// With `include` patterns, exactly the files that match. Otherwise every
 /// file of a repository that has no GGUF weights (an MLX or safetensors
-/// repository), or one quantization of a GGUF repository plus its small files.
+/// repository), or one quantization of a GGUF repository plus its small files
+/// and its vision add-on, without the weights of other editions.
 pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> {
     if !sel.include.is_empty() {
         let picked: Vec<TreeEntry> = entries
@@ -206,17 +272,19 @@ pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> 
         return Ok(picked);
     }
 
-    let ggufs = weights(entries);
-    if ggufs.is_empty() {
+    let groups = gguf_groups(entries);
+    if groups.is_empty() {
         if let Some(q) = &sel.quant {
             bail!("the repository has no GGUF files, so there is no quantization {q} to pick");
         }
         return Ok(entries.to_vec());
     }
 
-    let mut groups: BTreeMap<String, Vec<&TreeEntry>> = BTreeMap::new();
-    for e in ggufs {
-        groups.entry(gguf_group(&e.path)).or_default().push(e);
+    // A quantization means a model; a draft model only when nothing else
+    // is there, or when it is named in full.
+    let mut models: Vec<&String> = groups.keys().filter(|g| !is_draft(g)).collect();
+    if models.is_empty() {
+        models = groups.keys().collect();
     }
     // A name that is exactly one file's quantization wins over names that
     // merely contain it: `Q4_K` is not `Q4_K_M`.
@@ -230,15 +298,26 @@ pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> 
         if named.len() == 1 {
             return named;
         }
-        let exact: Vec<&String> = groups
-            .keys()
+        let exact: Vec<&String> = models
+            .iter()
+            .copied()
             .filter(|g| quant_label(g).to_lowercase() == q)
             .collect();
         if exact.len() == 1 {
             return exact;
         }
-        groups
-            .keys()
+        let containing = |from: &mut dyn Iterator<Item = &'_ String>| -> usize {
+            from.filter(|g| file_name(g).to_lowercase().contains(&q))
+                .count()
+        };
+        // Drafts are searched only when no model's name matches.
+        let among: Vec<&String> = if containing(&mut models.iter().copied()) > 0 {
+            models.clone()
+        } else {
+            groups.keys().collect()
+        };
+        among
+            .into_iter()
             .filter(|g| file_name(g).to_lowercase().contains(&q))
             .collect()
     };
@@ -261,7 +340,7 @@ pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> 
                 choices()
             ),
         },
-        None if groups.len() == 1 => groups.keys().next().expect("one group").clone(),
+        None if models.len() == 1 => models[0].clone(),
         None => match wanted(DEFAULT_QUANT).as_slice() {
             [one] => (*one).clone(),
             _ => bail!(
@@ -271,15 +350,7 @@ pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> 
         },
     };
 
-    // Small files and vision projectors (mmproj) go with any quantization.
-    let mut picked: Vec<TreeEntry> = entries
-        .iter()
-        .filter(|e| !is_gguf(&e.path) || is_projector(&e.path))
-        .cloned()
-        .collect();
-    picked.extend(groups[&group].iter().map(|e| (*e).clone()));
-    picked.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(picked)
+    Ok(files_of(entries, &group, &groups[&group]))
 }
 
 #[cfg(test)]
@@ -443,6 +514,105 @@ mod tests {
         let whole = variants(&[entry("config.json"), entry("model.safetensors")]);
         assert_eq!((whole.len(), whole[0].kind), (1, VariantKind::Files));
         assert_eq!(whole[0].quant, None);
+    }
+
+    fn quant(q: &str) -> Selection {
+        Selection {
+            quant: Some(q.into()),
+            include: vec![],
+        }
+    }
+
+    #[test]
+    fn a_gguf_leaves_out_the_other_editions_of_a_repository() {
+        let mut e = vec![
+            entry("README.md"),
+            entry("image-Q4_0.gguf"),
+            entry("image-Q8_0.gguf"),
+            entry("image-FP8-comfy.safetensors"),
+            entry("image-BF16/diffusion_pytorch_model.safetensors"),
+            entry("image-BF16/config.json"),
+            entry("old/pytorch_model.bin"),
+        ];
+        e.push(TreeEntry {
+            lfs_sha256: Some("s".into()),
+            ..entry("image-Q6_K.gguf-split-a")
+        });
+        assert_eq!(
+            paths(&select(&e, &quant("Q4_0")).unwrap()),
+            ["README.md", "image-BF16/config.json", "image-Q4_0.gguf"]
+        );
+        assert_eq!(variants(&e)[0].files.len(), 3);
+        // A pattern still reaches them.
+        let all = Selection {
+            quant: None,
+            include: vec!["*.safetensors".into()],
+        };
+        assert_eq!(select(&e, &all).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_vision_add_on_named_after_the_model_goes_with_it() {
+        let e = [
+            entry("Nari-2.0bpw.gguf"),
+            entry("Nari-3.0bpw.gguf"),
+            entry("Nari-mmproj-BF16.gguf"),
+        ];
+        let found = variants(&e);
+        assert_eq!(found.len(), 2);
+        for variant in &found {
+            assert_eq!(variant.weights.len(), 1);
+            assert!(
+                variant
+                    .files
+                    .iter()
+                    .any(|f| f.path == "Nari-mmproj-BF16.gguf")
+            );
+        }
+    }
+
+    #[test]
+    fn a_draft_model_does_not_stand_in_the_way_of_a_quantization() {
+        let e = [
+            entry("MTP/mtp-Model-Q4_0.gguf"),
+            entry("Model-Q4_0.gguf"),
+            entry("Model-IQ4_XS-MTP.gguf"),
+            entry("Model-MTP-draft.gguf"),
+            entry("mmproj-F16.gguf"),
+        ];
+        let found = variants(&e);
+        let names: Vec<&str> = found.iter().map(|v| v.name.as_str()).collect();
+        // The draft is a choice of its own, under its file's name; a model
+        // that has a draft head inside it is a model.
+        assert!(names.contains(&"Q4_0") && names.contains(&"mtp-Model-Q4_0"));
+        assert!(names.contains(&"IQ4_XS"), "{names:?}");
+        assert_eq!(
+            paths(&select(&e, &quant("Q4_0")).unwrap()),
+            ["Model-Q4_0.gguf", "mmproj-F16.gguf"]
+        );
+        assert_eq!(
+            paths(&select(&e, &quant("mtp-Model-Q4_0")).unwrap()),
+            ["MTP/mtp-Model-Q4_0.gguf"]
+        );
+        for variant in &found {
+            let sel = Selection {
+                quant: variant.quant.clone(),
+                include: vec![],
+            };
+            assert_eq!(select(&e, &sel).unwrap(), variant.files, "{}", variant.name);
+        }
+    }
+
+    #[test]
+    fn quantization_data_is_not_a_model() {
+        let e = [
+            entry("imatrix_unsloth.gguf"),
+            entry("Model.imatrix.gguf"),
+            entry("Model-Q4_K_M-imatrix.gguf"),
+        ];
+        let found = variants(&e);
+        assert_eq!(found.len(), 1);
+        assert_eq!(paths(&found[0].files), ["Model-Q4_K_M-imatrix.gguf"]);
     }
 
     #[test]

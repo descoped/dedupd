@@ -23,6 +23,10 @@ keeps its downloads away from the model while its files move.
 | `org/repo:Model-Q4_K_M` | one GGUF file by its name without `.gguf`, for a repository where two files carry the same quantization |
 | `org/repo@revision` | a branch, tag or commit |
 
+One quantization of a GGUF repository comes with the repository's small files and its vision add-on (a file with
+`mmproj` in its name). Weights of other editions in the same repository, such as `.safetensors` files, are left
+out; `--include` takes them. A draft model (`mtp-…`, `…-draft`) is chosen by its own name.
+
 In zsh, put the name in quotes when it comes from a variable: `"${repo}:Q4_K_M"`. Without them `:Q` is read as a
 zsh modifier and the tag is lost.
 
