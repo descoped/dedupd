@@ -254,6 +254,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
             .with_token(token)
             .with_governor(governor.clone()),
         dirs: AppDirs::resolve(&config)?,
+        machines: dedupd_core::machine::probe().into_iter().collect(),
         governor,
     };
     Ok(Opened {

@@ -27,7 +27,7 @@ protocol DaemonClient: Sendable {
     func scan(at address: String) async throws -> ScanResult
 
     /// Every app, its installed version and the formats it takes.
-    func apps(at address: String) async throws -> [AppInfo]
+    func apps(at address: String) async throws -> AppList
     func models(at address: String) async throws -> [LibraryModel]
     func model(_ repo: String, at address: String) async throws -> ModelDetail
     func locations(at address: String) async throws -> Locations
@@ -119,7 +119,7 @@ struct LiveDaemonClient: DaemonClient {
         try await Self.blocking { try DedupdClient.scan(address: address) }
     }
 
-    func apps(at address: String) async throws -> [AppInfo] {
+    func apps(at address: String) async throws -> AppList {
         try await Self.blocking { try DedupdClient.apps(address: address) }
     }
 

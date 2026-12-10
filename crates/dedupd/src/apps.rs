@@ -28,7 +28,7 @@ fn tried(state: VersionState) -> &'static str {
 }
 
 pub fn cmd_apps(o: &Opened, repo: Option<String>, as_json: bool) -> Result<()> {
-    let installed = Installed::detect(&o.engine.dirs);
+    let installed = Installed::detect(&o.engine.dirs).on(&o.engine.machines);
     let Some(repo) = repo else {
         return overview(o, &installed, as_json);
     };
@@ -45,7 +45,11 @@ pub fn cmd_apps(o: &Opened, repo: Option<String>, as_json: bool) -> Result<()> {
         return Ok(());
     }
     for v in &detail.variants {
-        println!("{} ({})", v.spec, human(v.bytes));
+        let mark = if v.recommended { ", recommended" } else { "" };
+        println!("{} ({}{mark})", v.spec, human(v.bytes));
+        if !v.fit.reason.is_empty() {
+            println!("  {:<8} {}", "memory", v.fit.reason);
+        }
         for d in &v.decisions {
             let answer = match d.state {
                 DecisionState::Ready if v.placed_in.contains(&d.app) => "in it",
@@ -77,6 +81,14 @@ fn overview(o: &Opened, installed: &Installed, as_json: bool) -> Result<()> {
             .collect();
         println!("{}", serde_json::to_string_pretty(&apps)?);
         return Ok(());
+    }
+    if let Some(mac) = o.engine.machines.first() {
+        println!(
+            "This Mac: {}, {} memory, {} of it for the GPU",
+            mac.chip,
+            human(mac.memory),
+            human(mac.gpu_memory)
+        );
     }
     for p in profile::profiles() {
         let version = installed.version(p.app);

@@ -55,6 +55,11 @@
       "apps": [],
       "archived": false,
       "downloading": false,
+      "fit": {
+        "need": 0,
+        "reason": "",
+        "state": "unknown"
+      },
       "id": "mlx-community/Repo-4bit",
       "meta": {
         "architecture": null,
@@ -139,10 +144,17 @@
         }
       ],
       "files": 2,
+      "fit": {
+        "need": 300000,
+        "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
+        "state": "fits"
+      },
       "format": "gguf",
       "kind": "gguf",
       "name": "model",
       "placed_in": [],
+      "recommended": false,
+      "short_of_disk": 0,
       "spec": "org/Repo-GGUF:model",
       "stored_bytes": 0,
       "usable_by": [

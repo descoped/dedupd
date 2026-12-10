@@ -163,6 +163,9 @@ private struct HubDownloads: View {
                 ForEach(group.variants) { variant in
                     HubVariantRow(variant: variant, format: group.format)
                 }
+                if group.format == groups.last?.format {
+                    MachineNote()
+                }
             }
         }
     }
@@ -243,13 +246,7 @@ private struct HubVariantRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(variant.name)
-                    .font(.callout.weight(.medium))
-                Text(variant.hubDetail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            VariantLabel(variant: variant, detail: variant.hubDetail)
             Spacer(minLength: 8)
             action
         }

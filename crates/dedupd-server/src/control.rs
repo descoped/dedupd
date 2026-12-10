@@ -470,6 +470,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             blocking(move || {
                 Ok(AppList {
                     apps: profile::apps(&Installed::detect(&engine.dirs)),
+                    machine: engine.machines.first().cloned(),
                 })
             })
             .await,
@@ -477,7 +478,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
         (&Method::GET, ["models"]) => answer(
             blocking(move || {
                 Ok(ModelList {
-                    models: library::models(&engine.db())?,
+                    models: library::models(&engine.db(), &engine.machines)?,
                 })
             })
             .await,
@@ -487,7 +488,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             let found = {
                 let repo = repo.clone();
                 blocking(move || {
-                    let installed = Installed::detect(&engine.dirs);
+                    let installed = Installed::detect(&engine.dirs).on(&engine.machines);
                     library::model(&engine.db, &engine.store, &engine.dirs, &repo, &installed)
                 })
                 .await

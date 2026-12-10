@@ -169,9 +169,9 @@ actor FixtureDaemonClient: DaemonClient {
         )
     }
 
-    func apps(at address: String) async throws -> [AppInfo] {
+    func apps(at address: String) async throws -> AppList {
         try await answering(address)
-        return RecordedProfiles.apps
+        return AppList(apps: RecordedProfiles.apps, machine: FixtureData.machine)
     }
 
     func models(at address: String) async throws -> [LibraryModel] {

@@ -30,6 +30,9 @@ out; `--include` takes them. A draft model (`mtp-…`, `…-draft`) is chosen by
 In zsh, put the name in quotes when it comes from a variable: `"${repo}:Q4_K_M"`. Without them `:Q` is read as a
 zsh modifier and the tag is lost.
 
+`dedupd apps` prints what was read of the Mac, and for a stored model (`dedupd apps org/repo`) whether each way to
+use it [fits in memory](app.md#what-fits-this-mac).
+
 The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` and `llama.cpp` mean the same).
 
 ## Getting and placing models

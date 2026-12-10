@@ -5,7 +5,7 @@ mod common;
 
 use common::{COMMIT, REPO, Ranged, engine, git_oid, sha256};
 use dedupd_api::app::App;
-use dedupd_api::library::{Cost, DecisionState, VersionState};
+use dedupd_api::library::{Cost, DecisionState, FitState, VersionState};
 use dedupd_core::fetch::{Expect, Fetcher, Progress, Unwatched};
 use dedupd_core::hub::TreeEntry;
 use dedupd_core::place::AppDirs;
@@ -742,6 +742,63 @@ async fn a_model_is_archived_and_restored() {
         .unwrap();
     assert_placed(&up, &e.dirs);
     assert!(archived_at(&e).is_none());
+}
+
+/// Each way to take a GGUF repository is judged against this Mac's memory,
+/// and one of those that fit is the one to take.
+#[test]
+fn the_balanced_quantization_that_fits_is_recommended() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, "http://127.0.0.1:9", &dir.path().join("apps"), None);
+    // The sizes are the listing's own; nothing of them is stored.
+    let entry = |path: &str, size: u64| TreeEntry {
+        path: path.to_string(),
+        size,
+        git_oid: git_oid(path.as_bytes()),
+        lfs_sha256: Some(sha256(path.as_bytes())),
+    };
+    let entries = [
+        entry("m-Q4_K_M.gguf", 10_000_000_000),
+        entry("m-Q8_0.gguf", 17_000_000_000),
+        entry("m-Q6_K.gguf", 21_000_000_000),
+        entry("m-BF16.gguf", 30_000_000_000),
+        entry("mtp-m-Q4_K_M.gguf", 1_000_000_000),
+    ];
+    // The test's machine: 22.9 GB for the GPU.
+    let installed = Installed::unknown().on(&e.machines);
+    let judged = |entries: &[TreeEntry]| {
+        library::local_variants(
+            &e.db,
+            &e.store,
+            &e.dirs,
+            "org/m",
+            entries,
+            &["gguf".to_string()],
+            &installed,
+        )
+        .unwrap()
+    };
+    let found = judged(&entries);
+    let states: Vec<(&str, FitState, bool)> = found
+        .iter()
+        .map(|v| (v.name.as_str(), v.fit.state, v.recommended))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("mtp-m-Q4_K_M", FitState::Fits, false),
+            ("Q4_K_M", FitState::Fits, true),
+            ("Q8_0", FitState::Fits, false),
+            ("Q6_K", FitState::Tight, false),
+            ("BF16", FitState::TooLarge, false),
+        ]
+    );
+    // One choice is not recommended over nothing.
+    assert!(judged(&entries[..1]).iter().all(|v| !v.recommended));
+    // A download larger than any disk says how much is lacking.
+    let huge = [entry("m-Q4_K_M.gguf", u64::MAX / 2)];
+    assert!(judged(&huge)[0].short_of_disk > 0);
 }
 
 /// An MLX repository's answer for Ollama depends on the bit widths in its

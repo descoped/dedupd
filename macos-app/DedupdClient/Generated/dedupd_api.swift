@@ -776,6 +776,71 @@ public func FfiConverterTypeAppInfo_lower(_ value: AppInfo) -> RustBuffer {
 
 
 /**
+ * The answer to `apps`: every app, in the order of [`App::ALL`].
+ */
+public struct AppList: Equatable, Hashable {
+    public var apps: [AppInfo]
+    /**
+     * This Mac, which each variant's `fit` is judged against; none when
+     * it could not be read.
+     */
+    public var machine: Machine?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(apps: [AppInfo], 
+        /**
+         * This Mac, which each variant's `fit` is judged against; none when
+         * it could not be read.
+         */machine: Machine?) {
+        self.apps = apps
+        self.machine = machine
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AppList: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppList: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppList {
+        return
+            try AppList(
+                apps: FfiConverterSequenceTypeAppInfo.read(from: &buf), 
+                machine: FfiConverterOptionTypeMachine.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AppList, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeAppInfo.write(value.apps, into: &buf)
+        FfiConverterOptionTypeMachine.write(value.machine, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppList_lift(_ buf: RustBuffer) throws -> AppList {
+    return try FfiConverterTypeAppList.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppList_lower(_ value: AppList) -> RustBuffer {
+    return FfiConverterTypeAppList.lower(value)
+}
+
+
+/**
  * What an app holds of one model.
  */
 public struct AppPresence: Equatable, Hashable {
@@ -2147,6 +2212,80 @@ public func FfiConverterTypeFavorites_lower(_ value: Favorites) -> RustBuffer {
 
 
 /**
+ * The verdict of the fit, which is an estimate from the size of the
+ * weights.
+ */
+public struct Fit: Equatable, Hashable {
+    public var state: FitState
+    /**
+     * The bytes of weights judged.
+     */
+    public var need: UInt64
+    /**
+     * One sentence without a full stop; empty when the state is unknown.
+     */
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: FitState, 
+        /**
+         * The bytes of weights judged.
+         */need: UInt64, 
+        /**
+         * One sentence without a full stop; empty when the state is unknown.
+         */reason: String) {
+        self.state = state
+        self.need = need
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Fit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Fit {
+        return
+            try Fit(
+                state: FfiConverterTypeFitState.read(from: &buf), 
+                need: FfiConverterUInt64.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Fit, into buf: inout [UInt8]) {
+        FfiConverterTypeFitState.write(value.state, into: &buf)
+        FfiConverterUInt64.write(value.need, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFit_lift(_ buf: RustBuffer) throws -> Fit {
+    return try FfiConverterTypeFit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFit_lower(_ value: Fit) -> RustBuffer {
+    return FfiConverterTypeFit.lower(value)
+}
+
+
+/**
  * Stored files that could be removed, or were.
  */
 public struct GcPlan: Equatable, Hashable {
@@ -3106,6 +3245,11 @@ public struct LibraryModel: Equatable, Hashable {
      * in no app and its files are on the archive disk only.
      */
     public var archivedAt: Int64?
+    /**
+     * Whether the smallest of the ways dedupd holds it fits in this Mac's
+     * memory.
+     */
+    public var fit: Fit
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3128,7 +3272,11 @@ public struct LibraryModel: Equatable, Hashable {
         /**
          * When the owner archived the model, in seconds since the epoch: it is
          * in no app and its files are on the archive disk only.
-         */archivedAt: Int64?) {
+         */archivedAt: Int64?, 
+        /**
+         * Whether the smallest of the ways dedupd holds it fits in this Mac's
+         * memory.
+         */fit: Fit) {
         self.provider = provider
         self.repo = repo
         self.commit = commit
@@ -3146,6 +3294,7 @@ public struct LibraryModel: Equatable, Hashable {
         self.checkedAt = checkedAt
         self.ollamaTags = ollamaTags
         self.archivedAt = archivedAt
+        self.fit = fit
     }
 
     
@@ -3180,7 +3329,8 @@ public struct FfiConverterTypeLibraryModel: FfiConverterRustBuffer {
                 upstream: FfiConverterTypeUpstreamState.read(from: &buf), 
                 checkedAt: FfiConverterOptionInt64.read(from: &buf), 
                 ollamaTags: FfiConverterSequenceString.read(from: &buf), 
-                archivedAt: FfiConverterOptionInt64.read(from: &buf)
+                archivedAt: FfiConverterOptionInt64.read(from: &buf), 
+                fit: FfiConverterTypeFit.read(from: &buf)
         )
     }
 
@@ -3202,6 +3352,7 @@ public struct FfiConverterTypeLibraryModel: FfiConverterRustBuffer {
         FfiConverterOptionInt64.write(value.checkedAt, into: &buf)
         FfiConverterSequenceString.write(value.ollamaTags, into: &buf)
         FfiConverterOptionInt64.write(value.archivedAt, into: &buf)
+        FfiConverterTypeFit.write(value.fit, into: &buf)
     }
 }
 
@@ -3581,6 +3732,79 @@ public func FfiConverterTypeLogTail_lift(_ buf: RustBuffer) throws -> LogTail {
 #endif
 public func FfiConverterTypeLogTail_lower(_ value: LogTail) -> RustBuffer {
     return FfiConverterTypeLogTail.lower(value)
+}
+
+
+/**
+ * A Mac that models can be run on.
+ */
+public struct Machine: Equatable, Hashable {
+    /**
+     * The chip, as macOS names it.
+     */
+    public var chip: String
+    public var memory: UInt64
+    /**
+     * How much of the memory macOS lets the GPU use.
+     */
+    public var gpuMemory: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The chip, as macOS names it.
+         */chip: String, memory: UInt64, 
+        /**
+         * How much of the memory macOS lets the GPU use.
+         */gpuMemory: UInt64) {
+        self.chip = chip
+        self.memory = memory
+        self.gpuMemory = gpuMemory
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Machine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Machine {
+        return
+            try Machine(
+                chip: FfiConverterString.read(from: &buf), 
+                memory: FfiConverterUInt64.read(from: &buf), 
+                gpuMemory: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Machine, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.chip, into: &buf)
+        FfiConverterUInt64.write(value.memory, into: &buf)
+        FfiConverterUInt64.write(value.gpuMemory, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMachine_lift(_ buf: RustBuffer) throws -> Machine {
+    return try FfiConverterTypeMachine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMachine_lower(_ value: Machine) -> RustBuffer {
+    return FfiConverterTypeMachine.lower(value)
 }
 
 
@@ -4915,6 +5139,10 @@ public struct SearchHit: Equatable, Hashable {
      */
     public var apps: [ModelApp]
     public var downloading: Bool
+    /**
+     * An estimate from the count of its parameters.
+     */
+    public var fit: Fit
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4924,12 +5152,16 @@ public struct SearchHit: Equatable, Hashable {
          */archived: Bool, 
         /**
          * The apps that have it.
-         */apps: [ModelApp], downloading: Bool) {
+         */apps: [ModelApp], downloading: Bool, 
+        /**
+         * An estimate from the count of its parameters.
+         */fit: Fit) {
         self.id = id
         self.meta = meta
         self.archived = archived
         self.apps = apps
         self.downloading = downloading
+        self.fit = fit
     }
 
     
@@ -4952,7 +5184,8 @@ public struct FfiConverterTypeSearchHit: FfiConverterRustBuffer {
                 meta: FfiConverterTypeModelMeta.read(from: &buf), 
                 archived: FfiConverterBool.read(from: &buf), 
                 apps: FfiConverterSequenceTypeModelApp.read(from: &buf), 
-                downloading: FfiConverterBool.read(from: &buf)
+                downloading: FfiConverterBool.read(from: &buf), 
+                fit: FfiConverterTypeFit.read(from: &buf)
         )
     }
 
@@ -4962,6 +5195,7 @@ public struct FfiConverterTypeSearchHit: FfiConverterRustBuffer {
         FfiConverterBool.write(value.archived, into: &buf)
         FfiConverterSequenceTypeModelApp.write(value.apps, into: &buf)
         FfiConverterBool.write(value.downloading, into: &buf)
+        FfiConverterTypeFit.write(value.fit, into: &buf)
     }
 }
 
@@ -5831,6 +6065,19 @@ public struct Variant: Equatable, Hashable {
      * variant that store lacks and Activate copies in from another store.
      */
     public var copies: [StoreCopy]
+    /**
+     * Whether its weights fit in this Mac's memory.
+     */
+    public var fit: Fit
+    /**
+     * The one of several quantizations to take on this Mac.
+     */
+    public var recommended: Bool
+    /**
+     * How many bytes of free disk space are lacking to download the rest
+     * of it; 0 when there is room.
+     */
+    public var shortOfDisk: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5858,7 +6105,17 @@ public struct Variant: Equatable, Hashable {
         /**
          * For every app: the store on the disk of its folder, and what of this
          * variant that store lacks and Activate copies in from another store.
-         */copies: [StoreCopy]) {
+         */copies: [StoreCopy], 
+        /**
+         * Whether its weights fit in this Mac's memory.
+         */fit: Fit, 
+        /**
+         * The one of several quantizations to take on this Mac.
+         */recommended: Bool, 
+        /**
+         * How many bytes of free disk space are lacking to download the rest
+         * of it; 0 when there is room.
+         */shortOfDisk: UInt64) {
         self.kind = kind
         self.format = format
         self.name = name
@@ -5871,6 +6128,9 @@ public struct Variant: Equatable, Hashable {
         self.placedIn = placedIn
         self.decisions = decisions
         self.copies = copies
+        self.fit = fit
+        self.recommended = recommended
+        self.shortOfDisk = shortOfDisk
     }
 
     
@@ -5900,7 +6160,10 @@ public struct FfiConverterTypeVariant: FfiConverterRustBuffer {
                 usableBy: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 placedIn: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 decisions: FfiConverterSequenceTypeDecision.read(from: &buf), 
-                copies: FfiConverterSequenceTypeStoreCopy.read(from: &buf)
+                copies: FfiConverterSequenceTypeStoreCopy.read(from: &buf), 
+                fit: FfiConverterTypeFit.read(from: &buf), 
+                recommended: FfiConverterBool.read(from: &buf), 
+                shortOfDisk: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -5917,6 +6180,9 @@ public struct FfiConverterTypeVariant: FfiConverterRustBuffer {
         FfiConverterSequenceTypeModelApp.write(value.placedIn, into: &buf)
         FfiConverterSequenceTypeDecision.write(value.decisions, into: &buf)
         FfiConverterSequenceTypeStoreCopy.write(value.copies, into: &buf)
+        FfiConverterTypeFit.write(value.fit, into: &buf)
+        FfiConverterBool.write(value.recommended, into: &buf)
+        FfiConverterUInt64.write(value.shortOfDisk, into: &buf)
     }
 }
 
@@ -6355,6 +6621,101 @@ public func FfiConverterTypeFileStage_lift(_ buf: RustBuffer) throws -> FileStag
 #endif
 public func FfiConverterTypeFileStage_lower(_ value: FileStage) -> RustBuffer {
     return FfiConverterTypeFileStage.lower(value)
+}
+
+
+
+/**
+ * Whether a model's weights fit in this Mac's memory.
+ */
+
+public enum FitState: Equatable, Hashable, CaseIterable {
+    
+    /**
+     * With room for the context.
+     */
+    case fits
+    /**
+     * It can be loaded, with little left for the context.
+     */
+    case tight
+    /**
+     * More than the GPU may use.
+     */
+    case tooLarge
+    /**
+     * This Mac or the model's size is not known.
+     */
+    case unknown
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FitState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFitState: FfiConverterRustBuffer {
+    typealias SwiftType = FitState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FitState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .fits
+        
+        case 2: return .tight
+        
+        case 3: return .tooLarge
+        
+        case 4: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FitState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .fits:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .tight:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .tooLarge:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFitState_lift(_ buf: RustBuffer) throws -> FitState {
+    return try FfiConverterTypeFitState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFitState_lower(_ value: FitState) -> RustBuffer {
+    return FfiConverterTypeFitState.lower(value)
 }
 
 
@@ -7829,6 +8190,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMachine: FfiConverterRustBuffer {
+    typealias SwiftType = Machine?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMachine.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMachine.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeModelMove: FfiConverterRustBuffer {
     typealias SwiftType = ModelMove?
 
@@ -7918,6 +8303,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAppInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [AppInfo]
+
+    public static func write(_ value: [AppInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAppInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AppInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AppInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAppInfo.read(from: &buf))
         }
         return seq
     }

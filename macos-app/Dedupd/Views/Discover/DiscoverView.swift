@@ -154,7 +154,8 @@ struct DiscoverView: View {
                     name: hit.name,
                     organisation: hit.organisation,
                     detail: [hit.meta.pipelineTag, hit.meta.license].compactMap { $0 }.joined(separator: " · "),
-                    comfortable: comfortable
+                    comfortable: comfortable,
+                    fit: hit.fit
                 )
                 .accessibilityIdentifier("hit-\(hit.id)")
             }

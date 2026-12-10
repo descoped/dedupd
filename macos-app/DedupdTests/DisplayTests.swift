@@ -191,7 +191,8 @@ struct DisplayTests {
         return Variant(
             kind: format == .gguf ? .gguf : .files, format: format, name: "v", spec: "a/b", files: 1, bytes: 10,
             storedBytes: storedBytes, weightsStored: weightsStored ?? (storedBytes >= 10), usableBy: judged.usableBy,
-            placedIn: placedIn, decisions: decisions, copies: []
+            placedIn: placedIn, decisions: decisions, copies: [], fit: Fit(state: .unknown, need: 0, reason: ""), recommended: false,
+            shortOfDisk: 0
         )
     }
 

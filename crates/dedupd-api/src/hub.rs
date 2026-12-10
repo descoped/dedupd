@@ -2,7 +2,7 @@
 //! anything is downloaded.
 
 use crate::app::App;
-use crate::library::{AppPresence, ModelMeta, Variant};
+use crate::library::{AppPresence, Fit, ModelMeta, Variant};
 use serde::{Deserialize, Serialize};
 
 /// One model of a search answer.
@@ -16,6 +16,9 @@ pub struct SearchHit {
     /// The apps that have it.
     pub apps: Vec<App>,
     pub downloading: bool,
+    /// An estimate from the count of its parameters.
+    #[serde(default)]
+    pub fit: Fit,
 }
 
 /// One page of a search on the provider.

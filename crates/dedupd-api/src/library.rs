@@ -85,6 +85,10 @@ pub struct LibraryModel {
     /// When the owner archived the model, in seconds since the epoch: it is
     /// in no app and its files are on the archive disk only.
     pub archived_at: Option<i64>,
+    /// Whether the smallest of the ways dedupd holds it fits in this Mac's
+    /// memory.
+    #[serde(default)]
+    pub fit: Fit,
 }
 
 /// The library's models.
@@ -299,6 +303,34 @@ pub struct Decision {
     pub version_state: VersionState,
 }
 
+/// Whether a model's weights fit in this Mac's memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum FitState {
+    /// With room for the context.
+    Fits,
+    /// It can be loaded, with little left for the context.
+    Tight,
+    /// More than the GPU may use.
+    TooLarge,
+    /// This Mac or the model's size is not known.
+    #[default]
+    Unknown,
+}
+
+/// The verdict of the fit, which is an estimate from the size of the
+/// weights.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct Fit {
+    pub state: FitState,
+    /// The bytes of weights judged.
+    pub need: u64,
+    /// One sentence without a full stop; empty when the state is unknown.
+    pub reason: String,
+}
+
 /// A way a repository can be downloaded and used.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
@@ -327,6 +359,16 @@ pub struct Variant {
     /// variant that store lacks and Activate copies in from another store.
     #[serde(default)]
     pub copies: Vec<StoreCopy>,
+    /// Whether its weights fit in this Mac's memory.
+    #[serde(default)]
+    pub fit: Fit,
+    /// The one of several quantizations to take on this Mac.
+    #[serde(default)]
+    pub recommended: bool,
+    /// How many bytes of free disk space are lacking to download the rest
+    /// of it; 0 when there is room.
+    #[serde(default)]
+    pub short_of_disk: u64,
 }
 
 /// What activating a variant in one app copies first.

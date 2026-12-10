@@ -9,7 +9,7 @@
 use crate::place::AppDirs;
 use crate::refusals::Refusals;
 use crate::store::Store;
-use dedupd_api::app::{App, AppInfo, Taken};
+use dedupd_api::app::{App, AppInfo, Machine, Taken};
 use dedupd_api::library::{Cost, Decision, DecisionState, Format, VersionState};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -365,6 +365,8 @@ pub struct Installed {
     /// The apps whose bundle is there, whether or not its version could
     /// be read.
     bundles: BTreeSet<&'static str>,
+    /// The Macs a model can be run on, which its fit is judged against.
+    pub machines: Vec<Machine>,
 }
 
 /// The value of `CFBundleShortVersionString` in an XML property list.
@@ -379,6 +381,12 @@ impl Installed {
     /// Nothing is known about any app.
     pub fn unknown() -> Self {
         Self::default()
+    }
+
+    /// The same apps, on these Macs.
+    pub fn on(mut self, machines: &[Machine]) -> Self {
+        self.machines = machines.to_vec();
+        self
     }
 
     /// Read each app's version from where its profile says it is.
@@ -416,6 +424,7 @@ impl Installed {
             versions: found,
             commands,
             bundles,
+            machines: Vec::new(),
         }
     }
 

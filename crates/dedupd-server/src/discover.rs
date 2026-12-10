@@ -9,11 +9,12 @@ use crate::answer::{blocking, error, hub_error, ok};
 use crate::{Call, Server, held, plain};
 use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
-use dedupd_api::app::App;
+use dedupd_api::app::{App, Machine};
 use dedupd_api::hub::{HubFile, HubModel, SearchHit, SearchPage, SearchSort};
 use dedupd_api::library::ModelMeta;
 use dedupd_api::url::{decode_path, decode_query, encode_component, encode_path};
 use dedupd_core::db::PROVIDER_HF;
+use dedupd_core::fit;
 use dedupd_core::hub::{HubError, TreeEntry, model_meta, next_link};
 use dedupd_core::library;
 use dedupd_core::profile::Installed;
@@ -88,11 +89,18 @@ fn search_query(call: &Call) -> String {
 }
 
 /// One model of a search answer: what the provider says, and what is here.
-fn hit(info: &Value, here: &BTreeMap<String, Vec<App>>, busy: &[String]) -> Option<SearchHit> {
+fn hit(
+    info: &Value,
+    here: &BTreeMap<String, Vec<App>>,
+    busy: &[String],
+    machines: &[Machine],
+) -> Option<SearchHit> {
     let id = info.get("id").and_then(|v| v.as_str())?;
+    let meta = model_meta(info);
     Some(SearchHit {
+        fit: fit::estimate(info, &meta.formats, machines),
         id: id.to_string(),
-        meta: model_meta(info),
+        meta,
         archived: here.contains_key(id),
         apps: here.get(id).cloned().unwrap_or_default(),
         downloading: busy.iter().any(|repo| repo == id),
@@ -176,7 +184,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
         models: answer
             .models
             .iter()
-            .filter_map(|m| hit(m, &here, &busy))
+            .filter_map(|m| hit(m, &here, &busy, &server.engine.machines))
             .collect(),
         next: answer.next,
     })
@@ -241,7 +249,7 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     models
         .iter()
         .filter(|m| m.get("id").and_then(|v| v.as_str()) != Some(repo))
-        .filter_map(|m| hit(m, &here, &busy))
+        .filter_map(|m| hit(m, &here, &busy, &server.engine.machines))
         .collect()
 }
 
@@ -350,7 +358,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
         let (files, formats) = (files.clone(), meta.formats.clone());
         blocking(move || {
             let db = &engine.db;
-            let installed = Installed::detect(&engine.dirs);
+            let installed = Installed::detect(&engine.dirs).on(&engine.machines);
             let variants = library::local_variants(
                 db,
                 &engine.store,

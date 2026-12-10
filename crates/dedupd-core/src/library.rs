@@ -5,17 +5,20 @@
 use crate::db::library::RepoRow;
 use crate::db::{Db, PROVIDER_HF};
 use crate::engine::Engine;
+use crate::fit;
 use crate::hub::{HubError, TreeEntry, model_meta};
 use crate::place::AppDirs;
 use crate::profile::{self, Installed};
+use crate::pull;
 use crate::refusals::Refusals;
 use crate::select;
 use crate::store::Store;
 use anyhow::Result;
 use dedupd_api::app::App;
+use dedupd_api::app::Machine;
 use dedupd_api::library::{
-    LibraryModel, Location, LocationKind, Locations, ModelDetail, Revision, RevisionFile,
-    StoreCopy, UpstreamCheck, UpstreamState, Variant, VariantKind,
+    Fit, FitState, LibraryModel, Location, LocationKind, Locations, ModelDetail, Revision,
+    RevisionFile, StoreCopy, UpstreamCheck, UpstreamState, Variant, VariantKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -24,7 +27,7 @@ use std::sync::{Arc, Mutex};
 /// The most of a README that is handed out.
 const README_LIMIT: u64 = 512 * 1024;
 
-fn model_of(db: &Db, row: RepoRow) -> Result<LibraryModel> {
+fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel> {
     let facts = db.repo_facts(row.id)?;
     let mut meta = facts
         .newest
@@ -46,7 +49,9 @@ fn model_of(db: &Db, row: RepoRow) -> Result<LibraryModel> {
     if meta.author.is_none() && row.provider == PROVIDER_HF {
         meta.author = row.name.split_once('/').map(|(org, _)| org.to_string());
     }
+    let fit = held_fit(db, row.id, facts.commit.as_deref(), machines)?;
     Ok(LibraryModel {
+        fit,
         provider: row.provider,
         repo: row.name,
         commit: facts.commit,
@@ -71,11 +76,39 @@ fn model_of(db: &Db, row: RepoRow) -> Result<LibraryModel> {
     })
 }
 
+/// The fit of the smallest way to use the newest revision that has its
+/// weights here, or of the smallest way there is when none has. A draft
+/// model does not speak for the model it helps.
+fn held_fit(db: &Db, repo_id: i64, commit: Option<&str>, machines: &[Machine]) -> Result<Fit> {
+    let Some(revision) = db.revisions_of(repo_id, commit)?.into_iter().next() else {
+        return Ok(Fit::default());
+    };
+    let entries = db.revision_entries(revision.id)?;
+    let mut known = BTreeSet::new();
+    for e in &entries {
+        if db.blob_for_entry(e)?.is_some() {
+            known.insert(e.path.as_str());
+        }
+    }
+    let variants = select::variants(&entries);
+    let smallest = |held: bool| {
+        variants
+            .iter()
+            .filter(|v| !v.draft)
+            .filter(|v| !held || v.weights.iter().all(|w| known.contains(w.as_str())))
+            .map(|v| v.loaded_bytes())
+            .filter(|bytes| *bytes > 0)
+            .min()
+    };
+    let bytes = smallest(true).or_else(|| smallest(false)).unwrap_or(0);
+    Ok(fit::judge(bytes, machines))
+}
+
 /// Every repository the database knows, by name.
-pub fn models(db: &Db) -> Result<Vec<LibraryModel>> {
+pub fn models(db: &Db, machines: &[Machine]) -> Result<Vec<LibraryModel>> {
     db.repo_rows(None)?
         .into_iter()
-        .map(|row| model_of(db, row))
+        .map(|row| model_of(db, row, machines))
         .collect()
 }
 
@@ -121,9 +154,8 @@ pub fn local_variants(
     installed: &Installed,
 ) -> Result<Vec<Variant>> {
     let rows = variant_rows(&crate::db::lock(db), repo, entries)?;
-    let serving = serving(store, dirs);
     Ok(variants_of(
-        &rows, store, &serving, repo, entries, formats, installed,
+        &rows, store, dirs, repo, entries, formats, installed,
     ))
 }
 
@@ -139,17 +171,19 @@ fn serving(store: &Store, dirs: &AppDirs) -> Vec<(App, Option<Store>)> {
 fn variants_of(
     rows: &VariantRows,
     store: &Store,
-    serving: &[(App, Option<Store>)],
+    dirs: &AppDirs,
     repo: &str,
     entries: &[TreeEntry],
     formats: &[String],
     installed: &Installed,
 ) -> Vec<Variant> {
     let holders = &rows.holders;
+    let serving = serving(store, dirs);
     let sha_of = |path: &str| rows.content.get(path).and_then(|s| s.as_deref());
     // What an app said when it was asked about this model before.
     let refusals = Refusals::load(store.home());
-    select::variants(entries)
+    let mut choices = Vec::new();
+    let mut variants: Vec<Variant> = select::variants(entries)
         .into_iter()
         .filter(|v| !v.files.is_empty())
         .map(|v| {
@@ -200,21 +234,30 @@ fn variants_of(
                     }
                 })
                 .collect();
+            if !v.draft {
+                choices.push(v.name.clone());
+            }
+            let usable_by = judged.ready();
+            let short_of_disk = short_of_disk(store, dirs, &usable_by, &v.files, &sha_of);
+            let stored_bytes: u64 = v
+                .files
+                .iter()
+                .filter(|e| sha_of(&e.path).is_some_and(|sha| store.contains_anywhere(sha)))
+                .map(|e| e.size)
+                .sum();
             Variant {
+                fit: fit::judge(v.loaded_bytes(), &installed.machines),
+                recommended: false,
+                short_of_disk,
                 spec: spec_of(repo, &v),
-                usable_by: judged.ready(),
+                usable_by,
                 format: judged.format,
                 placed_in,
                 decisions: judged.decisions,
                 copies,
                 files: v.files.len() as u64,
                 bytes: v.bytes,
-                stored_bytes: v
-                    .files
-                    .iter()
-                    .filter(|e| sha_of(&e.path).is_some_and(|sha| store.contains_anywhere(sha)))
-                    .map(|e| e.size)
-                    .sum(),
+                stored_bytes,
                 weights_stored: !v.weights.is_empty()
                     && v.weights
                         .iter()
@@ -223,7 +266,47 @@ fn variants_of(
                 name: v.name,
             }
         })
-        .collect()
+        .collect();
+    recommend(&mut variants, &choices);
+    variants
+}
+
+/// How many bytes of free space are lacking on the disk a download of these
+/// files for `apps` would go to: what the store there does not hold yet,
+/// whether it is fetched or copied from another store, less what is free.
+fn short_of_disk<'a>(
+    store: &Store,
+    dirs: &AppDirs,
+    apps: &[App],
+    files: &[TreeEntry],
+    sha_of: &impl Fn(&str) -> Option<&'a str>,
+) -> u64 {
+    let target = pull::download_store(store, dirs, apps);
+    let lacking: u64 = files
+        .iter()
+        .filter(|e| !sha_of(&e.path).is_some_and(|sha| target.contains(sha)))
+        .map(|e| e.size)
+        .sum();
+    // A disk that cannot be asked is not said to be full.
+    lacking.saturating_sub(target.free_bytes().unwrap_or(u64::MAX))
+}
+
+/// Mark the one to take among several quantizations: of those that fit and
+/// an app can be given, the best balance of size and quality, the plainest
+/// name first. `choices` are the names that are models.
+fn recommend(variants: &mut [Variant], choices: &[String]) {
+    if choices.len() < 2 {
+        return;
+    }
+    let best = variants
+        .iter_mut()
+        .filter(|v| choices.contains(&v.name))
+        .filter(|v| v.fit.state == FitState::Fits && !v.usable_by.is_empty())
+        .filter_map(|v| Some((fit::balance_rank(&v.name)?, v)))
+        .min_by_key(|(rank, v)| (*rank, v.name.len(), v.bytes));
+    if let Some((_, variant)) = best {
+        variant.recommended = true;
+    }
 }
 
 /// The Hugging Face repositories the database knows, each with the apps
@@ -251,7 +334,7 @@ pub fn model(
             return Ok(None);
         };
         let (repo_id, name) = (row.id, row.name.clone());
-        let model = model_of(&db, row)?;
+        let model = model_of(&db, row, &installed.machines)?;
         let placements = db.placements_of(repo_id)?;
         let refs = db.refs(repo_id)?;
         let rows = db.revisions_of(repo_id, model.commit.as_deref())?;
@@ -334,11 +417,10 @@ pub fn model(
         .next()
         .map(|files| files.into_iter().map(|(e, _)| e).collect())
         .unwrap_or_default();
-    let serving = serving(store, dirs);
     let variants = variants_of(
         &variant_rows,
         store,
-        &serving,
+        dirs,
         &name,
         &newest,
         &model.meta.formats,

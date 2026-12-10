@@ -165,7 +165,9 @@ struct ScreenContractTests {
         let server = try await Recorded.daemon(["GET /dedupd/v1/apps": "apps"])
         defer { server.stop() }
 
-        let apps = try await client.apps(at: server.address)
+        let answer = try await client.apps(at: server.address)
+        #expect(answer.machine?.gpuMemory == 22_906_503_168, "the recorded daemon runs on a made-up Mac")
+        let apps = answer.apps
         #expect(apps.map(\.app) == [.bionic, .ollama, .huggingFace])
         #expect(apps.map(\.version) == [nil, nil, nil], "the scratch daemon finds no app installed")
         #expect(apps.apps(taking: .other) == [.huggingFace])
@@ -250,5 +252,23 @@ struct ScreenContractTests {
         let log = try await client.logTail(lines: 200, at: server.address)
         #expect(log.lines.isEmpty)
         #expect(log.path == "/Users/example/home/daemon.log")
+    }
+}
+
+/// The verdicts on a model's size, as the daemon sends them.
+extension ScreenContractTests {
+    @Test("A model's verdict for this Mac reaches the app")
+    func verdicts() async throws {
+        let server = try await Recorded.daemon([
+            "GET /dedupd/v1/models": "models",
+            "GET /dedupd/v1/models/org/Repo-GGUF": "model",
+        ])
+        defer { server.stop() }
+
+        let models = try await client.models(at: server.address)
+        #expect(models.map(\.fit.state) == [.fits])
+        let detail = try await client.model("org/Repo-GGUF", at: server.address)
+        #expect(detail.variants.map(\.fit.state) == [.fits])
+        #expect(detail.variants.allSatisfy { !$0.recommended && $0.shortOfDisk == 0 })
     }
 }

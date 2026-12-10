@@ -140,6 +140,14 @@ extension Variant {
         canActivate ? chosen.filter { !isPlaced(in: $0) } : chosen
     }
 
+    /// More than this Mac's GPU may use; its row is dimmed.
+    var isTooLarge: Bool { fit.state == .tooLarge }
+
+    /// What to say when the disk has no room for the rest of it.
+    var diskWarning: String? {
+        shortOfDisk > 0 ? "Not enough free disk space: \(ByteFormat.string(shortOfDisk)) more is needed" : nil
+    }
+
     /// What the button in Discover does with the variant, for the apps it
     /// goes to.
     func fetchHelp(into apps: [ModelApp]) -> String {
@@ -243,5 +251,24 @@ extension DaemonInfo {
             return "None. Gated models cannot be downloaded; run `hf auth login` to add one."
         }
         return tokenSource.map { "Found in \($0)" } ?? "Found"
+    }
+}
+
+extension FitState {
+    /// The mark on a model that is not simply fine: only the exceptions are
+    /// marked.
+    var mark: String? {
+        switch self {
+        case .tight: "Tight"
+        case .tooLarge: "Too large"
+        case .fits, .unknown: nil
+        }
+    }
+}
+
+extension Machine {
+    /// "Apple M4 Max · 137.44 GB memory, 103.08 GB of it for the GPU".
+    var summary: String {
+        "\(chip) · \(ByteFormat.string(memory)) memory, \(ByteFormat.string(gpuMemory)) of it for the GPU"
     }
 }

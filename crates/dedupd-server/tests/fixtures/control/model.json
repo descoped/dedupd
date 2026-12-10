@@ -20,6 +20,11 @@
     "checked_at": 1700000000,
     "commit": "0123456789abcdef0123456789abcdef01234567",
     "fetched_at": 1700000000,
+    "fit": {
+      "need": 300000,
+      "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
+      "state": "fits"
+    },
     "meta": {
       "architecture": "llama",
       "author": "org",
@@ -193,6 +198,11 @@
         }
       ],
       "files": 2,
+      "fit": {
+        "need": 300000,
+        "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
+        "state": "fits"
+      },
       "format": "gguf",
       "kind": "gguf",
       "name": "model",
@@ -200,6 +210,8 @@
         "bionic",
         "hf"
       ],
+      "recommended": false,
+      "short_of_disk": 0,
       "spec": "org/Repo-GGUF:model",
       "stored_bytes": 300008,
       "usable_by": [

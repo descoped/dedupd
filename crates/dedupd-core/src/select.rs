@@ -182,12 +182,62 @@ pub struct Variant {
     /// Every file of the variant, the small ones included.
     pub files: Vec<TreeEntry>,
     pub bytes: u64,
+    /// A draft model, which helps another one and is not run by itself.
+    pub draft: bool,
 }
 
 impl Variant {
     /// A GGUF in several parts, which Ollama cannot use.
     pub fn is_split(&self) -> bool {
         self.kind == VariantKind::Gguf && self.weights.len() > 1
+    }
+
+    /// The bytes that are loaded into memory to run it: the GGUF's parts and
+    /// its vision add-on, or the weights of one edition of a repository that
+    /// is taken whole.
+    pub fn loaded_bytes(&self) -> u64 {
+        if self.kind == VariantKind::Files {
+            return whole_weights(&self.files);
+        }
+        let size = |e: &TreeEntry| e.size;
+        let parts: u64 = self
+            .files
+            .iter()
+            .filter(|e| self.weights.contains(&e.path))
+            .map(size)
+            .sum();
+        // A repository offers its add-on in several precisions; one is used.
+        let add_on = self
+            .files
+            .iter()
+            .filter(|e| is_gguf(&e.path) && is_projector(&e.path))
+            .map(size)
+            .max()
+            .unwrap_or(0);
+        parts + add_on
+    }
+}
+
+/// The weights of a repository that is taken whole. Safetensors files are
+/// preferred to the same weights in another form, and the ones at the top of
+/// the repository to the copies some keep in folders.
+fn whole_weights(files: &[TreeEntry]) -> u64 {
+    let ending = |e: &TreeEntry, end: &str| e.path.to_lowercase().ends_with(end);
+    let safetensors: Vec<&TreeEntry> = files.iter().filter(|e| ending(e, ".safetensors")).collect();
+    let chosen: Vec<&TreeEntry> = if safetensors.is_empty() {
+        files.iter().filter(|e| is_other_weights(e)).collect()
+    } else {
+        safetensors
+    };
+    let top: u64 = chosen
+        .iter()
+        .filter(|e| !e.path.contains('/'))
+        .map(|e| e.size)
+        .sum();
+    if top > 0 {
+        top
+    } else {
+        chosen.iter().map(|e| e.size).sum()
     }
 }
 
@@ -206,6 +256,7 @@ pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
                 .collect(),
             bytes: entries.iter().map(|e| e.size).sum(),
             files: entries.to_vec(),
+            draft: false,
         }];
     }
     // Two files can carry one quantization (two base models in one
@@ -235,6 +286,7 @@ pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
                 weights: parts.iter().map(|e| e.path.clone()).collect(),
                 bytes: files.iter().map(|e| e.size).sum(),
                 files,
+                draft: is_draft(group),
             }
         })
         .collect();
@@ -626,6 +678,37 @@ mod tests {
         let found = variants(&e);
         assert_eq!(found.len(), 1);
         assert_eq!(paths(&found[0].files), ["Model-Q4_K_M-imatrix.gguf"]);
+    }
+
+    #[test]
+    fn what_is_loaded_is_less_than_what_is_downloaded() {
+        let sized = |path: &str, size: u64| TreeEntry {
+            size,
+            ..entry(path)
+        };
+        let gguf = [
+            sized("README.md", 1),
+            sized("m-Q4_K_M.gguf", 100),
+            sized("mmproj-F16.gguf", 10),
+            sized("mmproj-F32.gguf", 20),
+        ];
+        assert_eq!(variants(&gguf)[0].loaded_bytes(), 120);
+        // The copy in a folder and the older form of the same weights are
+        // not loaded with the ones at the top.
+        let whole = [
+            sized("model-00001-of-00002.safetensors", 100),
+            sized("model-00002-of-00002.safetensors", 50),
+            sized("original/consolidated.safetensors", 150),
+            sized("pytorch_model.bin", 150),
+            sized("tokenizer.json", 7),
+        ];
+        assert_eq!(variants(&whole)[0].loaded_bytes(), 150);
+        // A repository laid out in folders has all its weights there.
+        let folders = [
+            sized("unet/a.safetensors", 5),
+            sized("vae/b.safetensors", 3),
+        ];
+        assert_eq!(variants(&folders)[0].loaded_bytes(), 8);
     }
 
     #[test]
