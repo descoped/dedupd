@@ -33,6 +33,9 @@ The tests use a mock Hugging Face and scratch app folders. They never touch `~/.
 `just app-uitest` drives the app's window on canned daemons and takes the pictures used in these pages. It takes
 over the screen while it runs. `just app-screenshots` exports the pictures to `macos-app/build/screenshots`.
 
+The same tests can be run on GitHub's machines instead, started by hand with
+`gh workflow run uitest.yml --ref <branch>`; the pictures are the run's artifact.
+
 ## Trying a build safely
 
 Never point a build from this folder at your real home. Give it a scratch home with a `config.toml` that sets

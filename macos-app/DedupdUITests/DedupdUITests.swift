@@ -139,7 +139,11 @@ final class DedupdUITests: XCTestCase {
         )
         screenshot(window, "06-archived-model")
 
+        // With stores on two disks, Restore is a menu that asks which one.
         element("restore-model", in: window).click()
+        let internalStore = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", "Internal")).firstMatch
+        XCTAssertTrue(internalStore.waitForExistence(timeout: 5), "Restore asks which store")
+        internalStore.click()
         XCTAssertTrue(element("archive-model", in: window).waitForExistence(timeout: 5), "a restored model can be archived again")
     }
 

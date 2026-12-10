@@ -1,0 +1,83 @@
+name: UI tests
+
+# Runs the app's UI tests (`just app-uitest`) on one of GitHub's machines, which
+# has a desktop of its own: nothing on the owner's Mac is taken over, and it
+# works while that Mac is locked. Started by hand only (Actions > UI tests >
+# Run workflow, or `gh workflow run uitest.yml --ref <branch>`); it is no gate on
+# pull requests. The pictures the tests take, on the canned daemons, are the
+# run's artifact.
+#
+# It needs no secrets: the app is signed to run on that machine only.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'The runs to make, each on a machine of its own: [1], or [1,2,3,4,5] for a failure that comes and goes'
+        default: '[1]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uitest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  uitest:
+    name: UI tests
+    # The project is kept on Xcode 27.2, which this image carries.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(inputs.runs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose Xcode 27.2 and get the tools
+        run: |
+          set -euo pipefail
+          sudo xcode-select --switch /Applications/Xcode_27.2.app
+          xcodebuild -version
+          rustup show active-toolchain
+          for tool in just xcodegen swiftlint; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+
+      # Signed to run locally, without the team's certificate. The hardened
+      # runtime would then refuse to load Sparkle, so it is off for this run.
+      - name: Run the UI tests
+        run: |
+          set -euo pipefail
+          just app-uitest CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO
+
+      - name: Count the app's crashes
+        if: ${{ !cancelled() }}
+        run: echo "crash reports $(find ~/Library/Logs/DiagnosticReports -name 'Dedupd*.ips' 2>/dev/null | wc -l | tr -d ' ')"
+
+      - name: Export the pictures the tests took
+        if: ${{ !cancelled() }}
+        run: just app-screenshots
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots-${{ matrix.run }}
+          path: macos-app/build/screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+      # What failed and what was on the screen then.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: failure()
+        with:
+          name: results-${{ matrix.run }}
+          path: macos-app/build/UITestResults.xcresult
+          if-no-files-found: warn
+          retention-days: 7
