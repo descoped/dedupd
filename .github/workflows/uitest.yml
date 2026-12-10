@@ -10,8 +10,10 @@ name: UI tests
 # It needs no secrets: the app is signed to run on that machine only.
 on:
   workflow_dispatch:
-  push:
-    branches: [ci/ui-tests]  # while the workflow is being tried out
+    inputs:
+      runs:
+        description: 'The runs to make, each on a machine of its own: [1], or [1,2,3,4,5] for a failure that comes and goes'
+        default: '[1]'
 
 permissions:
   contents: read
@@ -32,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4, 5]
+        run: ${{ fromJSON(inputs.runs) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -57,7 +59,7 @@ jobs:
 
       - name: Count the app's crashes
         if: ${{ !cancelled() }}
-        run: echo "crash reports $(ls ~/Library/Logs/DiagnosticReports/Dedupd*.ips 2>/dev/null | wc -l | tr -d ' ')"
+        run: echo "crash reports $(find ~/Library/Logs/DiagnosticReports -name 'Dedupd*.ips' 2>/dev/null | wc -l | tr -d ' ')"
 
       - name: Export the pictures the tests took
         if: ${{ !cancelled() }}
