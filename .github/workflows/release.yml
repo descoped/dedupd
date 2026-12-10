@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       notarise:
-        description: Send the app and the disk image to Apple to be notarised (from main only)
+        description: Send the app and the disk image to Apple to be notarised (from main, for a version not yet released)
         type: boolean
         default: false
 

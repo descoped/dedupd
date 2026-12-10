@@ -110,7 +110,7 @@ sparkle_public_key() {
   if [ -n "$sparkle_key" ]; then
     swift "$app_dir/scripts/sparkle-public-key.swift" "$sparkle_key"
   else
-    "$sparkle/generate_keys" -p
+    "$sparkle/generate_keys" -p 2>/dev/null
   fi
 }
 
@@ -183,7 +183,7 @@ feed=yes
 if [ -z "$public_key" ]; then
   refuse "SPARKLE_PUBLIC_KEY is empty in Developer.xcconfig: a release without it could never be updated. Make the key with $sparkle/generate_keys and put the public key printed there."
   feed=no
-elif ! private_half=$(sparkle_public_key 2>/dev/null); then
+elif ! private_half=$(sparkle_public_key); then
   if [ "$check_only" = yes ] && [ -z "$sparkle_key" ]; then
     echo "This Mac has no update key; the release workflow checks it."
   else
