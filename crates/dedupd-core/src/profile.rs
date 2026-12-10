@@ -196,6 +196,12 @@ fn widths(bits: &[u32]) -> String {
     )
 }
 
+impl Method {
+    fn runs(&self, kind: Kind) -> bool {
+        self.kinds.is_empty() || self.kinds.contains(&kind)
+    }
+}
+
 impl Profile {
     /// Whether `version` of the app was tried: `tested`, `untested`,
     /// `broken`, or `unknown` without a version. For one method, or for any
@@ -266,6 +272,17 @@ impl Profile {
             .then(|| self.width_reason(method, traits, version))
     }
 
+    fn kind_reason(&self, kind: Kind) -> String {
+        format!("{} is not known to run {}", self.name, kind.models())
+    }
+
+    /// Why no method of the app takes a model of this kind, if none does.
+    /// For a placement that asks nothing else of the profile.
+    pub fn kind_refusal(&self, kind: Option<Kind>) -> Option<String> {
+        kind.filter(|k| !self.methods.iter().any(|m| m.runs(*k)))
+            .map(|k| self.kind_reason(k))
+    }
+
     /// The method for a model, given the app's installed version.
     pub fn decide(&self, traits: &Traits, version: Option<&str>) -> Decision {
         self.decide_as_found(traits, version, version.is_some())
@@ -304,15 +321,8 @@ impl Profile {
                 ))
             } else if let Some((_, reason)) = method.unless.iter().find(|(t, _)| traits.has(**t)) {
                 Some(reason.clone())
-            } else if let Some(kind) = traits
-                .kind
-                .filter(|k| !method.kinds.is_empty() && !method.kinds.contains(k))
-            {
-                Some(format!(
-                    "{} is not known to run {} models",
-                    self.name,
-                    kind.words()
-                ))
+            } else if let Some(kind) = traits.kind.filter(|k| !method.runs(*k)) {
+                Some(self.kind_reason(kind))
             } else if let Some(reason) = self.width_refusal(method, traits, version) {
                 Some(reason)
             } else if method.needs_app && version.is_none() {

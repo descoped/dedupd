@@ -90,14 +90,14 @@ impl Kind {
         }
     }
 
-    /// The kind as it is said in a sentence, before "model".
-    pub fn words(self) -> &'static str {
+    /// Models of this kind, as they are named in a sentence.
+    pub fn models(self) -> &'static str {
         match self {
-            Self::Language => "language",
-            Self::Embedding => "embedding",
-            Self::Image => "image",
-            Self::Speech => "speech",
-            Self::Other => "this kind of",
+            Self::Language => "language models",
+            Self::Embedding => "embedding models",
+            Self::Image => "image models",
+            Self::Speech => "speech models",
+            Self::Other => "models of this kind",
         }
     }
 }

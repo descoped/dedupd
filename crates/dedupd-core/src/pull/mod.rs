@@ -4,7 +4,8 @@
 use crate::db::PROVIDER_HF;
 use crate::engine::{Engine, blocking};
 use crate::fetch::{Progress, Unavailable, Wait, Watch};
-use crate::hub::{Snapshot, TreeEntry};
+use crate::hub::{Snapshot, TreeEntry, model_meta};
+use crate::kind::Kind;
 use crate::names::parse_model;
 use crate::ollama_mlx;
 use crate::place::{self, AppDirs, Dest, Item};
@@ -347,8 +348,18 @@ pub async fn place(
     // Placement hashes and copies files, so it runs off the async runtime.
     let items = Arc::new(items);
     let fresh = !plan.from_archive;
+    // Bionic takes plain files, so only the model's kind is asked of its
+    // profile here. Ollama's placement asks its whole profile.
+    let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
+    let kind = Kind::of(&model_meta(&info));
     for app in &req.apps {
         let (repo, commit, items) = (req.repo.clone(), snap.commit.clone(), items.clone());
+        if *app == App::Bionic
+            && let Some(reason) = profile::profile(*app).kind_refusal(kind)
+        {
+            done.skipped.push(NotActivated::lasting(*app, reason));
+            continue;
+        }
         let result = match app {
             App::Bionic => blocking(engine, move |engine| {
                 place::place_bionic(&dest(engine, repo_id, &repo), &commit, &items)

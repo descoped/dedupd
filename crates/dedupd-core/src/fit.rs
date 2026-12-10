@@ -76,9 +76,9 @@ pub fn of_kind(fit: Fit, kind: Option<Kind>) -> Fit {
     Fit {
         state: FitState::Unsupported,
         reason: format!(
-            "{} are not known to run {} models",
+            "{} are not known to run {}",
             apps.join(" and "),
-            kind.words()
+            kind.models()
         ),
         ..fit
     }

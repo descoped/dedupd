@@ -1296,3 +1296,57 @@ async fn a_model_goes_to_the_store_on_the_disk_of_the_app_and_is_copied_between_
     drop(e);
     drop(volume);
 }
+
+#[tokio::test]
+async fn an_image_model_is_not_placed_into_an_app_that_cannot_run_it() {
+    let up = upstream().await;
+    // The same files, listed by the provider as an image model.
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/revision/main")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"sha": COMMIT, "id": REPO, "pipeline_tag": "text-to-image"})),
+        )
+        .with_priority(1)
+        .mount(&up.server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+
+    let out = pull::pull(
+        &e,
+        &request(&App::ALL, false),
+        &Arc::new(Progress::default()),
+    )
+    .await
+    .unwrap();
+
+    let skipped: Vec<(App, &str, bool)> = out
+        .skipped
+        .iter()
+        .map(|s| (s.app, s.reason.as_str(), s.temporary))
+        .collect();
+    assert_eq!(
+        skipped,
+        [
+            (
+                App::Bionic,
+                "Bionic is not known to run image models",
+                false
+            ),
+            (
+                App::Ollama,
+                "Ollama is not known to run image models",
+                false
+            ),
+        ]
+    );
+    // The cache takes it, and the two apps got nothing.
+    assert_eq!(
+        out.placed.iter().map(|p| p.app).collect::<Vec<_>>(),
+        [App::Hf]
+    );
+    assert!(!e.dirs.bionic.join(REPO).exists());
+    assert!(!e.dirs.ollama.join("manifests").exists());
+}
