@@ -143,6 +143,11 @@ app-release-check:
 app-publish:
     sh macos-app/scripts/publish.sh
 
+# Release on GitHub's machines: the last version check, then tag v<version> here and push it (the workflow signs, has Apple notarise, and leaves a draft release to publish)
+release-tag:
+    sh macos-app/scripts/release.sh --check
+    v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1) && git tag "v$v" && git push origin "v$v"
+
 # Open the app icon in Icon Composer (macos-app/Dedupd/AppIcon.icon: the monogram and the instrument behind it, as SVG layers)
 app-icon:
     open -a "/Applications/Xcode.app/Contents/Applications/Icon Composer.app" macos-app/Dedupd/AppIcon.icon
