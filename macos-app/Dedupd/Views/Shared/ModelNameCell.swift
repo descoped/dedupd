@@ -6,6 +6,8 @@ import SwiftUI
 enum TableWidth {
     /// A format tag; "Safetensors" is the longest.
     static let format: CGFloat = 68
+    /// A symbol and "Bionic · Ollama".
+    static let runs: CGFloat = 148
     /// "156.38 GB".
     static let size: CGFloat = 70
     /// The short names of up to three apps.
@@ -31,9 +33,6 @@ struct ModelNameCell: View {
         HStack(spacing: 6) {
             names
                 .opacity(fit?.state.isDimmed == true ? 0.55 : 1)
-            if let fit {
-                FitMark(fit: fit)
-            }
         }
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
@@ -43,7 +42,6 @@ struct ModelNameCell: View {
     private var label: String {
         var words = "\(organisation)/\(name)"
         if comfortable, !detail.isEmpty { words += ", \(detail)" }
-        if let mark = fit?.state.mark { words += ", \(mark)" }
         return words
     }
 

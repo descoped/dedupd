@@ -357,5 +357,6 @@ private struct LocalVariantRow: View {
                 .help("Fetch the files of this variant that are not on this Mac")
             }
         }
+        .shaded(by: variant.fit)
     }
 }

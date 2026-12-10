@@ -534,6 +534,37 @@ pub fn decide_for(
     }
 }
 
+/// Of `apps`, those that run models; the others only keep files.
+pub fn running(apps: &[App]) -> Vec<App> {
+    apps.iter()
+        .copied()
+        .filter(|app| {
+            let methods = &profile(*app).methods;
+            methods.iter().any(|m| !m.kinds.is_empty())
+        })
+        .collect()
+}
+
+/// The apps that run models and could be given a model of these formats:
+/// for one whose files are not judged one by one, a search result or a row
+/// of the library.
+pub fn would_run(
+    installed: &Installed,
+    ggufs: usize,
+    formats: &[String],
+    kind: Option<Kind>,
+    bits: Option<Vec<u32>>,
+) -> Vec<App> {
+    let mut traits = Traits::of_files(ggufs, formats).with_bits(bits);
+    traits.kind = kind;
+    let ready: Vec<App> = decisions(&traits, installed)
+        .into_iter()
+        .filter(|d| d.state == DecisionState::Ready)
+        .map(|d| d.app)
+        .collect();
+    running(&ready)
+}
+
 /// The names of the apps that run models, and whether one of them runs this
 /// kind. An app whose profile names no kinds only keeps files.
 pub fn runners(kind: Kind) -> (Vec<&'static str>, bool) {

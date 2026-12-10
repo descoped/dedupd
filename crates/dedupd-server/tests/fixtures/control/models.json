@@ -22,6 +22,10 @@
       "fit": {
         "need": 300000,
         "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
+        "runs_in": [
+          "bionic",
+          "ollama"
+        ],
         "state": "fits"
       },
       "meta": {

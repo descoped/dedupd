@@ -9,6 +9,7 @@ final class AppSettings {
     private enum Key {
         static let address = "daemonAddress"
         static let density = "rowDensity"
+        static let onlyRunnable = "onlyRunnable"
         static let targets = "targets"
         static let notifications = "notifications"
         static let launched = "hasLaunchedBefore"
@@ -35,6 +36,11 @@ final class AppSettings {
     /// How much room a row of the tables takes.
     var density: RowDensity {
         didSet { defaults.set(density.rawValue, forKey: Key.density) }
+    }
+
+    /// The lists of models show only what runs on this Mac.
+    var onlyRunnable: Bool {
+        didSet { defaults.set(onlyRunnable, forKey: Key.onlyRunnable) }
     }
 
     /// The newest entry of the Activity list the owner has seen; a failure
@@ -92,6 +98,7 @@ final class AppSettings {
             customAddress = defaults.string(forKey: Key.address) ?? ""
         }
         density = RowDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .compact
+        onlyRunnable = defaults.bool(forKey: Key.onlyRunnable)
         notifications = defaults.object(forKey: Key.notifications) as? Bool ?? true
         activitySeen = Int64(defaults.integer(forKey: Key.activitySeen))
         let stored = defaults.dictionary(forKey: Key.targets) as? [String: [String]] ?? [:]

@@ -12,7 +12,7 @@ struct WordsTests {
         Variant(
             kind: .gguf, format: .gguf, name: "Q4_K_M", spec: "org/Repo-GGUF:Q4_K_M", files: 4, bytes: 1000,
             storedBytes: stored, weightsStored: weights, usableBy: usable, placedIn: placed, decisions: [],
-            copies: [], fit: Fit(state: .unknown, need: 0, reason: ""), recommended: false,
+            copies: [], fit: Fit(state: .unknown, runsIn: [], need: 0, reason: ""), recommended: false,
             shortOfDisk: 0
         )
     }
@@ -114,10 +114,41 @@ struct WordsTests {
 
 /// What the marks on a model say.
 struct FitWordsTests {
-    @Test("Only what does not simply work is marked, and only what does not run is dimmed")
+    private func fit(_ state: FitState, runsIn: [ModelApp]) -> Fit {
+        Fit(state: state, runsIn: runsIn, need: 0, reason: "Why")
+    }
+
+    @Test("What fits and an app can run is marked, and so are the exceptions")
     func marks() {
         let states: [FitState] = [.fits, .tight, .tooLarge, .unsupported, .unknown]
-        #expect(states.map(\.mark) == [nil, "Tight", "Too large", "Unsupported", nil])
+        #expect(states.map { fit($0, runsIn: [.ollama]).mark } == ["Fits", "Tight", "Too large", "Unsupported", nil])
+        #expect(fit(.fits, runsIn: []).mark == nil)
         #expect(states.map(\.isDimmed) == [false, false, true, true, false])
+    }
+
+    @Test("Every model in a list gets an answer")
+    func verdicts() {
+        let apps: [ModelApp] = [.bionic, .ollama]
+        let runs = fit(.fits, runsIn: apps).verdict(formats: ["gguf"])
+        #expect(runs.text == "Bionic · Ollama")
+        #expect(runs.tone == .runs)
+        #expect(fit(.tight, runsIn: apps).verdict(formats: ["gguf"]).text == "Tight")
+        #expect(fit(.tooLarge, runsIn: apps).verdict(formats: ["gguf"]).text == "Too large")
+        #expect(fit(.unsupported, runsIn: []).verdict(formats: ["safetensors"]).text == "Unsupported")
+        #expect(fit(.fits, runsIn: []).verdict(formats: ["safetensors"]).text == "Needs GGUF/MLX")
+        #expect(fit(.fits, runsIn: []).verdict(formats: ["gguf"]).text == "Add-on only")
+        #expect(fit(.unknown, runsIn: apps).verdict(formats: ["gguf"]).text == "Open to check")
+        #expect(fit(.tight, runsIn: apps).runs)
+        #expect(!fit(.unknown, runsIn: apps).runs)
+        #expect(!fit(.fits, runsIn: []).runs)
+    }
+
+    @Test("The explanation names the apps that can take the model")
+    func explanation() {
+        #expect(fit(.fits, runsIn: [.bionic, .ollama]).explanation == "Why. Bionic and Ollama can take it.")
+        #expect(fit(.fits, runsIn: []).explanation == "Why")
+        #expect(fit(.tooLarge, runsIn: [.ollama]).explanation == "Why")
+        let unknown = Fit(state: .unknown, runsIn: [.ollama], need: 0, reason: "")
+        #expect(unknown.explanation.isEmpty)
     }
 }

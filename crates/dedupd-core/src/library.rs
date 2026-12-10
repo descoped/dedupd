@@ -16,7 +16,6 @@ use crate::select;
 use crate::store::Store;
 use anyhow::Result;
 use dedupd_api::app::App;
-use dedupd_api::app::Machine;
 use dedupd_api::library::{
     Fit, FitState, LibraryModel, Location, LocationKind, Locations, ModelDetail, ModelMeta,
     Revision, RevisionFile, StoreCopy, UpstreamCheck, UpstreamState, Variant, VariantKind,
@@ -28,7 +27,7 @@ use std::sync::{Arc, Mutex};
 /// The most of a README that is handed out.
 const README_LIMIT: u64 = 512 * 1024;
 
-fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel> {
+fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel> {
     let facts = db.repo_facts(row.id)?;
     let mut meta = facts
         .newest
@@ -54,8 +53,9 @@ fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel>
         db,
         row.id,
         facts.commit.as_deref(),
-        Kind::of(&meta),
-        machines,
+        &row.name,
+        &meta,
+        installed,
     )?;
     Ok(LibraryModel {
         fit,
@@ -85,13 +85,15 @@ fn model_of(db: &Db, row: RepoRow, machines: &[Machine]) -> Result<LibraryModel>
 
 /// The fit of the smallest way to use the newest revision that has its
 /// weights here, or of the smallest way there is when none has. A draft
-/// model does not speak for the model it helps.
+/// model does not speak for the model it helps. The apps are those that
+/// could run one of the same ways.
 fn held_fit(
     db: &Db,
     repo_id: i64,
     commit: Option<&str>,
-    kind: Option<Kind>,
-    machines: &[Machine],
+    repo: &str,
+    meta: &ModelMeta,
+    installed: &Installed,
 ) -> Result<Fit> {
     let Some(revision) = db.revisions_of(repo_id, commit)?.into_iter().next() else {
         return Ok(Fit::default());
@@ -104,24 +106,40 @@ fn held_fit(
         }
     }
     let variants = select::variants(&entries);
-    let smallest = |held: bool| {
+    let ways = |held: bool| -> Vec<&select::Variant> {
         variants
             .iter()
-            .filter(|v| !v.draft)
+            .filter(|v| !v.draft && v.loaded_bytes() > 0)
             .filter(|v| !held || v.weights.iter().all(|w| known.contains(w.as_str())))
-            .map(|v| v.loaded_bytes())
-            .filter(|bytes| *bytes > 0)
-            .min()
+            .collect()
     };
-    let bytes = smallest(true).or_else(|| smallest(false)).unwrap_or(0);
-    Ok(fit::of_kind(fit::judge(bytes, machines), kind))
+    let mut judged = ways(true);
+    if judged.is_empty() {
+        judged = ways(false);
+    }
+    let bytes = judged.iter().map(|v| v.loaded_bytes()).min().unwrap_or(0);
+    let runs_in: BTreeSet<App> = judged
+        .iter()
+        .flat_map(|v| {
+            let ggufs = match v.kind {
+                VariantKind::Gguf => v.weights.len(),
+                VariantKind::Files => 0,
+            };
+            fit::runners(repo, meta, ggufs, installed)
+        })
+        .collect();
+    let fit = fit::of_kind(fit::judge(bytes, &installed.machines), Kind::of(meta));
+    Ok(Fit {
+        runs_in: runs_in.into_iter().collect(),
+        ..fit
+    })
 }
 
 /// Every repository the database knows, by name.
-pub fn models(db: &Db, machines: &[Machine]) -> Result<Vec<LibraryModel>> {
+pub fn models(db: &Db, installed: &Installed) -> Result<Vec<LibraryModel>> {
     db.repo_rows(None)?
         .into_iter()
-        .map(|row| model_of(db, row, machines))
+        .map(|row| model_of(db, row, installed))
         .collect()
 }
 
@@ -266,8 +284,15 @@ fn variants_of(
                 .filter(|e| sha_of(&e.path).is_some_and(|sha| store.contains_anywhere(sha)))
                 .map(|e| e.size)
                 .sum();
+            // A draft model and an adapter help another model.
+            let runs_in = if v.draft || fit::is_adapter(meta) {
+                Vec::new()
+            } else {
+                profile::running(&usable_by)
+            };
+            let fit = fit::of_kind(fit::judge(v.loaded_bytes(), &installed.machines), kind);
             Variant {
-                fit: fit::of_kind(fit::judge(v.loaded_bytes(), &installed.machines), kind),
+                fit: Fit { runs_in, ..fit },
                 recommended: false,
                 short_of_disk,
                 spec: spec_of(repo, &v),
@@ -355,7 +380,7 @@ pub fn model(
             return Ok(None);
         };
         let (repo_id, name) = (row.id, row.name.clone());
-        let model = model_of(&db, row, &installed.machines)?;
+        let model = model_of(&db, row, installed)?;
         let placements = db.placements_of(repo_id)?;
         let refs = db.refs(repo_id)?;
         let rows = db.revisions_of(repo_id, model.commit.as_deref())?;

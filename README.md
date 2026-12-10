@@ -26,8 +26,8 @@ with a command line and a macOS app.
   and fetches what it does not have.
 - **App profiles.** For each app, dedupd knows which formats it takes, by which method and at what cost in disk
   space, and states this before a model is activated.
-- **What fits your Mac.** Each way to download a model is judged against the memory the Mac's GPU may use; one
-  that is tight or too large is marked, and one quantization is recommended. See
+- **What fits your Mac.** Every model in Discover and the Library says whether it runs on this Mac and in which app,
+  judged by the memory the GPU may use and by what Bionic and Ollama take. See
   [the app](docs/app.md#what-fits-this-mac).
 - **Archives.** Copies of models on other disks, each with a name. One archive can receive a copy of every stored
   file. A single model can be archived off the internal disk to the archive chosen, and restored later.
@@ -38,7 +38,7 @@ with a command line and a macOS app.
 
 | | |
 |---|---|
-| Version | 0.5.0 |
+| Version | 0.5.1 |
 | Platform | macOS 26 on Apple silicon |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
 | Model source | Hugging Face |

@@ -327,6 +327,11 @@ pub enum FitState {
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct Fit {
     pub state: FitState,
+    /// The apps that run models and can be given this one; none for a model
+    /// that no app of this kind takes (plain safetensors, a draft model, an
+    /// adapter).
+    #[serde(default)]
+    pub runs_in: Vec<App>,
     /// The bytes of weights judged.
     pub need: u64,
     /// One sentence without a full stop; empty when the state is unknown.

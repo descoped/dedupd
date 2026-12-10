@@ -107,11 +107,24 @@ struct LibraryView: View {
                     .padding(.vertical, 6)
                     .accessibilityIdentifier("library-stale")
                 Divider()
+                bar
                 table
             }
         } else {
-            table
+            VStack(spacing: 0) {
+                bar
+                table
+            }
         }
+    }
+
+    @ViewBuilder private var bar: some View {
+        MachineBar(running: library.visible.filter(\.fit.runs).count, total: library.visible.count)
+        Divider()
+    }
+
+    private var shown: [LibraryModel] {
+        settings.onlyRunnable ? library.visible.filter(\.fit.runs) : library.visible
     }
 
     @ViewBuilder private var filters: some View {
@@ -136,7 +149,7 @@ struct LibraryView: View {
     private var table: some View {
         @Bindable var library = library
         let comfortable = settings.density == .comfortable
-        return Table(library.visible, selection: $library.selection, sortOrder: $library.sortOrder) {
+        return Table(shown, selection: $library.selection, sortOrder: $library.sortOrder) {
             // The name takes whatever width is left. The other columns have
             // one width each, as wide as what they show, so the whole table
             // fits beside the sidebar and the inspector without scrolling
@@ -149,9 +162,14 @@ struct LibraryView: View {
                     comfortable: comfortable,
                     fit: model.fit
                 )
+                .background(RowShade(color: model.fit.verdict(formats: model.meta.formats).tone.shade))
                 .accessibilityIdentifier("model-\(model.repo)")
             }
             .width(min: 140, ideal: 360)
+            TableColumn("Runs here") { model in
+                RunsHereCell(fit: model.fit, formats: model.meta.formats)
+            }
+            .width(TableWidth.runs)
             TableColumn("Format") { model in
                 PrimaryFormat(meta: model.meta)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -193,6 +211,7 @@ struct LibraryView: View {
                 }
             }
         }
+        .alternatingRowBackgrounds(.disabled)
         .accessibilityIdentifier("library-table")
     }
 }
