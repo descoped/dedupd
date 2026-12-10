@@ -65,8 +65,11 @@ fn is_draft(path: &str) -> bool {
 /// The data a repository's quantizations were made with. No app runs it.
 fn is_imatrix(path: &str) -> bool {
     let group = gguf_group(&file_name(path).to_lowercase());
-    // A quantization made with one says so too, and is a model.
-    (group.starts_with("imatrix") || group.ends_with("imatrix")) && quant_token(&group).is_none()
+    // A quantization made with one says so too, and is a model; the data
+    // itself is `name.imatrix` even when the name holds a quantization.
+    group.ends_with(".imatrix")
+        || (group.starts_with("imatrix") || group.ends_with("imatrix"))
+            && quant_token(&group).is_none()
 }
 
 /// Weights that are not the GGUF a variant is made of: another edition in
@@ -306,18 +309,11 @@ pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> 
         if exact.len() == 1 {
             return exact;
         }
-        let containing = |from: &mut dyn Iterator<Item = &'_ String>| -> usize {
-            from.filter(|g| file_name(g).to_lowercase().contains(&q))
-                .count()
-        };
-        // Drafts are searched only when no model's name matches.
-        let among: Vec<&String> = if containing(&mut models.iter().copied()) > 0 {
-            models.clone()
-        } else {
-            groups.keys().collect()
-        };
-        among
-            .into_iter()
+        // A part of a name never means a draft model: those are chosen by
+        // their whole name.
+        models
+            .iter()
+            .copied()
             .filter(|g| file_name(g).to_lowercase().contains(&q))
             .collect()
     };
@@ -604,10 +600,27 @@ mod tests {
     }
 
     #[test]
+    fn a_draft_is_never_taken_for_a_quantization_no_model_has() {
+        let e = [
+            entry("Model-Q8_0.gguf"),
+            entry("Model-UD-Q4_K_XL.gguf"),
+            entry("MTP/mtp-Model-Q4_K_M.gguf"),
+        ];
+        // Neither the default quantization nor one asked for reaches it.
+        assert!(select(&e, &Selection::default()).is_err());
+        assert!(select(&e, &quant("Q4_K_M")).is_err());
+        assert_eq!(
+            paths(&select(&e, &quant("mtp-Model-Q4_K_M")).unwrap()),
+            ["MTP/mtp-Model-Q4_K_M.gguf"]
+        );
+    }
+
+    #[test]
     fn quantization_data_is_not_a_model() {
         let e = [
             entry("imatrix_unsloth.gguf"),
             entry("Model.imatrix.gguf"),
+            entry("Model-F16.imatrix.gguf"),
             entry("Model-Q4_K_M-imatrix.gguf"),
         ];
         let found = variants(&e);
