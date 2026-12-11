@@ -90,6 +90,9 @@ The kind is the task Hugging Face states for the model (for a GGUF without one, 
 kind is not stated is judged by its format and size only. How much memory a model needs beyond its weights depends on
 the context length it is run with. dedupd judges one Mac; running one model across two is not covered.
 
+In a window too narrow for every column, Discover's table leaves out Likes and Params, and then Downloads; a
+model's details show all three.
+
 ![The Discover screen](images/discover.png)
 
 ## Favorites

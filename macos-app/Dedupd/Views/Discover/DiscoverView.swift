@@ -11,6 +11,8 @@ struct DiscoverView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(Navigation.self) private var navigation
     @State private var showsInspector = true
+    /// How wide the table is, which decides the columns it has room for.
+    @State private var tableWidth = CGFloat.infinity
 
     /// What makes the inspector read its model again: another selection, or
     /// a change on this Mac.
@@ -154,12 +156,13 @@ struct DiscoverView: View {
     private var table: some View {
         @Bindable var discover = discover
         let comfortable = settings.density == .comfortable
+        let hidden = DiscoverColumn.hidden(width: tableWidth, sort: discover.sort)
         return Table(shown, selection: $discover.selection) {
             TableColumn("") { hit in
                 FavoriteMark(isFavorite: favorites.isFavorite(hit.id))
                     .frame(maxWidth: .infinity, alignment: .center)
             }
-            .width(18)
+            .width(DiscoverColumn.favoriteWidth)
             TableColumn("Model") { hit in
                 ModelNameCell(
                     name: hit.name,
@@ -171,7 +174,7 @@ struct DiscoverView: View {
                 .background(RowShade(color: settings.rowColors.shade(hit.fit.verdict(formats: hit.meta.formats).tone)))
                 .accessibilityIdentifier("hit-\(hit.id)")
             }
-            .width(min: 180, ideal: 320)
+            .width(min: DiscoverColumn.modelMinimum, ideal: 320)
             TableColumn("Runs here") { hit in
                 RunsHereCell(fit: hit.fit, formats: hit.meta.formats)
                     .accessibilityIdentifier("runs-\(hit.id)")
@@ -192,40 +195,47 @@ struct DiscoverView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(hit.localState ?? "Not on this Mac")
             }
-            .width(min: 80, ideal: 110, max: 220)
+            .width(min: DiscoverColumn.installedMinimum, ideal: 110, max: 220)
             TableColumn("Format") { hit in
                 PrimaryFormat(meta: hit.meta)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
             .width(TableWidth.format)
             .alignment(.center)
-            TableColumn("Params") { hit in
-                Text(hit.meta.parameters.map(ByteFormat.parameters) ?? "—")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if !hidden.contains(.parameters) {
+                TableColumn("Params") { hit in
+                    Text(hit.meta.parameters.map(ByteFormat.parameters) ?? "—")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .width(min: DiscoverColumn.parameters.minimum, ideal: 64, max: 100)
+                .alignment(.trailing)
             }
-            .width(min: 50, ideal: 64, max: 100)
-            .alignment(.trailing)
-            TableColumn("Downloads") { hit in
-                Text(hit.meta.downloads.map(ByteFormat.count) ?? "—")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if !hidden.contains(.downloads) {
+                TableColumn("Downloads") { hit in
+                    Text(hit.meta.downloads.map(ByteFormat.count) ?? "—")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .width(min: DiscoverColumn.downloads.minimum, ideal: 88, max: 110)
+                .alignment(.trailing)
             }
-            .width(min: 80, ideal: 88, max: 110)
-            .alignment(.trailing)
-            TableColumn("Likes") { hit in
-                Text(hit.meta.likes.map(ByteFormat.count) ?? "—")
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if !hidden.contains(.likes) {
+                TableColumn("Likes") { hit in
+                    Text(hit.meta.likes.map(ByteFormat.count) ?? "—")
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .width(min: DiscoverColumn.likes.minimum, ideal: 50, max: 80)
+                .alignment(.trailing)
             }
-            .width(min: 40, ideal: 50, max: 80)
-            .alignment(.trailing)
             TableColumn("Updated") { hit in
                 Text(hit.meta.modified.map { TimeFormat.relative($0) } ?? "—")
                     .foregroundStyle(.secondary)
             }
-            .width(min: 80, ideal: 100, max: 140)
+            .width(min: DiscoverColumn.updatedMinimum, ideal: 100, max: 140)
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { tableWidth = $0 }
         .contextMenu(forSelectionType: SearchHit.ID.self) { ids in
             if let repo = ids.first {
                 HubModelMenu(

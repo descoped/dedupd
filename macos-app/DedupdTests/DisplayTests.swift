@@ -381,6 +381,26 @@ struct AgentStateTests {
     }
 }
 
+@Suite("Discover's columns")
+@MainActor
+struct DiscoverColumnTests {
+    @Test("Columns step aside as the table gets narrower", arguments: [
+        (1000, []),
+        (860, [.likes]),
+        (820, [.likes, .parameters]),
+        (680, [.likes, .parameters, .downloads]),
+    ] as [(CGFloat, Set<DiscoverColumn>)])
+    func narrowTables(width: CGFloat, hidden: Set<DiscoverColumn>) {
+        #expect(DiscoverColumn.hidden(width: width, sort: .trending) == hidden)
+    }
+
+    @Test("The column the list is ordered by goes last")
+    func orderedByLikes() {
+        #expect(DiscoverColumn.hidden(width: 860, sort: .likes) == [.parameters])
+        #expect(DiscoverColumn.hidden(width: 680, sort: .likes) == [.likes, .parameters, .downloads])
+    }
+}
+
 @Suite("What comes from outside is cut to what is safe")
 struct OutsideValueTests {
     @Test("Only a link to the web is opened from a README")

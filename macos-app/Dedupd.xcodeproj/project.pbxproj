@@ -31,6 +31,7 @@
 		3932077004844FC1277E1994 /* Words.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B2D5EFA9EB621A8420990B3 /* Words.swift */; };
 		3AC454FCBA296C2903BDFC1A /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 635A38C2BD7A47A2216655A9 /* AppIcon.icon */; };
 		3C4599C04D65F7EA67C812E5 /* FixtureData+Fit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22FC4009D1A5442DD4349D3 /* FixtureData+Fit.swift */; };
+		3D3B7DD6CF6F3A9ADB2466E5 /* DiscoverColumns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439DE3B3274F02ED62F308E0 /* DiscoverColumns.swift */; };
 		41A06DFAF3DFB77E7A2F6162 /* DaemonClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBAF6E2E67E61B1088FCFEBD /* DaemonClient.swift */; };
 		41CE9B8500DE113519CE7C8C /* FixtureData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9516F41E38D52026256E24B /* FixtureData.swift */; };
 		420014E49115BE139BEA5DAC /* FixtureData+Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A7876623E8ED3978D1523B7 /* FixtureData+Stores.swift */; };
@@ -170,6 +171,7 @@
 		3EC5788EA74724B1B88FD0F8 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
 		3F2823E06C3F677C7118CD75 /* TextViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextViews.swift; sourceTree = "<group>"; };
 		4070E9EE36A2CB759E66A166 /* DisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayTests.swift; sourceTree = "<group>"; };
+		439DE3B3274F02ED62F308E0 /* DiscoverColumns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverColumns.swift; sourceTree = "<group>"; };
 		4417CEAC513BCE423A3BD1E1 /* HuggingFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuggingFace.swift; sourceTree = "<group>"; };
 		47154FFC00A98EEA33F16A24 /* libDedupdClient.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libDedupdClient.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		485343F149130DDDE1FFD3D4 /* ContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContractTests.swift; sourceTree = "<group>"; };
@@ -314,6 +316,7 @@
 		23E812847BAFCBA444D728F8 /* Discover */ = {
 			isa = PBXGroup;
 			children = (
+				439DE3B3274F02ED62F308E0 /* DiscoverColumns.swift */,
 				CD0BA62BB6D5D15A8823CCCD /* DiscoverInspector.swift */,
 				2428FD9F55E79D7FA4EAC935 /* DiscoverView.swift */,
 			);
@@ -915,6 +918,7 @@
 				A78F910DD1DB444E86F45735 /* DaemonView.swift in Sources */,
 				2B6F664956DD0C96C3135FCB /* DedupdApp.swift in Sources */,
 				8C3FB5787B4FD073A144F266 /* DeleteSheet.swift in Sources */,
+				3D3B7DD6CF6F3A9ADB2466E5 /* DiscoverColumns.swift in Sources */,
 				BEA3EAC9590C80E705C73C78 /* DiscoverInspector.swift in Sources */,
 				253C79B4B28DCFB84DB7F2A8 /* DiscoverStore.swift in Sources */,
 				D50840F5A2BF6BE92A2E9413 /* DiscoverView.swift in Sources */,
