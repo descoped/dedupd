@@ -78,6 +78,10 @@ final class AppEnvironment {
         self.options = options
         let client: any DaemonClient
         let control: any AgentControl
+        if let appearance = options.appearance {
+            // Before any window is made; the app has no other say over this.
+            NSApplication.shared.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+        }
         if let scenario = options.fixture {
             // A UI test shows fixed data and must not read or change what the
             // user has set, so it gets preferences of its own.

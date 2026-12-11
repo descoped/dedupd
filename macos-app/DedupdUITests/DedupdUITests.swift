@@ -33,7 +33,7 @@ final class DedupdUITests: XCTestCase {
     /// A failure is reported at the test's own line, not in here.
     private func launch(arguments: [String], file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         app = XCUIApplication()
-        app.launchArguments = arguments
+        app.launchArguments = arguments + ["-appearance", "dark"]
         app.launch()
         app.activate()
         let window = app.windows.firstMatch

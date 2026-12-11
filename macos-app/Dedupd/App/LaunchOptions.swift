@@ -28,6 +28,9 @@ struct LaunchOptions: Equatable {
     /// `-updateFeed http://127.0.0.1:<port>/appcast.xml`. Any other address
     /// is ignored.
     var updateFeed: String?
+    /// Dark or light for this run whatever the Mac is set to: `-appearance
+    /// dark`. The UI tests ask for dark, so the pictures in the docs are.
+    var appearance: String?
     /// The options that were named with no value after them.
     var malformed: [String] = []
     /// The app is hosting its unit tests and must leave the real daemon alone.
@@ -55,6 +58,7 @@ struct LaunchOptions: Equatable {
         agentLabel = value(of: "-agentLabel")
         daemonAddress = value(of: "-daemonAddress")
         updateFeed = UpdateStore.trialFeed(value(of: "-updateFeed"))
+        appearance = value(of: "-appearance")
         malformed = unfinished
         isHostingUnitTests = environment["XCTestConfigurationFilePath"] != nil
     }

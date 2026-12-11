@@ -55,10 +55,6 @@ jobs:
       - name: Make the screen big enough for the window
         run: swift macos-app/scripts/runner-screen.swift
 
-      # The pictures in the docs are in dark mode.
-      - name: Use dark mode
-        run: defaults write -g AppleInterfaceStyle -string Dark
-
       # Signed to run locally, without the team's certificate. The hardened
       # runtime would then refuse to load Sparkle, so it is off for this run.
       - name: Run the UI tests
