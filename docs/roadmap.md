@@ -22,7 +22,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 | Model source | Hugging Face |
 | Store | One file per content, named by its sha256, shared with the apps as clones. Existing models are adopted; duplicate copies are replaced by clones |
 | Downloads | A durable queue with pause, resume and retry, paced by what the source allows. Every file is verified against its sha256 |
-| Fit | Every model in search results and the library says whether it runs on this Mac and in which app, judged by the memory the GPU may use, the format and the kind of model, with one quantization recommended |
+| Fit | Every model in search results and the library says whether it runs on this Mac and in which app, judged by the memory the GPU may use (with limits you can set), the format and the kind of model, with one quantization recommended |
 | Front ends | The Hugging Face Hub API and the Ollama registry API on a local port, answered from the store, also when the source is unreachable |
 | App profiles | The rules for each app as data: which formats it takes, by which method, at what cost in disk space, and with which versions of the app this was tested |
 | Stores | A store on each APFS volume that holds app folders, for example an external SSD for Ollama beside the internal disk for Bionic. An app is given models from the store on its volume; Activate copies what that store lacks, after showing the size; a download goes to the store of the apps it is for |
@@ -79,7 +79,7 @@ Target systems: Linux workstations and servers with NVIDIA GPUs, from RTX cards 
 
 The dedupd daemon and command line for Linux. No graphical application is planned for Linux; a system is
 administered through the command line and the control API. The command line covers the complete workflow: `pull`,
-`activate`, `deactivate`, `adopt`, `status`, `apps`, `archive`, `restore`, `verify` and `gc`, with `--json` output
+`activate`, `deactivate`, `adopt`, `status`, `apps`, `archive`, `restore`, `delete`, `verify` and `gc`, with `--json` output
 for automation.
 
 ### Prerequisites

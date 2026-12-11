@@ -144,13 +144,15 @@ All other functions operate with the archives' disks detached.
 | archive | Move one model out of every store to an archive the owner chooses |
 | restore | Copy an archived model back into a store the owner chooses |
 | forget | Remove a model from the library, so that `gc` can remove its files |
+| delete | Remove a model for good: from the applications, the library, the stores and the attached archives |
 
 ## Scope and guarantees
 
 - **dedupd does not load or run models.** It places files where the applications expect them.
 - **dedupd does not convert between formats.** A GGUF edition and an MLX edition of a model are different files and
   do not share disk space.
-- **Removal is explicit.** `gc`, `deactivate` and `archive` list what they would remove and act only with `--apply`;
+- **Removal is explicit.** `gc`, `deactivate`, `archive` and `delete` list what they would remove and act only with
+  `--apply`;
   in the app, only after the list has been confirmed.
 - **Local only.** The daemon binds to `127.0.0.1` and `localhost` and uses plain HTTP. It answers no request from a
   web page: one that carries an `Origin` header, or that addresses the daemon by another name than a loopback one,

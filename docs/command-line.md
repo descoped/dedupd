@@ -66,6 +66,7 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | Command | What it does |
 |---|---|
 | `dedupd forget <repo>` | Say what dropping a model from the library would drop; `--apply` drops its records, so `gc` can remove its files. Refused while an app holds the model. |
+| `dedupd delete <repo>` | Delete a model for good: out of every app, the library, every store and every attached archive. A file another model uses stays. Lists what it would remove; `--apply` removes it. |
 | `dedupd gc` | Show stored files nothing refers to; `--apply` removes them, here and in every archive (while an archive's disk is away, their records stay so a later `gc` removes the copies there). `--offload` also lists local copies of files that are in the backup archive and in no app, each with the model and path it is kept under where a kept model lists it. |
 
 ## The daemon
@@ -79,8 +80,8 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | `dedupd agent` | Whether the agent is installed and running. `--json` for scripts. |
 | `dedupd env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
 
-When the daemon runs, `pull`, `activate`, `deactivate --apply`, `archive --apply`, `restore`, `forget --apply` and
-`gc --apply` are sent to it, so one process downloads and removes. Without a daemon the command does the work itself.
+When the daemon runs, `pull`, `activate`, `deactivate --apply`, `archive --apply`, `restore`, `delete --apply`,
+`forget --apply` and `gc --apply` are sent to it, so one process downloads and removes. Without a daemon the command does the work itself.
 
 The daemon cuts its log (`~/.dedupd/daemon.log`) back to the last megabyte when it starts and finds it larger than
 16 MB.
@@ -155,6 +156,12 @@ verify_days = 7
 
 # Seconds between looks at the app folders when nothing was seen to change. Default 300.
 scan_interval = 300
+
+# What counts as fitting this Mac, in percent of the memory macOS lets the GPU use: weights up to
+# fit_up_to fit, up to tight_up_to they are tight, and above that too large. From 10 to 100, and
+# fit_up_to not above tight_up_to.
+fit_up_to = 80
+tight_up_to = 100
 
 # The most downloads at once, and bytes per second for all of them (0 is no limit).
 max_connections = 8
