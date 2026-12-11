@@ -35,9 +35,9 @@ taken from it. Anything else that looks like an address is refused and sent nowh
 
 The models on this Mac: whether each runs on it, their format, their size, the apps each one is in, and whether its
 files are verified against Hugging Face. The Mac is shown above the list, and each row is shaded by its answer, as
-under [What fits this Mac](#what-fits-this-mac). The inspector shows one model in full. Activate puts it into an app as clones; Deactivate
-takes it out again and leaves the stored copy; a model leaves Ollama whole or not at all, because Ollama needs every
-file of it. While a model is being activated, the app's row says so. An app that
+under [What fits this Mac](#what-fits-this-mac). The inspector shows one model in full. Activate puts it into an app
+as clones; Deactivate takes it out again and leaves the stored copy; a model leaves Ollama whole or not at all,
+because Ollama needs every file of it. While a model is being activated, the app's row says so. An app that
 cannot use the model has no Activate button; its row says why, for example the version of Ollama that cannot run
 the model's type. A model whose weights are stored can be activated even when small files of it are missing, such as
 a README the app it came from did not download; activating it fetches them first.
