@@ -117,9 +117,9 @@ extension Variant {
         "\(ByteFormat.string(bytes)) · \(storedWords(archived: archived))"
     }
 
-    /// "Needs about 131.81 MB of memory", when the size is known.
+    /// "Memory: about 131.81 MB", when the size is known.
     var memoryLine: String? {
-        fit.memoryAbout.map { "Needs \($0) of memory" }
+        fit.memoryAbout.map { "Memory: \($0)" }
     }
 
     /// Size and where it already is, for Discover: "105.45 MB · in Bionic".

@@ -167,6 +167,7 @@ struct VariantLabel: View {
                 Text(verbatim: memory)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize()
             }
             if let warning = variant.diskWarning {
                 Text(warning)
