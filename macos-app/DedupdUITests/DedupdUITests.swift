@@ -159,6 +159,13 @@ final class DedupdUITests: XCTestCase {
         XCTAssertEqual(element("target-gguf-hf", in: window).value as? Int, 0)
         screenshot(window, "07-discover")
 
+        // A wider table has room for the columns that stepped aside, and
+        // gives them up again when the inspector comes back.
+        app.typeKey("i", modifierFlags: [.command, .option])
+        screenshot(window, "28-discover-wide")
+        app.typeKey("i", modifierFlags: [.command, .option])
+        screenshot(window, "29-discover-narrow-again")
+
         element("download-Q4_K_M", in: window).click()
         go(to: "downloads", in: window)
         // The canned daemon numbers what the app queues from 20. The job in
