@@ -1,18 +1,60 @@
 //! This Mac, as far as running a model goes: its chip, its memory and how
 //! much of that memory the GPU may use. Read once by whoever builds the
-//! [`crate::engine::Engine`]; a test gives a machine of its own.
+//! `Engine`; a test gives a machine of its own.
 
 use dedupd_api::app::Machine;
+
+/// The limits a model is judged by, as percentages of the memory the GPU may
+/// use: it fits up to `fits`, is tight up to `tight` and is too large beyond.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FitLimits {
+    pub fits: u64,
+    pub tight: u64,
+}
+
+impl Default for FitLimits {
+    /// Four fifths fit, which leaves room for the context; up to all of it
+    /// can be loaded.
+    fn default() -> Self {
+        Self {
+            fits: 80,
+            tight: 100,
+        }
+    }
+}
+
+impl FitLimits {
+    /// `machine` with its sizes worked out from these limits.
+    pub fn on(self, mut machine: Machine) -> Machine {
+        let share = |percent: u64| {
+            let bytes = u128::from(machine.gpu_memory) * u128::from(percent) / 100;
+            u64::try_from(bytes).unwrap_or(u64::MAX)
+        };
+        (machine.fits_up_to, machine.tight_up_to) = (share(self.fits), share(self.tight));
+        machine
+    }
+}
+
+/// A Mac with the default limits.
+pub fn machine(chip: String, memory: u64, gpu_memory: u64) -> Machine {
+    FitLimits::default().on(Machine {
+        chip,
+        memory,
+        gpu_memory,
+        fits_up_to: 0,
+        tight_up_to: 0,
+    })
+}
 
 /// This Mac. `None` where there is no GPU to ask, as on a build machine
 /// without one: the models are then not judged against its memory.
 #[cfg(target_os = "macos")]
 pub fn probe() -> Option<Machine> {
-    Some(Machine {
-        chip: sysctl_text(c"machdep.cpu.brand_string")?,
-        memory: sysctl_number(c"hw.memsize")?,
-        gpu_memory: gpu_memory()?,
-    })
+    Some(machine(
+        sysctl_text(c"machdep.cpu.brand_string")?,
+        sysctl_number(c"hw.memsize")?,
+        gpu_memory()?,
+    ))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -81,5 +123,36 @@ mod tests {
             assert!(machine.chip.starts_with("Apple"), "{}", machine.chip);
             assert!(machine.gpu_memory > 0 && machine.gpu_memory <= machine.memory);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dedupd_api::library::FitState;
+
+    #[test]
+    fn the_owners_limits_move_where_a_model_is_tight_and_too_large() {
+        let standard = machine("Apple M4".into(), 32_000, 20_000);
+        assert_eq!(
+            (standard.fits_up_to, standard.tight_up_to),
+            (16_000, 20_000)
+        );
+        let stricter = FitLimits {
+            fits: 50,
+            tight: 70,
+        }
+        .on(standard.clone());
+        let state =
+            |bytes, mac: &Machine| crate::fit::judge(bytes, std::slice::from_ref(mac)).state;
+        assert_eq!(state(15_000, &standard), FitState::Fits);
+        assert_eq!(state(15_000, &stricter), FitState::TooLarge);
+        assert_eq!(state(12_000, &stricter), FitState::Tight);
+        let refused = crate::fit::judge(15_000, std::slice::from_ref(&stricter));
+        assert!(
+            refused.reason.contains("the limit of"),
+            "{}",
+            refused.reason
+        );
     }
 }

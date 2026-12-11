@@ -5,7 +5,11 @@ import Foundation
 /// real daemon says (`fit.rs`). A Mac of 128 GB, so the canned library has
 /// a model that fits, one that is tight and one that is too large.
 extension FixtureData {
-    static let machine = Machine(chip: "Apple M4 Max", memory: 137_438_953_472, gpuMemory: 103_079_215_104)
+    /// With the standard limits, by which the verdicts below are made.
+    static let machine = Machine(
+        chip: "Apple M4 Max", memory: 137_438_953_472, gpuMemory: 103_079_215_104,
+        fitsUpTo: 103_079_215_104 / 100 * 80, tightUpTo: 103_079_215_104
+    )
 
     /// Of the apps that can take a variant, those that run models.
     static func running(_ apps: [ModelApp]) -> [ModelApp] {
@@ -22,7 +26,7 @@ extension FixtureData {
                 reason: "\(about)\(size), more than the \(mayUse) this Mac's GPU may use"
             )
         }
-        if bytes > limit / 5 * 4 {
+        if bytes > machine.fitsUpTo {
             return Fit(
                 state: .tight, runsIn: runsIn, need: bytes,
                 reason: "\(about)\(size), which leaves little of the \(mayUse) this Mac's GPU may use for the context"
@@ -44,7 +48,7 @@ extension FixtureData {
                 )
             }
             let size = ByteFormat.string(typical)
-            if typical > machine.gpuMemory / 5 * 4 {
+            if typical > machine.fitsUpTo {
                 return Fit(
                     state: .tight, runsIn: runsIn, need: typical,
                     reason: "About \(size) around Q4, so only a smaller quantization leaves room "

@@ -8,6 +8,8 @@ struct LibraryView: View {
     @Environment(DaemonStore.self) private var daemon
     @Environment(AppSettings.self) private var settings
     @Environment(Navigation.self) private var navigation
+    @Environment(FavoritesStore.self) private var favorites
+    @Environment(DiscoverStore.self) private var discover
     @State private var showsInspector = true
 
     var body: some View {
@@ -44,6 +46,17 @@ struct LibraryView: View {
                 if let plan = library.archiving {
                     ArchiveSheet(plan: plan)
                 }
+            }
+            .confirmationDialog(
+                Text(verbatim: "Copy to the store on the disk of \(library.copying?.app.title ?? "the app")?"),
+                isPresented: Binding(get: { library.copying != nil }, set: { if !$0 { library.copying = nil } }),
+                presenting: library.copying
+            ) { pending in
+                Button("Copy and Activate") {
+                    Task { await library.place(pending.variant, into: pending.app) }
+                }
+            } message: { pending in
+                Text(verbatim: pending.variant.copyQuestion(for: pending.app))
             }
             .task(id: daemon.revision) {
                 await library.reload()
@@ -162,7 +175,7 @@ struct LibraryView: View {
                     comfortable: comfortable,
                     fit: model.fit
                 )
-                .background(RowShade(color: model.fit.verdict(formats: model.meta.formats).tone.shade))
+                .background(RowShade(color: settings.rowColors.shade(model.fit.verdict(formats: model.meta.formats).tone)))
                 .accessibilityIdentifier("model-\(model.repo)")
             }
             .width(min: 140, ideal: 360)
@@ -203,12 +216,10 @@ struct LibraryView: View {
         }
         .contextMenu(forSelectionType: LibraryModel.ID.self) { ids in
             if let model = library.models.first(where: { ids.contains($0.id) }) {
-                Button("Copy Name") {
-                    Pasteboard.copy(model.repo)
-                }
-                if let page = HuggingFace.page(model.repo) {
-                    Link("Show on Hugging Face", destination: page)
-                }
+                LibraryModelMenu(
+                    model: model, library: library, daemon: daemon, favorites: favorites, discover: discover,
+                    navigation: navigation
+                ) { showsInspector = true }
             }
         }
         .alternatingRowBackgrounds(.disabled)

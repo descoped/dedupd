@@ -21,7 +21,8 @@ use dedupd_api::library::{
     LibraryModel, Locations, ModelDetail, ModelList, RepoBody, UpstreamCheck,
 };
 use dedupd_api::moves::{
-    ArchivePlan, GcBody, GcPlan, ModelMove, MoveBody, RestorePlan, UnplaceBody, UnplacePlan,
+    ArchivePlan, DeleteBody, DeletePlan, GcBody, GcPlan, ModelMove, MoveBody, RestorePlan,
+    UnplaceBody, UnplacePlan,
 };
 use dedupd_api::url::{encode_component, encode_path};
 use serde::Serialize;
@@ -462,6 +463,22 @@ pub fn restore_model(
         apply: true,
     };
     post::<Started>(&address, "restore", &body, PATIENT).map(|_| ())
+}
+
+/// What deleting `repo` for good would remove: from the apps, the stores
+/// and the archives. Nothing is changed.
+#[uniffi::export]
+pub fn delete_plan(address: String, repo: String) -> Result<DeletePlan, ClientError> {
+    let body = DeleteBody { repo, apply: false };
+    post(&address, "delete", &body, PATIENT)
+}
+
+/// Delete `repo` for good. Returns at once; the event stream tells how it
+/// goes (`moving`).
+#[uniffi::export]
+pub fn delete_model(address: String, repo: String) -> Result<(), ClientError> {
+    let body = DeleteBody { repo, apply: true };
+    post::<Started>(&address, "delete", &body, PATIENT).map(|_| ())
 }
 
 /// The archive or restore that is running, or the last one; `None` when

@@ -120,10 +120,23 @@ struct MachineBar: View {
 extension View {
     /// A row of a list of downloads, shaded by what this Mac makes of it.
     func shaded(by fit: Fit) -> some View {
-        let color = fit.verdict(formats: []).tone.shade
-        return padding(.horizontal, 8)
+        modifier(VariantShade(tone: fit.verdict(formats: []).tone))
+    }
+}
+
+private struct VariantShade: ViewModifier {
+    let tone: Verdict.Tone
+
+    @Environment(AppSettings.self) private var settings
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(color.map { Color(nsColor: $0) } ?? Color.clear, in: .rect(cornerRadius: 6))
+            .background(
+                settings.rowColors.shade(tone).map { Color(nsColor: $0) } ?? Color.clear,
+                in: .rect(cornerRadius: 6)
+            )
     }
 }
 

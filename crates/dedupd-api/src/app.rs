@@ -78,6 +78,11 @@ pub struct Machine {
     pub memory: u64,
     /// How much of the memory macOS lets the GPU use.
     pub gpu_memory: u64,
+    /// The largest weights that count as fitting, in bytes: what the owner's
+    /// limit leaves of `gpu_memory`.
+    pub fits_up_to: u64,
+    /// The largest that can be loaded at all; more is too large.
+    pub tight_up_to: u64,
 }
 
 /// The answer to `apps`: every app, in the order of [`App::ALL`].

@@ -577,6 +577,13 @@ pub fn unplace_plan(
     Ok(plan)
 }
 
+/// Whether a file kept for this reason still lets its model leave the app.
+pub(crate) fn lets_go(why: &str) -> bool {
+    [Kept::Gone, Kept::UsedByAnotherModel]
+        .iter()
+        .any(|k| k.sentence() == why)
+}
+
 /// Why a file of the model stays in the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kept {

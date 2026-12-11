@@ -247,6 +247,19 @@ final class DiscoverStore {
         }
     }
 
+    /// Download the variant recommended for this Mac, or the only one, into
+    /// the apps `apps` gives for it. False when there is a choice to make,
+    /// which the details offer.
+    func downloadRecommended(_ repo: String, apps: (Variant) -> [ModelApp]) async -> Bool {
+        let found = await daemon.attempt { client, address in try await client.hubModel(repo, at: address) }
+        let variants = found?.variants ?? []
+        guard let variant = variants.first(where: \.recommended) ?? (variants.count == 1 ? variants.first : nil) else {
+            return false
+        }
+        await download(variant, into: apps(variant))
+        return true
+    }
+
     /// Queue a variant for download into the apps chosen for its kind; one
     /// whose weights are stored is only activated in them.
     func download(_ variant: Variant, into apps: [ModelApp]) async {

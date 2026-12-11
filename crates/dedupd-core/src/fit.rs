@@ -12,15 +12,9 @@ use dedupd_api::app::{App, Machine};
 use dedupd_api::library::{Fit, FitState, ModelMeta};
 use serde_json::Value;
 
-/// The most of the GPU's memory the weights may take and still leave a
-/// comfortable room for the context: four fifths.
-fn comfortable(limit: u64) -> u64 {
-    limit / 5 * 4
-}
-
-/// The most memory any one of these machines lets its GPU use.
-fn largest(machines: &[Machine]) -> Option<u64> {
-    machines.iter().map(|m| m.gpu_memory).max()
+/// The machine that lets its GPU use the most memory.
+fn largest(machines: &[Machine]) -> Option<&Machine> {
+    machines.iter().max_by_key(|m| m.gpu_memory)
 }
 
 fn fit(state: FitState, need: u64, reason: String) -> Fit {
@@ -39,17 +33,21 @@ pub fn judge(weights: u64, machines: &[Machine]) -> Fit {
 }
 
 fn verdict(weights: u64, machines: &[Machine], about: &str) -> Fit {
-    let Some(limit) = largest(machines).filter(|_| weights > 0) else {
+    let Some(mac) = largest(machines).filter(|_| weights > 0) else {
         return Fit::default();
     };
-    let (size, may_use) = (human(weights), human(limit));
-    if weights > limit {
+    let (size, may_use) = (human(weights), human(mac.gpu_memory));
+    if weights > mac.tight_up_to {
+        let over = match mac.tight_up_to < mac.gpu_memory {
+            true => format!("the limit of {} set for this Mac", human(mac.tight_up_to)),
+            false => format!("the {may_use} this Mac's GPU may use"),
+        };
         fit(
             FitState::TooLarge,
             weights,
-            format!("{about}{size}, more than the {may_use} this Mac's GPU may use"),
+            format!("{about}{size}, more than {over}"),
         )
-    } else if weights > comfortable(limit) {
+    } else if weights > mac.fits_up_to {
         fit(
             FitState::Tight,
             weights,
@@ -189,7 +187,7 @@ fn named_billions(repo: &str) -> Option<f64> {
 /// result), from the provider's count of its parameters. `info` is the
 /// provider's description of it and `formats` the formats it lists.
 pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
-    let Some(limit) = largest(machines) else {
+    let Some(mac) = largest(machines) else {
         return Fit::default();
     };
     let lists = |format: &str| formats.iter().any(|f| f == format);
@@ -214,8 +212,8 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
         // About 2.4 bits a parameter in the smallest quantizations in use,
         // and about 4.8 around Q4.
         let (smallest, typical) = (parameters / 10 * 3, parameters / 10 * 6);
-        let may_use = human(limit);
-        return if smallest > limit {
+        let may_use = human(mac.gpu_memory);
+        return if smallest > mac.tight_up_to {
             fit(
                 FitState::TooLarge,
                 smallest,
@@ -224,7 +222,7 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
                     human(smallest)
                 ),
             )
-        } else if typical > comfortable(limit) {
+        } else if typical > mac.fits_up_to {
             fit(
                 FitState::Tight,
                 typical,
@@ -311,6 +309,8 @@ mod tests {
             chip: "Apple M0".into(),
             memory: gpu + GB,
             gpu_memory: gpu,
+            fits_up_to: gpu / 5 * 4,
+            tight_up_to: gpu,
         }]
     }
 

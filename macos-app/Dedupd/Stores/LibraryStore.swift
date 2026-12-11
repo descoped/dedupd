@@ -43,6 +43,12 @@ final class LibraryStore {
     /// What archiving the selected model would do; set while the owner is
     /// asked to confirm.
     var archiving: ArchivePlan?
+    /// What deleting a model would remove; set while the owner is asked to
+    /// confirm.
+    var deleting: DeletePlan?
+    /// An activation asked for in a menu that copies files between stores
+    /// first, until the owner agrees.
+    var copying: PendingCopy?
 
     @ObservationIgnored private let daemon: DaemonStore
     /// Count the reads of the list and of the details, so an answer that
@@ -74,6 +80,8 @@ final class LibraryStore {
         selection = nil
         removal = nil
         archiving = nil
+        deleting = nil
+        copying = nil
         checking = []
     }
 
@@ -302,22 +310,53 @@ final class LibraryStore {
         await daemon.attempt { client, address in try await client.restore(model.repo, into: store, at: address) }
     }
 
-    /// Drop the selected model from the records, so its stored files can be
-    /// cleaned up. The daemon refuses while an app still has the model.
-    func forget() async {
-        guard let model = selected else {
-            return
+    // MARK: - Delete
+
+    /// Ask what deleting a model for good would remove. Any screen asks by
+    /// name; the question is shown over the window.
+    func planDelete(_ repo: String) async {
+        let plan = await daemon.attempt { client, address in
+            try await client.deletePlan(repo, at: address)
         }
-        let done = await daemon.attempt { client, address in
-            try await client.forget(model.repo, at: address)
-            return true
-        }
-        if done == true {
-            // Only if the owner still looks at the model that was forgotten.
-            if selection == model.id {
-                selection = nil
-            }
-            await reload()
+        if let plan {
+            deleting = plan
         }
     }
+
+    /// Delete the model the owner agreed to. The daemon does it in the
+    /// background, as it does an archive.
+    func applyDelete() async {
+        guard let plan = deleting else {
+            return
+        }
+        deleting = nil
+        await daemon.attempt { client, address in
+            try await client.delete(plan.repo, at: address)
+        }
+    }
+
+    // MARK: - Asked for in a menu
+
+    /// Activate the selected model in an app. With one way to do it, it is
+    /// done (after the question about a copy, when there is one); with
+    /// several, the answer is false and the details offer the choice.
+    func activate(in app: ModelApp) async -> Bool {
+        await loadDetail(quietly: true)
+        let choices = detail.value?.variants.activatable(in: app) ?? []
+        guard choices.count == 1, let variant = choices.first else {
+            return false
+        }
+        if variant.copyBytes(for: app) > 0 {
+            copying = PendingCopy(variant: variant, app: app)
+        } else {
+            await place(variant, into: app)
+        }
+        return true
+    }
+}
+
+/// An activation that copies files into another store first.
+struct PendingCopy: Equatable {
+    let variant: Variant
+    let app: ModelApp
 }

@@ -7,6 +7,7 @@ pub mod archive;
 pub mod clone;
 pub mod config;
 pub mod db;
+pub mod delete;
 pub mod engine;
 pub mod favorites;
 pub mod fetch;

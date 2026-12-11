@@ -835,6 +835,16 @@ impl Db {
         ))
     }
 
+    /// Of a repository's stored files, the ones another repository refers to
+    /// as well, archived or not.
+    pub fn repo_blobs_of_others(&self, repo_id: i64) -> Result<Vec<BlobRow>> {
+        self.blobs_where(&format!(
+            "{} AND {}",
+            used_by(&format!("= {repo_id}")),
+            used_by(&format!("!= {repo_id}"))
+        ))
+    }
+
     /// Mark a repository as archived at `at`, or as not archived.
     pub fn set_archived(&self, repo_id: i64, at: Option<i64>) -> Result<()> {
         self.conn.execute(

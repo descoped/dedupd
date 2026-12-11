@@ -66,6 +66,11 @@ struct FileRow: View {
         }
         .help(digest.map { "sha256 \($0)" } ?? path)
         .contextMenu {
+            if FileManager.default.fileExists(atPath: path) {
+                Button("Show in Finder") {
+                    Finder.reveal(path)
+                }
+            }
             Button("Copy Path") {
                 Pasteboard.copy(path)
             }

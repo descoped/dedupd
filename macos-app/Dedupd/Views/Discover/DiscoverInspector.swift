@@ -251,6 +251,11 @@ private struct HubVariantRow: View {
             action
         }
         .shaded(by: variant.fit)
+        .contextMenu {
+            Button("Copy \(variant.spec)") {
+                Pasteboard.copy(variant.spec)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("variant-\(variant.name)")
     }

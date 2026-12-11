@@ -7,6 +7,7 @@ struct MainWindow: View {
 
     @Environment(Navigation.self) private var navigation
     @Environment(DaemonStore.self) private var daemon
+    @Environment(LibraryStore.self) private var library
 
     var body: some View {
         NavigationSplitView {
@@ -29,7 +30,23 @@ struct MainWindow: View {
         } message: {
             Text(daemon.problem ?? "")
         }
+        // Asked from the Library's details and from the menus of any screen.
+        .sheet(isPresented: showsDelete) {
+            if let plan = library.deleting {
+                DeleteSheet(plan: plan)
+            }
+        }
         .modifier(MainWindowOpener())
+    }
+
+    private var showsDelete: Binding<Bool> {
+        Binding {
+            library.deleting != nil
+        } set: { shown in
+            if !shown {
+                library.deleting = nil
+            }
+        }
     }
 
     private var showsProblem: Binding<Bool> {

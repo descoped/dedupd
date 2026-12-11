@@ -16,6 +16,8 @@ pub enum ActivityAction {
     Archive,
     /// Copied back from the archive disk.
     Restore,
+    /// Taken out of every app, the library, the stores and the archives.
+    Delete,
 }
 
 /// One thing that happened to a model.

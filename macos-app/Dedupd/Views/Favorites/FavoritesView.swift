@@ -7,6 +7,7 @@ struct FavoritesView: View {
     @Environment(DiscoverStore.self) private var discover
     @Environment(DaemonStore.self) private var daemon
     @Environment(FavoritesStore.self) private var favorites
+    @Environment(LibraryStore.self) private var library
     @State private var showsInspector = true
 
     /// What makes the inspector read its model again: another selection, or
@@ -30,6 +31,10 @@ struct FavoritesView: View {
                 DiscoverInspector()
                     .inspectorColumnWidth(min: 340, ideal: 420, max: 580)
             }
+            // Which favorites are on this Mac, for their menus.
+            .task(id: daemon.revision) {
+                await library.reload()
+            }
             .task(id: DetailKey(selection: discover.selection, revision: daemon.revision)) {
                 await discover.loadDetail(quietly: true)
             }
@@ -37,7 +42,7 @@ struct FavoritesView: View {
 
     @ViewBuilder private var content: some View {
         if daemon.isRunning {
-            FavoritesList()
+            FavoritesList { showsInspector = true }
         } else {
             DaemonAwayView()
         }

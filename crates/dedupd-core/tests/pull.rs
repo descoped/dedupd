@@ -13,7 +13,7 @@ use dedupd_core::profile::Installed;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::select::Selection;
 use dedupd_core::store::Store;
-use dedupd_core::{Home, adopt, archive, library, maintain};
+use dedupd_core::{Home, adopt, archive, delete, library, maintain};
 use serde_json::json;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -1349,4 +1349,91 @@ async fn an_image_model_is_not_placed_into_an_app_that_cannot_run_it() {
     );
     assert!(!e.dirs.bionic.join(REPO).exists());
     assert!(!e.dirs.ollama.join("manifests").exists());
+}
+
+/// Delete: the model leaves every app, the library, the store and the
+/// archive, and the plan says all of it first and changes nothing.
+#[tokio::test]
+async fn a_model_is_deleted_for_good() {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let trunk = dir.path().join("trunk");
+    fs::create_dir_all(&trunk).unwrap();
+    let archive_home = Home::new(trunk.join("dedupd"));
+    let apps = dir.path().join("apps");
+    let e = engine(&home, &up.server.uri(), &apps, Some(archive_home.clone()));
+    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+        .await
+        .unwrap();
+    archive::sync(&e.db, &e.store, &archive_home, &mut |_, _| {}).unwrap();
+
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert_eq!(plan.deactivate.len(), 3);
+    assert_eq!((plan.remove.len(), plan.keep.len()), (4, 0));
+    assert_eq!(plan.archives.len(), 1);
+    assert_eq!(plan.archives[0].files, 4);
+    assert!(plan.blocked.is_none() && plan.away.is_empty());
+    assert_placed(&up, &e.dirs);
+
+    let report = delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert_eq!((report.files, report.bytes), (4, plan.bytes()));
+    assert!(!e.dirs.bionic.join(REPO).exists());
+    assert!(!e.dirs.hf_cache.join("models--org--Repo-GGUF").exists());
+    assert_eq!(
+        fs::read_dir(e.dirs.ollama.join("blobs")).unwrap().count(),
+        0
+    );
+    for blob in &plan.remove {
+        assert!(!e.store.contains(&blob.sha256));
+        assert!(!archive_home.blob_path(&blob.sha256).exists());
+    }
+    let installed = Installed::detect(&e.dirs);
+    assert!(
+        library::model(&e.db, &e.store, &e.dirs, REPO, &installed)
+            .unwrap()
+            .is_none()
+    );
+    let last = dedupd_core::activity::recent(&home, 1);
+    assert!(
+        last[0].text.starts_with("Deleted: 4 files"),
+        "{}",
+        last[0].text
+    );
+    // Asked again, there is no such model.
+    assert!(delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).is_err());
+}
+
+/// A file an app has changed since dedupd looked at it keeps the model:
+/// nothing at all is deleted.
+#[tokio::test]
+async fn a_delete_does_nothing_when_an_app_file_changed() {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let apps = dir.path().join("apps");
+    let e = engine(&home, &up.server.uri(), &apps, None);
+    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+        .await
+        .unwrap();
+    let changed = e.dirs.bionic.join(REPO).join("model-Q4_K_M.gguf");
+    fs::remove_file(&changed).unwrap();
+    fs::write(&changed, b"another file").unwrap();
+
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    let why = plan.blocked.clone().unwrap();
+    assert!(
+        why.contains("Bionic") && why.contains("has changed"),
+        "{why}"
+    );
+    let refused = delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap_err();
+    assert!(
+        refused.to_string().ends_with("Nothing was deleted."),
+        "{refused}"
+    );
+    assert_eq!(fs::read(&changed).unwrap(), b"another file");
+    for blob in &plan.remove {
+        assert!(e.store.contains(&blob.sha256));
+    }
+    assert!(e.dirs.hf_cache.join("models--org--Repo-GGUF").is_dir());
 }

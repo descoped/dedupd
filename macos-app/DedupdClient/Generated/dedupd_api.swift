@@ -973,6 +973,67 @@ public func FfiConverterTypeAppUsage_lower(_ value: AppUsage) -> RustBuffer {
 
 
 /**
+ * The copies of a model's files that one archive holds.
+ */
+public struct ArchiveCopies: Equatable, Hashable {
+    public var name: String
+    public var files: UInt64
+    public var bytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, files: UInt64, bytes: UInt64) {
+        self.name = name
+        self.files = files
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ArchiveCopies: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeArchiveCopies: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ArchiveCopies {
+        return
+            try ArchiveCopies(
+                name: FfiConverterString.read(from: &buf), 
+                files: FfiConverterUInt64.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ArchiveCopies, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt64.write(value.files, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeArchiveCopies_lift(_ buf: RustBuffer) throws -> ArchiveCopies {
+    return try FfiConverterTypeArchiveCopies.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeArchiveCopies_lower(_ value: ArchiveCopies) -> RustBuffer {
+    return FfiConverterTypeArchiveCopies.lower(value)
+}
+
+
+/**
  * One archive in a request to change the list: its name (empty for the
  * disk's name) and the folder picked for it.
  */
@@ -1533,6 +1594,11 @@ public struct DaemonSettings: Equatable, Hashable {
     public var maxConnections: UInt64
     public var speedLimit: UInt64
     /**
+     * The percentages of the GPU's memory a model is judged by.
+     */
+    public var fitUpTo: UInt64
+    public var tightUpTo: UInt64
+    /**
      * The running daemon still uses older settings.
      */
     public var restartNeeded: Bool
@@ -1549,6 +1615,9 @@ public struct DaemonSettings: Equatable, Hashable {
         /**
          * Every store, the one in dedupd's home first.
          */stores: [StoreSetting], bionicModels: String, ollamaModels: String, hfCache: String, reclaim: Bool, setEnv: Bool, verifyDays: UInt64, scanInterval: UInt64, maxConnections: UInt64, speedLimit: UInt64, 
+        /**
+         * The percentages of the GPU's memory a model is judged by.
+         */fitUpTo: UInt64, tightUpTo: UInt64, 
         /**
          * The running daemon still uses older settings.
          */restartNeeded: Bool) {
@@ -1567,6 +1636,8 @@ public struct DaemonSettings: Equatable, Hashable {
         self.scanInterval = scanInterval
         self.maxConnections = maxConnections
         self.speedLimit = speedLimit
+        self.fitUpTo = fitUpTo
+        self.tightUpTo = tightUpTo
         self.restartNeeded = restartNeeded
     }
 
@@ -1601,6 +1672,8 @@ public struct FfiConverterTypeDaemonSettings: FfiConverterRustBuffer {
                 scanInterval: FfiConverterUInt64.read(from: &buf), 
                 maxConnections: FfiConverterUInt64.read(from: &buf), 
                 speedLimit: FfiConverterUInt64.read(from: &buf), 
+                fitUpTo: FfiConverterUInt64.read(from: &buf), 
+                tightUpTo: FfiConverterUInt64.read(from: &buf), 
                 restartNeeded: FfiConverterBool.read(from: &buf)
         )
     }
@@ -1621,6 +1694,8 @@ public struct FfiConverterTypeDaemonSettings: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.scanInterval, into: &buf)
         FfiConverterUInt64.write(value.maxConnections, into: &buf)
         FfiConverterUInt64.write(value.speedLimit, into: &buf)
+        FfiConverterUInt64.write(value.fitUpTo, into: &buf)
+        FfiConverterUInt64.write(value.tightUpTo, into: &buf)
         FfiConverterBool.write(value.restartNeeded, into: &buf)
     }
 }
@@ -1948,6 +2023,129 @@ public func FfiConverterTypeDecision_lift(_ buf: RustBuffer) throws -> Decision 
 #endif
 public func FfiConverterTypeDecision_lower(_ value: Decision) -> RustBuffer {
     return FfiConverterTypeDecision.lower(value)
+}
+
+
+/**
+ * What deleting a model for good would do.
+ */
+public struct DeletePlan: Equatable, Hashable {
+    public var repo: String
+    /**
+     * What the model is taken out of first.
+     */
+    public var deactivate: [UnplacePlan]
+    /**
+     * Stored files that are deleted from every store and archive.
+     */
+    public var files: UInt64
+    public var bytes: UInt64
+    /**
+     * Stored files that stay, because another model uses them.
+     */
+    public var kept: UInt64
+    public var keptBytes: UInt64
+    /**
+     * The attached archives holding copies that are deleted.
+     */
+    public var archives: [ArchiveCopies]
+    /**
+     * Archives whose disk is away: what they hold goes at the next
+     * clean-up with the disk attached.
+     */
+    public var away: [String]
+    /**
+     * Why the model cannot be deleted now.
+     */
+    public var blocked: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(repo: String, 
+        /**
+         * What the model is taken out of first.
+         */deactivate: [UnplacePlan], 
+        /**
+         * Stored files that are deleted from every store and archive.
+         */files: UInt64, bytes: UInt64, 
+        /**
+         * Stored files that stay, because another model uses them.
+         */kept: UInt64, keptBytes: UInt64, 
+        /**
+         * The attached archives holding copies that are deleted.
+         */archives: [ArchiveCopies], 
+        /**
+         * Archives whose disk is away: what they hold goes at the next
+         * clean-up with the disk attached.
+         */away: [String], 
+        /**
+         * Why the model cannot be deleted now.
+         */blocked: String?) {
+        self.repo = repo
+        self.deactivate = deactivate
+        self.files = files
+        self.bytes = bytes
+        self.kept = kept
+        self.keptBytes = keptBytes
+        self.archives = archives
+        self.away = away
+        self.blocked = blocked
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeletePlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeletePlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeletePlan {
+        return
+            try DeletePlan(
+                repo: FfiConverterString.read(from: &buf), 
+                deactivate: FfiConverterSequenceTypeUnplacePlan.read(from: &buf), 
+                files: FfiConverterUInt64.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf), 
+                kept: FfiConverterUInt64.read(from: &buf), 
+                keptBytes: FfiConverterUInt64.read(from: &buf), 
+                archives: FfiConverterSequenceTypeArchiveCopies.read(from: &buf), 
+                away: FfiConverterSequenceString.read(from: &buf), 
+                blocked: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeletePlan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.repo, into: &buf)
+        FfiConverterSequenceTypeUnplacePlan.write(value.deactivate, into: &buf)
+        FfiConverterUInt64.write(value.files, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+        FfiConverterUInt64.write(value.kept, into: &buf)
+        FfiConverterUInt64.write(value.keptBytes, into: &buf)
+        FfiConverterSequenceTypeArchiveCopies.write(value.archives, into: &buf)
+        FfiConverterSequenceString.write(value.away, into: &buf)
+        FfiConverterOptionString.write(value.blocked, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeletePlan_lift(_ buf: RustBuffer) throws -> DeletePlan {
+    return try FfiConverterTypeDeletePlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeletePlan_lower(_ value: DeletePlan) -> RustBuffer {
+    return FfiConverterTypeDeletePlan.lower(value)
 }
 
 
@@ -3762,6 +3960,15 @@ public struct Machine: Equatable, Hashable {
      * How much of the memory macOS lets the GPU use.
      */
     public var gpuMemory: UInt64
+    /**
+     * The largest weights that count as fitting, in bytes: what the owner's
+     * limit leaves of `gpu_memory`.
+     */
+    public var fitsUpTo: UInt64
+    /**
+     * The largest that can be loaded at all; more is too large.
+     */
+    public var tightUpTo: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3771,10 +3978,19 @@ public struct Machine: Equatable, Hashable {
          */chip: String, memory: UInt64, 
         /**
          * How much of the memory macOS lets the GPU use.
-         */gpuMemory: UInt64) {
+         */gpuMemory: UInt64, 
+        /**
+         * The largest weights that count as fitting, in bytes: what the owner's
+         * limit leaves of `gpu_memory`.
+         */fitsUpTo: UInt64, 
+        /**
+         * The largest that can be loaded at all; more is too large.
+         */tightUpTo: UInt64) {
         self.chip = chip
         self.memory = memory
         self.gpuMemory = gpuMemory
+        self.fitsUpTo = fitsUpTo
+        self.tightUpTo = tightUpTo
     }
 
     
@@ -3795,7 +4011,9 @@ public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
             try Machine(
                 chip: FfiConverterString.read(from: &buf), 
                 memory: FfiConverterUInt64.read(from: &buf), 
-                gpuMemory: FfiConverterUInt64.read(from: &buf)
+                gpuMemory: FfiConverterUInt64.read(from: &buf), 
+                fitsUpTo: FfiConverterUInt64.read(from: &buf), 
+                tightUpTo: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -3803,6 +4021,8 @@ public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
         FfiConverterString.write(value.chip, into: &buf)
         FfiConverterUInt64.write(value.memory, into: &buf)
         FfiConverterUInt64.write(value.gpuMemory, into: &buf)
+        FfiConverterUInt64.write(value.fitsUpTo, into: &buf)
+        FfiConverterUInt64.write(value.tightUpTo, into: &buf)
     }
 }
 
@@ -6238,6 +6458,10 @@ public enum ActivityAction: Equatable, Hashable, CaseIterable {
      * Copied back from the archive disk.
      */
     case restore
+    /**
+     * Taken out of every app, the library, the stores and the archives.
+     */
+    case delete
 
 
 
@@ -6267,6 +6491,8 @@ public struct FfiConverterTypeActivityAction: FfiConverterRustBuffer {
         
         case 4: return .restore
         
+        case 5: return .delete
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -6289,6 +6515,10 @@ public struct FfiConverterTypeActivityAction: FfiConverterRustBuffer {
         
         case .restore:
             writeInt(&buf, Int32(4))
+        
+        
+        case .delete:
+            writeInt(&buf, Int32(5))
         
         }
     }
@@ -7335,6 +7565,11 @@ public enum MoveKind: Equatable, Hashable, CaseIterable {
     
     case archive
     case restore
+    /**
+     * Delete the model for good, which runs as a move does: one at a time,
+     * with the queue kept away from the model.
+     */
+    case delete
 
 
 
@@ -7360,6 +7595,8 @@ public struct FfiConverterTypeMoveKind: FfiConverterRustBuffer {
         
         case 2: return .restore
         
+        case 3: return .delete
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -7374,6 +7611,10 @@ public struct FfiConverterTypeMoveKind: FfiConverterRustBuffer {
         
         case .restore:
             writeInt(&buf, Int32(2))
+        
+        
+        case .delete:
+            writeInt(&buf, Int32(3))
         
         }
     }
@@ -7581,6 +7822,8 @@ public enum Setting: Equatable, Hashable, CaseIterable {
     case scanInterval
     case maxConnections
     case speedLimit
+    case fitUpTo
+    case tightUpTo
 
 
 
@@ -7625,6 +7868,10 @@ public struct FfiConverterTypeSetting: FfiConverterRustBuffer {
         case 11: return .maxConnections
         
         case 12: return .speedLimit
+        
+        case 13: return .fitUpTo
+        
+        case 14: return .tightUpTo
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -7680,6 +7927,14 @@ public struct FfiConverterTypeSetting: FfiConverterRustBuffer {
         
         case .speedLimit:
             writeInt(&buf, Int32(12))
+        
+        
+        case .fitUpTo:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .tightUpTo:
+            writeInt(&buf, Int32(14))
         
         }
     }
@@ -8410,6 +8665,31 @@ fileprivate struct FfiConverterSequenceTypeAppUsage: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeArchiveCopies: FfiConverterRustBuffer {
+    typealias SwiftType = [ArchiveCopies]
+
+    public static func write(_ value: [ArchiveCopies], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeArchiveCopies.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ArchiveCopies] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ArchiveCopies]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeArchiveCopies.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeArchiveSetting: FfiConverterRustBuffer {
     typealias SwiftType = [ArchiveSetting]
 
@@ -9002,6 +9282,31 @@ fileprivate struct FfiConverterSequenceTypeTaken: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeTaken.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUnplacePlan: FfiConverterRustBuffer {
+    typealias SwiftType = [UnplacePlan]
+
+    public static func write(_ value: [UnplacePlan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnplacePlan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnplacePlan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnplacePlan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnplacePlan.read(from: &buf))
         }
         return seq
     }

@@ -71,11 +71,7 @@ pub fn engine(home: &Home, endpoint: &str, apps: &Path, archive: Option<Home>) -
 
 /// A Mac that is no one's: what a test's models are judged against.
 pub fn test_machine() -> dedupd_api::app::Machine {
-    dedupd_api::app::Machine {
-        chip: "Apple M4".into(),
-        memory: 34_359_738_368,
-        gpu_memory: 22_906_503_168,
-    }
+    dedupd_core::machine::machine("Apple M4".into(), 34_359_738_368, 22_906_503_168)
 }
 
 /// The same engine, holding a Hugging Face token of its own.
@@ -102,6 +98,7 @@ pub fn engine_with_token(
             .with_tuning(PART_SIZE, Duration::from_millis(20)),
         dirs: AppDirs::under(apps),
         machines: vec![test_machine()],
+        fit_limits: Mutex::new(Default::default()),
         governor,
     })
 }

@@ -95,6 +95,14 @@ enum Command {
         #[arg(long)]
         apply: bool,
     },
+    /// Delete a model for good: from every app, store and archive; lists what would go
+    Delete {
+        /// The repository, as org/repo
+        repo: String,
+        /// Delete it. Without this, it only lists what would be removed
+        #[arg(long)]
+        apply: bool,
+    },
     /// Copy an archived model back from the archive disk
     Restore {
         /// The repository, as org/repo
@@ -255,6 +263,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
             .with_governor(governor.clone()),
         dirs: AppDirs::resolve(&config)?,
         machines: dedupd_core::machine::probe().into_iter().collect(),
+        fit_limits: Mutex::new(config.fit_limits()),
         governor,
     };
     Ok(Opened {
@@ -748,6 +757,7 @@ async fn main() -> Result<()> {
         Command::Archive { repo, to, apply } => {
             lifecycle::cmd_archive(&o, &repo, to.as_deref(), apply)
         }
+        Command::Delete { repo, apply } => lifecycle::cmd_delete(&o, &repo, apply),
         Command::Restore { repo, to } => lifecycle::cmd_restore(&o, &repo, to.as_deref()),
         Command::Adopt {
             apps,

@@ -24,7 +24,7 @@ actor FixtureDaemonClient: DaemonClient {
     var history: [ActivityEntry] = FixtureData.activity
     var favoriteList: Favorites = FixtureData.favorites
     /// The library as it is now. What the owner does to a model (activate,
-    /// deactivate, archive, restore, forget) changes it here, and every
+    /// deactivate, archive, restore, delete) changes it here, and every
     /// answer about the library, the storage and the status is made from
     /// it, so the screens agree with each other as with the real daemon.
     var models = FixtureData.models
@@ -171,7 +171,7 @@ actor FixtureDaemonClient: DaemonClient {
 
     func apps(at address: String) async throws -> AppList {
         try await answering(address)
-        return AppList(apps: RecordedProfiles.apps, machine: FixtureData.machine)
+        return AppList(apps: RecordedProfiles.apps, machine: judgingMachine)
     }
 
     func models(at address: String) async throws -> [LibraryModel] {
@@ -274,6 +274,15 @@ actor FixtureDaemonClient: DaemonClient {
 
     // MARK: - The daemon itself
 
+    /// The canned Mac with the limits as they are set. The canned library's
+    /// verdicts stay those of the standard limits.
+    private var judgingMachine: Machine {
+        var machine = FixtureData.machine
+        machine.fitsUpTo = machine.gpuMemory / 100 * settings.fitUpTo
+        machine.tightUpTo = machine.gpuMemory / 100 * settings.tightUpTo
+        return machine
+    }
+
     func settings(at address: String) async throws -> DaemonSettings {
         try await answering(address)
         settings.archives = archives
@@ -301,7 +310,7 @@ actor FixtureDaemonClient: DaemonClient {
 
     func updateSettings(_ changes: [SettingChange], at address: String) async throws -> DaemonSettings {
         try await answering(address)
-        for change in changes {
+        for change in changes where !setLimit(change) {
             switch (change.key, change.value) {
             case let (.maxConnections, .number(value)): settings.maxConnections = value
             case let (.speedLimit, .number(value)): settings.speedLimit = value
@@ -319,6 +328,16 @@ actor FixtureDaemonClient: DaemonClient {
         }
         changed()
         return settings
+    }
+
+    /// A change of what counts as fitting; false for any other setting.
+    private func setLimit(_ change: SettingChange) -> Bool {
+        switch (change.key, change.value) {
+        case let (.fitUpTo, .number(value)): settings.fitUpTo = value
+        case let (.tightUpTo, .number(value)): settings.tightUpTo = value
+        default: return false
+        }
+        return true
     }
 
     func logTail(lines: UInt32, at address: String) async throws -> LogTail {

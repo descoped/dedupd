@@ -2067,6 +2067,10 @@ async fn control_api_answers_match_the_recorded_ones() {
     control(&with_disk, "POST", "scan", Some(json!({}))).await;
     let ask = json!({"repo": REPO});
     let (_, archive) = control(&with_disk, "POST", "archive", Some(ask.clone())).await;
+    // What deleting it would remove, asked while the apps have it.
+    let (code, delete) = control(&with_disk, "POST", "delete", Some(ask.clone())).await;
+    assert_eq!(code, 200, "{delete}");
+    assert_eq!(delete["blocked"], json!(null));
     let go = json!({"repo": REPO, "apply": true});
     let (_, started) = control(&with_disk, "POST", "archive", Some(go)).await;
     assert_eq!(started, json!({"started": true}));
@@ -2109,6 +2113,7 @@ async fn control_api_answers_match_the_recorded_ones() {
     let (code, refused) = control(&with_disk, "PUT", "config/archives", Some(twice)).await;
     assert_eq!(code, 400, "{refused}");
     let (archive, moving, restore) = (on_disk(archive), on_disk(moving), on_disk(restore));
+    let delete = on_disk(delete);
     let archives = on_disk(archives);
     // A favorite, starred in dedupd; the test daemon has no token, so no
     // likes are read. The time gets a fixed value.
@@ -2156,6 +2161,7 @@ async fn control_api_answers_match_the_recorded_ones() {
         ("config-archives.json", archives),
         ("check.json", check),
         ("unplace.json", unplace),
+        ("delete.json", delete),
         ("gc.json", gc),
         ("verify.json", verify),
         ("log.json", log),

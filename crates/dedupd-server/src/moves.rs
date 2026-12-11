@@ -1,12 +1,12 @@
 //! Moving one model between the internal disk and the archive disk: archive
-//! and restore, which only the owner asks for. Either can take minutes for a
-//! large model, so it runs in the background, one at a time, and the event
+//! and restore, and deleting it for good. Only the owner asks for these. One
+//! can take minutes for a large model, so it runs in the background, one at a time, and the event
 //! stream says how far it is.
 
 use crate::{Server, epoch, held};
 use dedupd_api::activity::ActivityAction;
 use dedupd_api::moves::{ModelMove, MoveKind};
-use dedupd_core::{activity, archive};
+use dedupd_core::{activity, archive, delete};
 use std::sync::Arc;
 
 /// The size of the files a move would deal with, and the name of the
@@ -26,6 +26,13 @@ fn bytes(
         MoveKind::Restore => {
             let plan = archive::restore_plan(&e.db, &e.store, repo, to)?;
             (plan.bytes, Some(plan.store))
+        }
+        MoveKind::Delete => {
+            let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, repo)?;
+            if let Some(why) = &plan.blocked {
+                anyhow::bail!("{why}. Nothing was deleted.");
+            }
+            (plan.bytes(), None)
         }
     })
 }
@@ -66,6 +73,7 @@ pub(crate) async fn start(
         let action = match kind {
             MoveKind::Archive => ActivityAction::Archive,
             MoveKind::Restore => ActivityAction::Restore,
+            MoveKind::Delete => ActivityAction::Delete,
         };
         let (home, why) = (server.engine.store.home().clone(), why.clone());
         let _ = tokio::task::spawn_blocking(move || {
@@ -173,6 +181,10 @@ async fn begin(
                             &mut on_file,
                         )?;
                         (r.files, r.bytes, 0)
+                    }
+                    MoveKind::Delete => {
+                        let r = delete::delete_apply(&e.db, &e.store, &e.dirs, &repo)?;
+                        (r.files, r.bytes, r.kept)
                     }
                 })
             })

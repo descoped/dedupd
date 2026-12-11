@@ -28,7 +28,7 @@ fn tried(state: VersionState) -> &'static str {
 }
 
 pub fn cmd_apps(o: &Opened, repo: Option<String>, as_json: bool) -> Result<()> {
-    let installed = Installed::detect(&o.engine.dirs).on(&o.engine.machines);
+    let installed = Installed::detect(&o.engine.dirs).on(&o.engine.machines());
     let Some(repo) = repo else {
         return overview(o, &installed, as_json);
     };
@@ -82,7 +82,7 @@ fn overview(o: &Opened, installed: &Installed, as_json: bool) -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&apps)?);
         return Ok(());
     }
-    if let Some(mac) = o.engine.machines.first() {
+    if let Some(mac) = o.engine.machines().first() {
         println!(
             "This Mac: {}, {} memory, {} of it for the GPU",
             mac.chip,

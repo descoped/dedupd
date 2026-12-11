@@ -8,6 +8,8 @@ struct DiscoverView: View {
     @Environment(DaemonStore.self) private var daemon
     @Environment(AppSettings.self) private var settings
     @Environment(FavoritesStore.self) private var favorites
+    @Environment(LibraryStore.self) private var library
+    @Environment(Navigation.self) private var navigation
     @State private var showsInspector = true
 
     /// What makes the inspector read its model again: another selection, or
@@ -166,7 +168,7 @@ struct DiscoverView: View {
                     comfortable: comfortable,
                     fit: hit.fit
                 )
-                .background(RowShade(color: hit.fit.verdict(formats: hit.meta.formats).tone.shade))
+                .background(RowShade(color: settings.rowColors.shade(hit.fit.verdict(formats: hit.meta.formats).tone)))
                 .accessibilityIdentifier("hit-\(hit.id)")
             }
             .width(min: 180, ideal: 320)
@@ -226,15 +228,10 @@ struct DiscoverView: View {
         }
         .contextMenu(forSelectionType: SearchHit.ID.self) { ids in
             if let repo = ids.first {
-                Button(favorites.isFavorite(repo) ? "Remove from Favorites" : "Add to Favorites") {
-                    Task { await favorites.toggle(repo) }
-                }
-                Button("Copy Name") {
-                    Pasteboard.copy(repo)
-                }
-                if let page = HuggingFace.page(repo) {
-                    Link("Show on Hugging Face", destination: page)
-                }
+                HubModelMenu(
+                    repo: repo, isKept: discover.hits.first { $0.id == repo }?.archived == true, library: library,
+                    discover: discover, daemon: daemon, favorites: favorites, settings: settings, navigation: navigation
+                ) { showsInspector = true }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

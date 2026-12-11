@@ -220,6 +220,9 @@ pub struct DaemonSettings {
     pub scan_interval: u64,
     pub max_connections: u64,
     pub speed_limit: u64,
+    /// The percentages of the GPU's memory a model is judged by.
+    pub fit_up_to: u64,
+    pub tight_up_to: u64,
     /// The running daemon still uses older settings.
     pub restart_needed: bool,
 }
@@ -241,6 +244,8 @@ pub enum Setting {
     ScanInterval,
     MaxConnections,
     SpeedLimit,
+    FitUpTo,
+    TightUpTo,
 }
 
 crate::all_variants!(
@@ -256,6 +261,8 @@ crate::all_variants!(
     ScanInterval,
     MaxConnections,
     SpeedLimit,
+    FitUpTo,
+    TightUpTo,
 );
 
 impl Setting {
@@ -274,6 +281,8 @@ impl Setting {
             Setting::ScanInterval => "scan_interval",
             Setting::MaxConnections => "max_connections",
             Setting::SpeedLimit => "speed_limit",
+            Setting::FitUpTo => "fit_up_to",
+            Setting::TightUpTo => "tight_up_to",
         }
     }
 }

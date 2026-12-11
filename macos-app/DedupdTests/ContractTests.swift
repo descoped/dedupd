@@ -141,9 +141,15 @@ struct ContractTests {
             "POST /dedupd/v1/archive": .init(body: Self.recorded("archive")),
             "POST /dedupd/v1/restore": .init(body: Self.recorded("restore")),
             "GET /dedupd/v1/move": .init(body: Self.recorded("move")),
+            "POST /dedupd/v1/delete": .init(body: Self.recorded("delete")),
         ])
         defer { server.stop() }
         let client = LiveDaemonClient()
+
+        let deletion = try await client.deletePlan("org/Repo-GGUF", at: server.address)
+        #expect(deletion.deactivate.map(\.app) == [.bionic, .huggingFace])
+        #expect((deletion.files, deletion.kept, deletion.blocked) == (2, 0, nil))
+        #expect(deletion.archives.map(\.files) == [2])
 
         let plan = try await client.archivePlan("org/Repo-GGUF", at: server.address)
         #expect(plan.archive == "/Users/example/trunk/dedupd")

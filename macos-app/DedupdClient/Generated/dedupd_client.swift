@@ -1478,6 +1478,31 @@ public func defaultAddress() -> String  {
 })
 }
 /**
+ * Delete `repo` for good. Returns at once; the event stream tells how it
+ * goes (`moving`).
+ */
+public func deleteModel(address: String, repo: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_delete_model(
+        FfiConverterString.lower(address),
+        FfiConverterString.lower(repo),uniffiCallStatus
+    )
+}
+}
+/**
+ * What deleting `repo` for good would remove: from the apps, the stores
+ * and the archives. Nothing is changed.
+ */
+public func deletePlan(address: String, repo: String)throws  -> DeletePlan  {
+    return try  FfiConverterTypeDeletePlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_delete_plan(
+        FfiConverterString.lower(address),
+        FfiConverterString.lower(repo),uniffiCallStatus
+    )
+})
+}
+/**
  * One job with its files and its history.
  */
 public func download(address: String, id: Int64)throws  -> JobDetail  {
@@ -1932,6 +1957,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_default_address() != 26255) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_delete_model() != 57749) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_delete_plan() != 55032) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_download() != 1254) {

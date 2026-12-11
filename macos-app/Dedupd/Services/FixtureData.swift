@@ -458,6 +458,8 @@ extension FixtureData {
         scanInterval: 300,
         maxConnections: 8,
         speedLimit: 0,
+        fitUpTo: 80,
+        tightUpTo: 100,
         restartNeeded: false
     )
 

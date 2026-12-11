@@ -329,9 +329,9 @@ extension Machine {
         "\(chip) · \(memory / 1_073_741_824) GB memory"
     }
 
-    /// The largest weights that leave room for the context (`fit.rs`).
+    /// The largest weights that count as fitting, as the daemon judges.
     var limit: String {
-        "Models up to \(ByteFormat.string(gpuMemory / 5 * 4)) fit"
+        "Models up to \(ByteFormat.string(fitsUpTo)) fit"
     }
 
     /// "Apple M4 Max · 137.44 GB memory, 103.08 GB of it for the GPU".
