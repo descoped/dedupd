@@ -35,6 +35,7 @@ over the screen while it runs. `just app-screenshots` exports the pictures to `m
 
 The same tests can be run on GitHub's machines instead, started by hand with
 `gh workflow run uitest.yml --ref <branch>`; the pictures are the run's artifact.
+The workflow first gives that machine a screen the app's window fits on (`macos-app/scripts/runner-screen.swift`).
 
 ## Trying a build safely
 

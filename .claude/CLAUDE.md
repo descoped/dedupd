@@ -99,7 +99,7 @@ What it is: the menu bar icon opens a small panel (state at a glance, a scan, a 
 - `DedupdTests/` — Swift Testing. The contract tests run the real Rust client against a loopback server that replays the daemon's answers recorded in `crates/dedupd-server/tests/fixtures/control/`.
 - `DedupdUITests/` — XCUITest, one test per screen on a canned daemon, and one live test that `just app-live` runs.
 
-Launch options, always written as a name and a value: `-uiTestFixture running|downloading|notRunning` (a canned daemon, and preferences of its own), `-pane library|discover|downloads|storage|daemon`, `-mainWindow YES`, `-panelWindow YES` (the menu bar panel in an ordinary window, because a menu bar panel cannot be driven or photographed reliably), `-daemonAddress host:port`, `-daemonHome <dir>` with `-agentLabel <label>` to point the Daemon screen's install at a scratch home under another label, and `-updateFeed <url>` (on this Mac only) for a trial of the updater.
+Launch options, always written as a name and a value: `-uiTestFixture running|downloading|notRunning` (a canned daemon, and preferences of its own), `-pane library|discover|downloads|storage|daemon`, `-mainWindow YES`, `-panelWindow YES` (the menu bar panel in an ordinary window, because a menu bar panel cannot be driven or photographed reliably), `-daemonAddress host:port`, `-daemonHome <dir>` with `-agentLabel <label>` to point the Daemon screen's install at a scratch home under another label, `-appearance dark|light` (whatever the Mac is set to; the UI tests ask for dark), and `-updateFeed <url>` (on this Mac only) for a trial of the updater.
 
 ## Stores and archives
 
