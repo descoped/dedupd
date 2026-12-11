@@ -436,4 +436,29 @@ mod tests {
         assert!(rank("Model-UD-Q4_K_M") == rank("q4_k_m"));
         assert_eq!(balance_rank("Qwen3.8-27B-NariQ-3.0bpw"), None);
     }
+
+    #[test]
+    fn the_owners_limits_move_where_a_model_is_tight_and_too_large() {
+        use crate::machine::{FitLimits, machine};
+        let standard = machine("Apple M4".into(), 32_000, 20_000);
+        assert_eq!(
+            (standard.fits_up_to, standard.tight_up_to),
+            (16_000, 20_000)
+        );
+        let stricter = FitLimits {
+            fits: 50,
+            tight: 70,
+        }
+        .on(standard.clone());
+        let state = |bytes, mac: &Machine| judge(bytes, std::slice::from_ref(mac)).state;
+        assert_eq!(state(15_000, &standard), FitState::Fits);
+        assert_eq!(state(15_000, &stricter), FitState::TooLarge);
+        assert_eq!(state(12_000, &stricter), FitState::Tight);
+        let refused = judge(15_000, std::slice::from_ref(&stricter));
+        assert!(
+            refused.reason.contains("the limit of"),
+            "{}",
+            refused.reason
+        );
+    }
 }
