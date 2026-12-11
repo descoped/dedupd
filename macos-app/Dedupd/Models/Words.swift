@@ -112,19 +112,20 @@ extension Variant {
         return storedBytes == 0 ? "not on this Mac" : "\(ByteFormat.string(storedBytes)) stored"
     }
 
-    /// Files, size and where they are, for the Library:
-    /// "4 files, 105.45 MB · stored".
+    /// Size, memory and where it is, for the Library:
+    /// "105.45 MB · needs about 131.81 MB memory · stored".
     func libraryDetail(archived: Bool) -> String {
-        "\(ByteFormat.files(files)), \(ByteFormat.string(bytes)) · \(storedWords(archived: archived))"
+        (sizeWords + [storedWords(archived: archived)]).joined(separator: " · ")
     }
 
-    /// Size, files and where it already is, for Discover:
-    /// "105.45 MB · 4 files · in Bionic".
+    private var sizeWords: [String] {
+        [ByteFormat.string(bytes)] + (fit.memoryAbout.map { ["needs \($0) memory"] } ?? [])
+    }
+
+    /// Size, memory and where it already is, for Discover:
+    /// "105.45 MB · needs about 131.81 MB memory · in Bionic".
     var hubDetail: String {
-        var parts = [ByteFormat.string(bytes)]
-        if files > 1 {
-            parts.append(ByteFormat.files(files))
-        }
+        var parts = sizeWords
         if !placedIn.isEmpty {
             parts.append("in " + ListFormatter.localizedString(byJoining: placedIn.map(\.shortTitle)))
         } else if canActivate {
@@ -258,16 +259,19 @@ extension FitState {
 }
 
 extension Fit {
-    /// The mark on a model: one that fits and that an app can run is marked
-    /// as such, and so is one that is tight, too large or of a kind no app
-    /// runs. One that no app takes has none.
+    /// The memory the model needs, as an estimate: "about 13.38 GB".
+    var memoryAbout: String? {
+        memory > 0 ? "about \(ByteFormat.string(memory))" : nil
+    }
+
+    /// The mark on a version that is not simply fine: tight, too large or of
+    /// a kind no app runs.
     var mark: String? {
         switch state {
-        case .fits: runsIn.isEmpty ? nil : "Fits"
         case .tight: "Tight"
         case .tooLarge: "Too large"
         case .unsupported: "Unsupported"
-        case .unknown: nil
+        case .fits, .unknown: nil
         }
     }
 
@@ -337,5 +341,40 @@ extension Machine {
     /// "Apple M4 Max · 137.44 GB memory, 103.08 GB of it for the GPU".
     var summary: String {
         "\(chip) · \(ByteFormat.string(memory)) memory, \(ByteFormat.string(gpuMemory)) of it for the GPU"
+    }
+}
+
+/// A model's versions, split into the ones to show and the ones folded away.
+struct VersionChoice {
+    /// The recommended one, and what this Mac has or is fetching. With none
+    /// of those, the smallest an app can run.
+    var shown: [Variant]
+    var others: [Variant]
+
+    init(_ variants: [Variant], isQueued: (Variant) -> Bool) {
+        var picked = variants.filter { variant in
+            variant.recommended || variant.isStored || variant.weightsStored || !variant.placedIn.isEmpty
+                || isQueued(variant)
+        }
+        if picked.isEmpty {
+            let runnable = variants.filter { !$0.fit.runsIn.isEmpty }
+            let smallest = (runnable.isEmpty ? variants : runnable).min { $0.bytes < $1.bytes }
+            picked = smallest.map { [$0] } ?? []
+        }
+        // The recommended one first.
+        shown = picked.filter(\.recommended) + picked.filter { !$0.recommended }
+        others = variants.filter { variant in !picked.contains { $0.name == variant.name } }
+    }
+
+    /// Why the first one shown is there.
+    var why: String? {
+        guard let first = shown.first, !others.isEmpty else { return nil }
+        if first.recommended {
+            return "\(first.name) is the best balance of quality and size that fits this Mac."
+        }
+        if first.isStored || first.weightsStored || !first.placedIn.isEmpty {
+            return nil
+        }
+        return "None is recommended for this Mac. \(first.name) is the smallest."
     }
 }

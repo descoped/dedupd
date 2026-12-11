@@ -22,8 +22,15 @@ fn fit(state: FitState, need: u64, reason: String) -> Fit {
         state,
         runs_in: Vec::new(),
         need,
+        memory: memory_for(need),
         reason,
     }
+}
+
+/// The memory `weights` bytes of a model need: they and a quarter again for
+/// the context, which is what the standard limit of four fifths leaves.
+fn memory_for(weights: u64) -> u64 {
+    weights.saturating_add(weights / 4)
 }
 
 /// The verdict for `weights` bytes of a model. `machines` are the Macs a
@@ -326,6 +333,13 @@ mod tests {
             over.reason,
             "101.00 GB, more than the 100.00 GB this Mac's GPU may use"
         );
+    }
+
+    #[test]
+    fn the_memory_needed_leaves_room_for_the_context() {
+        let machines = mac(100 * GB);
+        assert_eq!(judge(80 * GB, &machines).memory, 100 * GB);
+        assert_eq!(judge(0, &machines).memory, 0);
     }
 
     #[test]

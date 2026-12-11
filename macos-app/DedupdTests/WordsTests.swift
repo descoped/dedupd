@@ -12,7 +12,7 @@ struct WordsTests {
         Variant(
             kind: .gguf, format: .gguf, name: "Q4_K_M", spec: "org/Repo-GGUF:Q4_K_M", files: 4, bytes: 1000,
             storedBytes: stored, weightsStored: weights, usableBy: usable, placedIn: placed, decisions: [],
-            copies: [], fit: Fit(state: .unknown, runsIn: [], need: 0, reason: ""), recommended: false,
+            copies: [], fit: Fit(state: .unknown, runsIn: [], need: 0, memory: 0, reason: ""), recommended: false,
             shortOfDisk: 0
         )
     }
@@ -42,8 +42,8 @@ struct WordsTests {
         #expect(variant().storedWords(archived: true) == "in an archive")
         #expect(variant(stored: 400).storedWords(archived: false) == "400 B stored")
         #expect(variant(stored: 990, weights: true).storedWords(archived: false).hasPrefix("stored; 10 B of small files"))
-        #expect(variant(stored: 1000, placed: [.bionic]).hubDetail == "1.00 KB · 4 files · in Bionic")
-        #expect(variant(stored: 1000).hubDetail == "1.00 KB · 4 files · in the store")
+        #expect(variant(stored: 1000, placed: [.bionic]).hubDetail == "1.00 KB · in Bionic")
+        #expect(variant(stored: 1000).hubDetail == "1.00 KB · in the store")
         #expect(variant().fetchHelp(into: []) == "Downloads 1.00 KB and keeps it in the store")
         #expect(variant(stored: 1000).fetchHelp(into: [.ollama])
             == "Already stored: activates it in Ollama as a clone, without downloading")
@@ -112,17 +112,59 @@ struct WordsTests {
     }
 }
 
+/// Which versions of a model are shown, and which are folded away.
+struct VersionChoiceTests {
+    private func version(
+        _ name: String, bytes: UInt64, recommended: Bool = false, weights: Bool = false, runsIn: [ModelApp] = [.ollama]
+    ) -> Variant {
+        Variant(
+            kind: .gguf, format: .gguf, name: name, spec: "org/Repo-GGUF:\(name)", files: 1, bytes: bytes,
+            storedBytes: weights ? bytes : 0, weightsStored: weights, usableBy: runsIn, placedIn: [], decisions: [],
+            copies: [], fit: Fit(state: .fits, runsIn: runsIn, need: bytes, memory: bytes + bytes / 4, reason: ""),
+            recommended: recommended, shortOfDisk: 0
+        )
+    }
+
+    @Test("The recommended version is shown, with what this Mac has or is fetching")
+    func recommended() {
+        let all = [
+            version("Q2_K", bytes: 2), version("Q4_K_M", bytes: 4, recommended: true),
+            version("Q6_K", bytes: 6, weights: true), version("Q8_0", bytes: 8),
+        ]
+        let choice = VersionChoice(all) { $0.name == "Q8_0" }
+        #expect(choice.shown.map(\.name) == ["Q4_K_M", "Q6_K", "Q8_0"])
+        #expect(choice.others.map(\.name) == ["Q2_K"])
+        #expect(choice.why == "Q4_K_M is the best balance of quality and size that fits this Mac.")
+    }
+
+    @Test("With none recommended the smallest an app can run is shown")
+    func smallest() {
+        let all = [version("draft", bytes: 1, runsIn: []), version("Q8_0", bytes: 8), version("Q2_K", bytes: 2)]
+        let choice = VersionChoice(all) { _ in false }
+        #expect(choice.shown.map(\.name) == ["Q2_K"])
+        #expect(choice.others.map(\.name) == ["draft", "Q8_0"])
+        #expect(choice.why == "None is recommended for this Mac. Q2_K is the smallest.")
+    }
+
+    @Test("One version alone is shown, with nothing to explain")
+    func one() {
+        let choice = VersionChoice([version("all files", bytes: 8)]) { _ in false }
+        #expect(choice.shown.count == 1)
+        #expect(choice.others.isEmpty)
+        #expect(choice.why == nil)
+    }
+}
+
 /// What the marks on a model say.
 struct FitWordsTests {
     private func fit(_ state: FitState, runsIn: [ModelApp]) -> Fit {
-        Fit(state: state, runsIn: runsIn, need: 0, reason: "Why")
+        Fit(state: state, runsIn: runsIn, need: 0, memory: 0, reason: "Why")
     }
 
-    @Test("What fits and an app can run is marked, and so are the exceptions")
+    @Test("Only a version that is not simply fine is marked")
     func marks() {
         let states: [FitState] = [.fits, .tight, .tooLarge, .unsupported, .unknown]
-        #expect(states.map { fit($0, runsIn: [.ollama]).mark } == ["Fits", "Tight", "Too large", "Unsupported", nil])
-        #expect(fit(.fits, runsIn: []).mark == nil)
+        #expect(states.map { fit($0, runsIn: [.ollama]).mark } == [nil, "Tight", "Too large", "Unsupported", nil])
         #expect(states.map(\.isDimmed) == [false, false, true, true, false])
     }
 
@@ -148,7 +190,7 @@ struct FitWordsTests {
         #expect(fit(.fits, runsIn: [.bionic, .ollama]).explanation == "Why. Bionic and Ollama can take it.")
         #expect(fit(.fits, runsIn: []).explanation == "Why")
         #expect(fit(.tooLarge, runsIn: [.ollama]).explanation == "Why")
-        let unknown = Fit(state: .unknown, runsIn: [.ollama], need: 0, reason: "")
+        let unknown = Fit(state: .unknown, runsIn: [.ollama], need: 0, memory: 0, reason: "")
         #expect(unknown.explanation.isEmpty)
     }
 }

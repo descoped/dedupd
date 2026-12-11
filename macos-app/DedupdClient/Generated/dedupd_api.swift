@@ -2426,6 +2426,12 @@ public struct Fit: Equatable, Hashable {
      */
     public var need: UInt64
     /**
+     * The memory a Mac's GPU needs for the model: the weights and a quarter
+     * again for the context. An estimate, which a long context goes past;
+     * 0 when the size is not known.
+     */
+    public var memory: UInt64
+    /**
      * One sentence without a full stop; empty when the state is unknown.
      */
     public var reason: String
@@ -2442,11 +2448,17 @@ public struct Fit: Equatable, Hashable {
          * The bytes of weights judged.
          */need: UInt64, 
         /**
+         * The memory a Mac's GPU needs for the model: the weights and a quarter
+         * again for the context. An estimate, which a long context goes past;
+         * 0 when the size is not known.
+         */memory: UInt64, 
+        /**
          * One sentence without a full stop; empty when the state is unknown.
          */reason: String) {
         self.state = state
         self.runsIn = runsIn
         self.need = need
+        self.memory = memory
         self.reason = reason
     }
 
@@ -2469,6 +2481,7 @@ public struct FfiConverterTypeFit: FfiConverterRustBuffer {
                 state: FfiConverterTypeFitState.read(from: &buf), 
                 runsIn: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 need: FfiConverterUInt64.read(from: &buf), 
+                memory: FfiConverterUInt64.read(from: &buf), 
                 reason: FfiConverterString.read(from: &buf)
         )
     }
@@ -2477,6 +2490,7 @@ public struct FfiConverterTypeFit: FfiConverterRustBuffer {
         FfiConverterTypeFitState.write(value.state, into: &buf)
         FfiConverterSequenceTypeModelApp.write(value.runsIn, into: &buf)
         FfiConverterUInt64.write(value.need, into: &buf)
+        FfiConverterUInt64.write(value.memory, into: &buf)
         FfiConverterString.write(value.reason, into: &buf)
     }
 }

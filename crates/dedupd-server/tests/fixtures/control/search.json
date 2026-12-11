@@ -5,6 +5,7 @@
       "archived": false,
       "downloading": false,
       "fit": {
+        "memory": 0,
         "need": 0,
         "reason": "",
         "runs_in": [
@@ -46,6 +47,7 @@
       "archived": false,
       "downloading": false,
       "fit": {
+        "memory": 0,
         "need": 0,
         "reason": "",
         "runs_in": [

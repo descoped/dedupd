@@ -180,7 +180,8 @@ struct MachineNote: View {
 
     var body: some View {
         if let machine = daemon.machine {
-            Text(verbatim: "Marked for this Mac: \(machine.summary).")
+            Text(verbatim: "Marked for this Mac: \(machine.summary). Memory needed is an estimate: "
+                + "the weights and a quarter again. A long context needs more.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -296,24 +297,31 @@ struct FactRow: View {
 struct MetaFacts: View {
     let meta: ModelMeta
     var commit: String?
+    /// "about 13.38 GB", when the size is known.
+    var memory: String?
+    /// Only what helps to choose a model; the rest is in the JSON.
+    var isBrief = false
 
     var body: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 5) {
             if let task = meta.pipelineTag { FactRow("Task", task) }
-            if let library = meta.libraryName { FactRow("Library", library) }
+            if let memory { FactRow("Memory", memory) }
+            if let library = meta.libraryName, !isBrief { FactRow("Library", library) }
             if let parameters = meta.parameters { FactRow("Parameters", ByteFormat.parameters(parameters)) }
-            if let architecture = meta.architecture { FactRow("Architecture", architecture) }
-            if let context = meta.contextLength { FactRow("Context", "\(context.formatted()) tokens") }
+            if let architecture = meta.architecture, !isBrief { FactRow("Architecture", architecture) }
+            if let context = meta.contextLength, !isBrief { FactRow("Context", "\(context.formatted()) tokens") }
             if let license = meta.license { FactRow("Licence", license) }
-            if let base = meta.baseModel { FactRow("Based on", base) }
-            if !meta.languages.isEmpty { FactRow("Languages", meta.languages.joined(separator: ", ")) }
+            if let base = meta.baseModel, !isBrief { FactRow("Based on", base) }
+            if !meta.languages.isEmpty, !isBrief { FactRow("Languages", meta.languages.joined(separator: ", ")) }
             if let downloads = meta.downloads { FactRow("Downloads", ByteFormat.count(downloads)) }
             if let likes = meta.likes { FactRow("Likes", ByteFormat.count(likes)) }
-            if let size = meta.usedStorage { FactRow("Repository", ByteFormat.string(size)) }
+            if let size = meta.usedStorage, !isBrief { FactRow("Repository", ByteFormat.string(size)) }
             if let modified = meta.modified { FactRow("Updated", TimeFormat.full(modified)) }
-            if let created = meta.createdAt.flatMap(TimeFormat.date(iso:)) { FactRow("Created", TimeFormat.full(created)) }
+            if let created = meta.createdAt.flatMap(TimeFormat.date(iso:)), !isBrief {
+                FactRow("Created", TimeFormat.full(created))
+            }
             if meta.gated { FactRow("Access", "Gated: the terms must be accepted on Hugging Face") }
-            if let commit { FactRow("Revision", String(commit.prefix(12)), monospaced: true) }
+            if let commit, !isBrief { FactRow("Revision", String(commit.prefix(12)), monospaced: true) }
         }
     }
 }

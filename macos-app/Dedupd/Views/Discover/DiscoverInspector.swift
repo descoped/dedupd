@@ -54,11 +54,9 @@ struct DiscoverInspector: View {
         switch tab {
         case .overview:
             HubDownloads(model: model)
+                .id(model.id)
             InspectorSection(title: "About") {
-                MetaFacts(meta: model.meta, commit: model.commit)
-                if !model.meta.plainTags.isEmpty {
-                    TagCloud(tags: model.meta.plainTags)
-                }
+                MetaFacts(meta: model.meta, memory: memory(of: model), isBrief: true)
             }
             if !model.related.isEmpty {
                 InspectorSection(title: "From the same base model") {
@@ -102,6 +100,13 @@ struct DiscoverInspector: View {
             RawJSONView(json: model.infoJson)
         }
     }
+}
+
+/// The memory the model needs in the version shown first.
+private func memory(of model: HubModel) -> String? {
+    let choice = VersionChoice(model.variants) { _ in false }
+    guard let first = choice.shown.first, let about = first.fit.memoryAbout else { return nil }
+    return choice.others.isEmpty ? about : "\(about) for \(first.name)"
 }
 
 /// What this Mac already has of the model.
@@ -160,11 +165,53 @@ private struct HubDownloads: View {
         ForEach(groups, id: \.format) { group in
             InspectorSection(title: group.variants.count == 1 ? "Download" : "Download · \(group.format.title)") {
                 TargetPicker(format: group.format, usable: usable(group.variants))
-                ForEach(group.variants) { variant in
-                    HubVariantRow(variant: variant, format: group.format)
-                }
+                VersionList(variants: group.variants, format: group.format)
                 if group.format == groups.last?.format {
                     MachineNote()
+                }
+            }
+        }
+    }
+}
+
+/// The versions of a model in one format: the one to take, and the others
+/// folded away.
+private struct VersionList: View {
+    let variants: [Variant]
+    let format: ModelFormat
+
+    @Environment(DaemonStore.self) private var daemon
+    @State private var showsOthers = false
+
+    var body: some View {
+        let choice = VersionChoice(variants) { daemon.jobs.queued(for: $0) != nil }
+        if !choice.others.isEmpty {
+            Text("One model in several sizes; one is enough. Smaller needs less memory, larger is closer to the original.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(choice.shown) { variant in
+            HubVariantRow(variant: variant, format: format)
+        }
+        if let why = choice.why {
+            Text(verbatim: why)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if !choice.others.isEmpty {
+            Button {
+                showsOthers.toggle()
+            } label: {
+                Label("Other versions (\(choice.others.count))", systemImage: showsOthers ? "chevron.down" : "chevron.right")
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("other-versions")
+            if showsOthers {
+                ForEach(choice.others) { variant in
+                    HubVariantRow(variant: variant, format: format)
                 }
             }
         }

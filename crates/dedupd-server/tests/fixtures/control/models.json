@@ -20,6 +20,7 @@
       "commit": "0123456789abcdef0123456789abcdef01234567",
       "fetched_at": 1700000000,
       "fit": {
+        "memory": 375000,
         "need": 300000,
         "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
         "runs_in": [

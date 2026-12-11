@@ -158,6 +158,10 @@ final class DedupdUITests: XCTestCase {
         XCTAssertEqual(ollama.value as? Int, 1, "GGUF goes into Ollama unless the owner chose otherwise")
         XCTAssertEqual(element("target-gguf-hf", in: window).value as? Int, 0)
         screenshot(window, "07-discover")
+        element("other-versions", in: window).click()
+        _ = element("download-Q8_0", in: window)
+        screenshot(window, "30-discover-other-versions")
+        element("other-versions", in: window).click()
 
         // A wider table has room for the columns that stepped aside, and
         // gives them up again when the inspector comes back.

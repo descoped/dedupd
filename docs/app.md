@@ -69,9 +69,17 @@ and the Library show the Mac above the list, with the largest model that fits, a
 | **Add-on only** | none | An adapter or a draft model, which helps another model |
 | **Open to check** | none | A search result whose size is not known; its downloads are judged by their file sizes |
 
-**Only what runs here** hides the other rows. In a model's details, each download is shaded the same way, and of
-several quantizations that fit, one is **Recommended**: `Q4_K_M` first, then its neighbours. The reason for an answer
-is in its tooltip.
+**Only what runs here** hides the other rows. In a model's details, each download is shaded the same way, and a
+download that is tight, too large or of an unsupported kind is marked. The reason for an answer is in its tooltip.
+
+Several quantizations of a GGUF model are one model in several sizes, and one is enough. Discover shows the
+**Recommended** one (of those that fit, `Q4_K_M` first, then its neighbours), together with any that this Mac has or
+is downloading; the rest are under **Other versions**. When none is recommended, the smallest is shown.
+
+### Memory needed
+
+A model's details say how much memory it needs, and so does each download: the weights and a quarter again for the
+context, as the memory the GPU must be able to use. It is an estimate; a long context needs more.
 
 These are estimates from sizes and formats. dedupd does not load a model to try it, and does not know which model
 architectures an app's version supports.

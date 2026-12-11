@@ -31,7 +31,7 @@ In zsh, put the name in quotes when it comes from a variable: `"${repo}:Q4_K_M"`
 zsh modifier and the tag is lost.
 
 `dedupd apps` prints what was read of the Mac, and for a stored model (`dedupd apps org/repo`) whether each way to
-use it [fits in memory](app.md#what-fits-this-mac).
+use it [fits in memory](app.md#what-fits-this-mac), and about how much [memory it needs](app.md#memory-needed).
 
 The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` and `llama.cpp` mean the same).
 

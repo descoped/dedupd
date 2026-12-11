@@ -140,7 +140,7 @@ private struct LibraryOverview: View {
             }
         }
         InspectorSection(title: "About") {
-            MetaFacts(meta: model.meta)
+            MetaFacts(meta: model.meta, memory: model.fit.memoryAbout)
             if !model.meta.plainTags.isEmpty {
                 TagCloud(tags: model.meta.plainTags)
             }

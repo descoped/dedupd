@@ -48,7 +48,8 @@ pub fn cmd_apps(o: &Opened, repo: Option<String>, as_json: bool) -> Result<()> {
         let mark = if v.recommended { ", recommended" } else { "" };
         println!("{} ({}{mark})", v.spec, human(v.bytes));
         if !v.fit.reason.is_empty() {
-            println!("  {:<8} {}", "memory", v.fit.reason);
+            println!("  {:<8} about {}", "memory", human(v.fit.memory));
+            println!("  {:<8} {}", "fit", v.fit.reason);
         }
         for d in &v.decisions {
             let answer = match d.state {

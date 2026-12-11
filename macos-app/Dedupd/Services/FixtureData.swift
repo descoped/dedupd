@@ -138,10 +138,31 @@ enum FixtureData {
             tags: formats + ["text-generation", "conversational", "license:\(license)"],
             downloads: downloads,
             likes: likes,
-            lastModified: "2026-10-28T09:12:44.000Z",
-            createdAt: "2026-07-31T16:02:10.000Z",
+            lastModified: day(5 + seed(repo) % 90),
+            createdAt: day(120 + seed(repo) % 400),
             usedStorage: nil
         )
+    }
+
+    /// A number that is the same for a repository on every run, so its dates
+    /// and revision differ from other repositories' and never change.
+    private static func seed(_ repo: String) -> UInt64 {
+        repo.utf8.reduce(14_695_981_039_346_656_037) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+    }
+
+    /// The commit a repository's `main` is at.
+    static func revision(of repo: String) -> String {
+        if repo == smolGGUF {
+            return commit("09816acd5d99")
+        }
+        let hex = String(seed(repo), radix: 16)
+        return commit(String(repeating: "0", count: max(0, 12 - hex.count)) + hex.prefix(12))
+    }
+
+    /// A day some number of days before the canned daemon's "now".
+    private static func day(_ daysAgo: UInt64) -> String {
+        let date = Date(timeIntervalSince1970: 1_793_800_000 - Double(daysAgo) * 86_400)
+        return date.formatted(.iso8601)
     }
 
     static func commit(_ short: String) -> String {
