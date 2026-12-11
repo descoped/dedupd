@@ -294,6 +294,7 @@ private struct HubVariantRow: View {
     var body: some View {
         HStack(spacing: 8) {
             VariantLabel(variant: variant, detail: variant.hubDetail)
+                .layoutPriority(1)
             Spacer(minLength: 8)
             action
         }

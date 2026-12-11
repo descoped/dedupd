@@ -19,9 +19,10 @@ enum DiscoverColumn: CaseIterable {
 
     /// The narrowest the other columns are drawn.
     static let favoriteWidth: CGFloat = 18
-    static let modelMinimum: CGFloat = 180
+    static let modelMinimum: CGFloat = 170
     static let installedMinimum: CGFloat = 80
-    static let updatedMinimum: CGFloat = 80
+    /// Room for "11 months ago".
+    static let updatedMinimum: CGFloat = 92
 
     /// What the table puts around each column.
     private static let space: CGFloat = 17

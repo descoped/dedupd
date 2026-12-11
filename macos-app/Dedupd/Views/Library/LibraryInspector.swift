@@ -335,6 +335,7 @@ private struct LocalVariantRow: View {
     var body: some View {
         HStack(spacing: 8) {
             VariantLabel(variant: variant, detail: variant.libraryDetail(archived: archived))
+                .layoutPriority(1)
             Spacer()
             AppBadges(apps: variant.placedIn, none: "")
             if !variant.canActivate, !archived {

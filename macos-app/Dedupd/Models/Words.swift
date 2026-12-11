@@ -112,20 +112,19 @@ extension Variant {
         return storedBytes == 0 ? "not on this Mac" : "\(ByteFormat.string(storedBytes)) stored"
     }
 
-    /// Size, memory and where it is, for the Library:
-    /// "105.45 MB · needs about 131.81 MB memory · stored".
+    /// Size and where they are, for the Library: "105.45 MB · stored".
     func libraryDetail(archived: Bool) -> String {
-        (sizeWords + [storedWords(archived: archived)]).joined(separator: " · ")
+        "\(ByteFormat.string(bytes)) · \(storedWords(archived: archived))"
     }
 
-    private var sizeWords: [String] {
-        [ByteFormat.string(bytes)] + (fit.memoryAbout.map { ["needs \($0) memory"] } ?? [])
+    /// "Needs about 131.81 MB of memory", when the size is known.
+    var memoryLine: String? {
+        fit.memoryAbout.map { "Needs \($0) of memory" }
     }
 
-    /// Size, memory and where it already is, for Discover:
-    /// "105.45 MB · needs about 131.81 MB memory · in Bionic".
+    /// Size and where it already is, for Discover: "105.45 MB · in Bionic".
     var hubDetail: String {
-        var parts = sizeWords
+        var parts = [ByteFormat.string(bytes)]
         if !placedIn.isEmpty {
             parts.append("in " + ListFormatter.localizedString(byJoining: placedIn.map(\.shortTitle)))
         } else if canActivate {
