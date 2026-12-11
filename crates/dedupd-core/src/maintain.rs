@@ -338,7 +338,7 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
         store.remove_everywhere(&blob.sha256)
     };
     let mut freed = 0;
-    // An archive whose disk is away: the orphans' local copies go, and
+    // An archive whose disk is away: the orphans' other copies go, and
     // their records stay, so a later `gc` with every disk attached still
     // knows of the copies there and removes them.
     let archives = store.archives();
@@ -359,10 +359,10 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
                 db.delete_blob(&blob.sha256)?;
             }
         }
-        if !archive_away {
-            for archive in &archives {
-                let _ = fs::remove_file(archive.home.blob_path(&blob.sha256));
-            }
+        // After the record or the store's copy is gone, so that a backup
+        // that was copying the file removes its own copy (`archive::sync`).
+        for archive in &archives {
+            let _ = fs::remove_file(archive.home.blob_path(&blob.sha256));
         }
     }
     // The local copy of a file to offload goes only once the archive disk's

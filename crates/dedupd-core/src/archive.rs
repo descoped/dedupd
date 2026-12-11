@@ -81,13 +81,21 @@ pub fn sync(
             continue;
         }
         if !in_store {
-            report.failed.push((
-                blob.sha256.clone(),
-                "missing from the store and from the archive".into(),
-            ));
+            // A record kept only for a copy on a disk that is away has
+            // nothing to back up.
+            if lock(db).is_wanted(&blob.sha256)? {
+                report.failed.push((
+                    blob.sha256.clone(),
+                    "missing from the store and from the archive".into(),
+                ));
+            }
             continue;
         }
-        match copy_in(store, archive, &blob.sha256, false) {
+        let copied = copy_in(store, archive, &blob.sha256, false);
+        if drop_deleted(db, store, &blob.sha256, &dst)? {
+            continue;
+        }
+        match copied {
             Ok(()) => {
                 report.copied += 1;
                 report.copied_bytes += blob.size;
@@ -115,6 +123,27 @@ pub fn sync(
     }
     copy_database(db, store, archive)?;
     Ok(report)
+}
+
+/// A model deleted while its file was being copied: the store's copy is gone
+/// and nothing refers to it, so the copy just written goes too. True when it
+/// did. Asked under the database lock, which the removal holds, so either
+/// this sees the delete, or the delete comes later and removes the copy
+/// itself.
+fn drop_deleted(
+    db: &Mutex<Db>,
+    store: &Store,
+    sha256: &str,
+    copy: &std::path::Path,
+) -> Result<bool> {
+    let deleted = {
+        let db = lock(db);
+        store.find(sha256).is_none() && !db.is_wanted(sha256)?
+    };
+    if deleted {
+        let _ = fs::remove_file(copy);
+    }
+    Ok(deleted)
 }
 
 /// Put a consistent copy of the database on the archive, so that
@@ -768,4 +797,23 @@ fn restore_quietly(
     let db = lock(db);
     db.set_archived(db.known_repo(repo)?, None)?;
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_copy_that_finishes_after_a_delete_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path().join("home"));
+        let store = Store::open(&home).unwrap();
+        let db = Mutex::new(Db::open(&home.db_path()).unwrap());
+        let sha = "a".repeat(64);
+        // No record and no file in a store: deleted.
+        let copy = dir.path().join("copy");
+        fs::write(&copy, "x").unwrap();
+        assert!(drop_deleted(&db, &store, &sha, &copy).unwrap());
+        assert!(!copy.exists());
+    }
 }

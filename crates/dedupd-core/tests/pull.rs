@@ -1437,3 +1437,82 @@ async fn a_delete_does_nothing_when_an_app_file_changed() {
     }
     assert!(e.dirs.hf_cache.join("models--org--Repo-GGUF").is_dir());
 }
+
+/// With one archive's disk away, a delete still removes the copies in the
+/// archives that are attached, and what is left on record for the other is
+/// neither backed up again nor reported as missing.
+#[tokio::test]
+async fn a_delete_with_an_archive_away_clears_the_attached_ones() {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let trunk = dir.path().join("trunk");
+    fs::create_dir_all(&trunk).unwrap();
+    let near = Home::new(trunk.join("dedupd"));
+    let far = Home::new(dir.path().join("away").join("dedupd"));
+    let apps = dir.path().join("apps");
+    let e = engine(&home, &up.server.uri(), &apps, Some(near.clone()));
+    let archive = |name: &str, at: &Home, backup| dedupd_core::paths::Archive {
+        name: name.into(),
+        home: at.clone(),
+        backup,
+    };
+    e.store.set_archives(vec![
+        archive("Near", &near, true),
+        archive("Far", &far, false),
+    ]);
+    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+        .await
+        .unwrap();
+    archive::sync(&e.db, &e.store, &near, &mut |_, _| {}).unwrap();
+
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert_eq!(plan.away, ["Far"]);
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    for blob in &plan.remove {
+        assert!(!near.blob_path(&blob.sha256).exists());
+    }
+    let again = archive::sync(&e.db, &e.store, &near, &mut |_, _| {}).unwrap();
+    assert_eq!((again.copied, again.failed.len()), (0, 0));
+    let checked = maintain::verify(&e.db, &e.store, false, 2).unwrap();
+    assert!(checked.missing.is_empty(), "{:?}", checked.missing);
+}
+
+/// A backup that is copying while the model is deleted leaves no copy of it
+/// behind.
+#[tokio::test]
+async fn a_delete_during_a_backup_leaves_no_copy_behind() {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let trunk = dir.path().join("trunk");
+    fs::create_dir_all(&trunk).unwrap();
+    let archive_home = Home::new(trunk.join("dedupd"));
+    let apps = dir.path().join("apps");
+    let e = engine(&home, &up.server.uri(), &apps, Some(archive_home.clone()));
+    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+        .await
+        .unwrap();
+    for blob in e.db.lock().unwrap().all_blobs().unwrap() {
+        let _ = fs::remove_file(archive_home.blob_path(&blob.sha256));
+    }
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
+
+    let mut deleted = false;
+    let report = archive::sync(&e.db, &e.store, &archive_home, &mut |_, _| {
+        if !deleted {
+            delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+            deleted = true;
+        }
+    })
+    .unwrap();
+    assert!(deleted);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    for blob in &plan.remove {
+        assert!(
+            !archive_home.blob_path(&blob.sha256).exists(),
+            "{} stayed",
+            blob.sha256
+        );
+    }
+}

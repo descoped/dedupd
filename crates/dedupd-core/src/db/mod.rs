@@ -817,6 +817,18 @@ impl Db {
         )?)
     }
 
+    /// Whether the stored file is on record and something refers to it. A
+    /// file that is not wanted is not backed up: a delete or a clean-up may
+    /// have removed it a moment ago.
+    pub fn is_wanted(&self, sha256: &str) -> Result<bool> {
+        let known: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM blobs WHERE sha256 = ?1)",
+            [sha256],
+            |r| r.get(0),
+        )?;
+        Ok(known && !self.is_unreferenced(sha256)?)
+    }
+
     /// The stored files a repository's archived revisions, Ollama manifests
     /// and app files refer to, now or before.
     pub fn repo_blobs(&self, repo_id: i64) -> Result<Vec<BlobRow>> {
