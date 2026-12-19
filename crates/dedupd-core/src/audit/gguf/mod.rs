@@ -280,7 +280,7 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
             _ => skip_value(&mut r, ty, false)?,
         }
     }
-    if alignment < 8 || alignment % 8 != 0 || alignment > (1 << 20) {
+    if alignment < 8 || !alignment.is_multiple_of(8) || alignment > (1 << 20) {
         return Err(Unread::Odd("an alignment no real file has"));
     }
     let mut tensors_end = 0u64;
