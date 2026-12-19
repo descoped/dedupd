@@ -26,7 +26,7 @@ const FIRST_LOOK: u64 = 1 << 20;
 /// The model has findings that stop it: it is not downloaded unless the
 /// owner overrides, in the app.
 #[derive(Debug, thiserror::Error)]
-#[error("{} of the files of this model are not ordinary model files", findings.len())]
+#[error("{}", crate::audit::words::stopped(.findings))]
 pub struct Forbidden {
     pub findings: Vec<Finding>,
 }
@@ -47,9 +47,16 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
             .fetcher
             .resolve_url(&req.repo, &plan.snap.commit, &entry.path);
         findings.extend(
-            header_findings(engine, format, entry, stored, &url)
-                .await
-                .with_context(|| format!("looking at the start of {}", entry.path))?,
+            header_findings(
+                engine,
+                Some(format),
+                &entry.path,
+                Some(entry.size),
+                stored,
+                &url,
+            )
+            .await
+            .with_context(|| format!("looking at the start of {}", entry.path))?,
         );
     }
     if worst(&findings) == Some(Level::Forbidden) {
@@ -58,14 +65,15 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
     Ok(findings)
 }
 
-#[derive(Clone, Copy)]
-enum Format {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Format {
     Gguf,
     Safetensors,
 }
 
 impl Format {
-    fn of(path: &str) -> Option<Self> {
+    /// What a file's name says it is.
+    pub fn of(path: &str) -> Option<Self> {
         let lower = path.to_ascii_lowercase();
         if lower.ends_with(".gguf") {
             Some(Self::Gguf)
@@ -73,6 +81,95 @@ impl Format {
             Some(Self::Safetensors)
         } else {
             None
+        }
+    }
+
+    /// What the first bytes of a file say it is.
+    fn sniff(prefix: &[u8]) -> Option<Self> {
+        if prefix.starts_with(b"GGUF") {
+            return Some(Self::Gguf);
+        }
+        let len = u64::from_le_bytes(prefix.get(..8)?.try_into().ok()?);
+        (prefix.get(8) == Some(&b'{') && (2..=100_000_000).contains(&len))
+            .then_some(Self::Safetensors)
+    }
+}
+
+/// Judge one file for a front end that is about to hand it out: its name,
+/// then its header, from the store when `sha` is kept, otherwise by asking
+/// `url` for the first bytes. The format is the name's when `format` is
+/// given (a file named `.gguf` that is not one is a finding), and the
+/// bytes' otherwise. A file that is neither is not judged further. `size`
+/// is the file's, when it is known; the server's answer says it if not.
+pub async fn judge_file(
+    engine: &Arc<Engine>,
+    file: &str,
+    size: Option<u64>,
+    sha: Option<&str>,
+    url: &str,
+) -> Result<Vec<Finding>> {
+    let mut findings = listing::judge([file]);
+    let stored = match sha {
+        Some(sha) => {
+            let sha = sha.to_string();
+            blocking(engine, move |engine| Ok(engine.store.find(&sha))).await?
+        }
+        None => None,
+    };
+    findings.extend(header_findings(engine, Format::of(file), file, size, stored, url).await?);
+    Ok(findings)
+}
+
+async fn header_findings(
+    engine: &Arc<Engine>,
+    format: Option<Format>,
+    file: &str,
+    mut size: Option<u64>,
+    stored: Option<std::path::PathBuf>,
+    url: &str,
+) -> Result<Vec<Finding>> {
+    if size.is_none()
+        && let Some(path) = &stored
+    {
+        size = std::fs::metadata(path).ok().map(|m| m.len());
+    }
+    let mut asked = FIRST_LOOK.min(size.unwrap_or(FIRST_LOOK));
+    loop {
+        let (prefix, total) = match &stored {
+            Some(path) => {
+                let path = path.clone();
+                let bytes = tokio::task::spawn_blocking(move || read_start(&path, asked)).await??;
+                (bytes, size)
+            }
+            None => engine.fetcher.prefix_sized(url, asked).await?,
+        };
+        let size_now = size.or(total).unwrap_or(prefix.len() as u64);
+        let Some(format) = format.or_else(|| Format::sniff(&prefix)) else {
+            return Ok(Vec::new());
+        };
+        let judged = match format {
+            Format::Gguf => gguf::judge_prefix(&prefix, size_now, file),
+            Format::Safetensors => safetensors::judge_prefix(&prefix, size_now, file),
+        };
+        match judged {
+            Judged::Findings(findings, _) => return Ok(findings),
+            Judged::NeedMore => {
+                let next = match format {
+                    Format::Gguf => asked.saturating_mul(4).min(gguf::MAX_HEADER),
+                    Format::Safetensors => safetensors::needed(&prefix),
+                }
+                .min(size_now);
+                if next <= asked {
+                    return Ok(vec![Finding {
+                        level: Level::Caution,
+                        kind: Kind::HeaderNotUnderstood,
+                        file: file.to_string(),
+                        amount: 0,
+                    }]);
+                }
+                size = Some(size_now);
+                asked = next;
+            }
         }
     }
 }
@@ -103,48 +200,4 @@ fn read_start(path: &Path, n: u64) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     std::fs::File::open(path)?.take(n).read_to_end(&mut out)?;
     Ok(out)
-}
-
-async fn header_findings(
-    engine: &Arc<Engine>,
-    format: Format,
-    entry: &TreeEntry,
-    stored: Option<std::path::PathBuf>,
-    url: &str,
-) -> Result<Vec<Finding>> {
-    let file = entry.path.as_str();
-    let size = entry.size;
-    let mut asked = FIRST_LOOK.min(size);
-    loop {
-        let prefix = match &stored {
-            Some(path) => {
-                let path = path.clone();
-                tokio::task::spawn_blocking(move || read_start(&path, asked)).await??
-            }
-            None => engine.fetcher.prefix(url, asked).await?,
-        };
-        let judged = match format {
-            Format::Gguf => gguf::judge_prefix(&prefix, size, file),
-            Format::Safetensors => safetensors::judge_prefix(&prefix, size, file),
-        };
-        match judged {
-            Judged::Findings(findings, _) => return Ok(findings),
-            Judged::NeedMore => {
-                let next = match format {
-                    Format::Gguf => asked.saturating_mul(4).min(gguf::MAX_HEADER),
-                    Format::Safetensors => safetensors::needed(&prefix),
-                }
-                .min(size);
-                if next <= asked {
-                    return Ok(vec![Finding {
-                        level: Level::Caution,
-                        kind: Kind::HeaderNotUnderstood,
-                        file: file.to_string(),
-                        amount: 0,
-                    }]);
-                }
-                asked = next;
-            }
-        }
-    }
 }

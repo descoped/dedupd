@@ -75,7 +75,8 @@ impl Respond for Ranged {
         match spec {
             Some((a, b)) => {
                 let start: usize = a.parse().unwrap();
-                let end: usize = b.parse().unwrap_or(self.0.len() - 1);
+                // A range past the end is cut to it, as the Hub's CDN does.
+                let end: usize = b.parse().unwrap_or(self.0.len() - 1).min(self.0.len() - 1);
                 ResponseTemplate::new(206)
                     .insert_header(
                         "content-range",

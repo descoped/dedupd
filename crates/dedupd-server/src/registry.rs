@@ -243,6 +243,9 @@ async fn blob(server: &Arc<Server>, call: &Call, name: &str, digest: &str) -> Re
         };
     }
     if call.header(header::RANGE).is_none() {
+        if let Some(no) = refuses_layer(server, name, sha).await {
+            return no;
+        }
         return Response::builder()
             .status(StatusCode::TEMPORARY_REDIRECT)
             .header(
@@ -359,7 +362,25 @@ async fn refused(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Op
     }
 }
 
+/// What the audit says about a layer before any of it is handed out: a
+/// layer that is a GGUF or safetensors file is judged by its header. The
+/// small layers (the template, the parameters) are not model files.
+async fn refuses_layer(server: &Arc<Server>, name: &str, sha: &str) -> Option<Response> {
+    let url = if dedupd_core::names::is_repo_name(name) {
+        server.engine.fetcher.registry_blob_url(name, sha)
+    } else {
+        String::new()
+    };
+    let label = format!("the layer sha256:{}", sha.get(..12).unwrap_or(sha));
+    server
+        .refuses(format!("sha256:{sha}"), &label, None, Some(sha), &url)
+        .await
+}
+
 async fn send_blob(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Response {
+    if let Some(no) = refuses_layer(server, name, sha).await {
+        return no;
+    }
     let extra = [("docker-content-digest", format!("sha256:{sha}"))];
     // A gated or private model's layer is the Hub's to hand out: its sha256
     // is no secret, so holding the bytes is not reason enough to serve them.

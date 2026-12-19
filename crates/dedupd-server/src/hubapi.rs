@@ -553,6 +553,25 @@ pub(crate) async fn resolve(
         return head_response(entry, &extra);
     }
 
+    // What the audit says about the file, before any of it is handed out.
+    let url = server
+        .engine
+        .fetcher
+        .resolve_url(repo, &found.snap.commit, &path);
+    let key = format!("{repo}@{}/{path}", found.snap.commit);
+    if let Some(no) = server
+        .refuses(
+            key,
+            &path,
+            Some(entry.size),
+            entry.lfs_sha256.as_deref(),
+            &url,
+        )
+        .await
+    {
+        return no;
+    }
+
     // In the store, or on the archive disk?
     let asked = entry.clone();
     let known = server
@@ -575,10 +594,6 @@ pub(crate) async fn resolve(
         );
     }
 
-    let url = server
-        .engine
-        .fetcher
-        .resolve_url(repo, &found.snap.commit, &path);
     let Some(sha) = &entry.lfs_sha256 else {
         return fetch_small(server, call, entry, &url, &extra).await;
     };

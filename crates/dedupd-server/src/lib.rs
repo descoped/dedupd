@@ -74,6 +74,10 @@ pub struct Server {
     pub(crate) favorites: favorites::State,
     /// What the Hub said yes to lately, for layers that are not open to all.
     pub(crate) permits: registry::Permits,
+    /// What the audit found in files the front ends are asked for, by the
+    /// file's key, so a file is looked at once. Only findings that stop a
+    /// model are kept; a clean file is an empty list.
+    audits: Mutex<HashMap<String, Vec<dedupd_api::audit::Finding>>>,
     /// Seconds since the epoch when this daemon started.
     pub started_at: i64,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
@@ -116,6 +120,7 @@ impl Server {
             started_at: epoch(),
             favorites: Default::default(),
             permits: Default::default(),
+            audits: Default::default(),
             shutdown: CancellationToken::new(),
             restart: AtomicBool::new(false),
         });
@@ -305,6 +310,56 @@ impl Call {
         } else {
             body.into()
         }
+    }
+}
+
+impl Server {
+    /// Whether the audit stops this file from being handed out to an app:
+    /// its name, then its header, from the store or by asking `url` for the
+    /// first bytes. `Some` is the answer to give (403 with the reason).
+    /// A file that cannot be looked at is not held back here: the same
+    /// request upstream would fail too, and a refusal is for what was seen.
+    pub(crate) async fn refuses(
+        &self,
+        key: String,
+        file: &str,
+        size: Option<u64>,
+        sha: Option<&str>,
+        url: &str,
+    ) -> Option<Response> {
+        let known = held(&self.audits).get(&key).cloned();
+        let findings = match known {
+            Some(findings) => findings,
+            None => {
+                let looked =
+                    dedupd_core::pull::preflight::judge_file(&self.engine, file, size, sha, url)
+                        .await;
+                let findings = match looked {
+                    Ok(all) => all
+                        .into_iter()
+                        .filter(|f| f.level == dedupd_api::audit::Level::Forbidden)
+                        .collect::<Vec<_>>(),
+                    Err(e) => {
+                        if !url.is_empty() {
+                            eprintln!("dedupd: {file} could not be looked at: {e:#}");
+                        }
+                        return None;
+                    }
+                };
+                let mut audits = held(&self.audits);
+                if audits.len() > 4096 {
+                    audits.clear();
+                }
+                audits.insert(key, findings.clone());
+                findings
+            }
+        };
+        (!findings.is_empty()).then(|| {
+            plain(
+                StatusCode::FORBIDDEN,
+                dedupd_core::audit::words::stopped(&findings),
+            )
+        })
     }
 }
 

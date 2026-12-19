@@ -51,7 +51,17 @@ async fn fixture_with_archive() -> Fixture {
 }
 
 async fn fixture_with(archive: bool, token: Option<&str>) -> Fixture {
-    let weights = common::gguf(300_000);
+    fixture_built(archive, token, 0).await
+}
+
+/// The fixture whose weights have `slack` bytes after their last tensor.
+async fn fixture_with_slack(slack: usize) -> Fixture {
+    fixture_built(false, None, slack).await
+}
+
+async fn fixture_built(archive: bool, token: Option<&str>, slack: usize) -> Fixture {
+    let mut weights = common::gguf(300_000);
+    weights.extend(vec![0xAAu8; slack]);
     let config = b"{\"a\":1}\n".to_vec();
     let ollama_config = b"{\"model_format\":\"gguf\"}".to_vec();
     let template: Vec<u8> = (0..5000u32).map(|i| (i % 97) as u8).collect();
@@ -564,7 +574,8 @@ async fn hub_client_download_sequence_then_offline() {
     assert_eq!(big.status(), 200);
     assert_eq!(big.bytes().await.unwrap(), fx.weights);
     wait_for_store(&fx, &weights_sha).await;
-    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 1);
+    // The audit's look at the start of the file, and the download.
+    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 2);
 
     // From now on the store answers, ranges included.
     let part = fx
@@ -580,7 +591,8 @@ async fn hub_client_download_sequence_then_offline() {
         format!("bytes 10-19/{}", fx.weights.len()).as_str()
     );
     assert_eq!(part.bytes().await.unwrap(), fx.weights[10..20]);
-    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 1);
+    // Still the audit's look and the download: the store answered.
+    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 2);
 
     // The repository is removed upstream. Everything a client needs for the
     // archived model still works; anything else gets the Hub's own error.
@@ -2397,4 +2409,60 @@ async fn a_model_is_deleted_through_the_daemon() {
     assert_eq!(activity["entries"][0]["action"], "delete", "{activity}");
     let (code, gone) = control(&fx, "POST", "delete", Some(go)).await;
     assert!(code >= 400, "{gone}");
+}
+
+#[tokio::test]
+async fn a_file_with_bytes_after_its_tensors_is_not_handed_out_by_either_front_end() {
+    let fx = fixture_with_slack(64).await;
+
+    // The Hub route.
+    let got = fx
+        .http
+        .get(format!("{}/{REPO}/resolve/main/model.gguf", fx.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 403);
+    let words = got.text().await.unwrap();
+    assert!(
+        words.starts_with("Not downloaded: model.gguf has 64 bytes"),
+        "{words}"
+    );
+
+    // The Ollama registry's layer, with and without a range.
+    let sha = sha256(&fx.weights);
+    let layer = format!("{}/v2/{REPO}/blobs/sha256:{sha}", fx.base);
+    assert_eq!(fx.http.get(&layer).send().await.unwrap().status(), 403);
+    let ranged = fx
+        .http
+        .get(&layer)
+        .header("range", "bytes=0-99")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ranged.status(), 403);
+
+    // The other files are served as before, and nothing was kept.
+    let small = fx
+        .http
+        .get(format!(
+            "{}/{REPO}/resolve/{COMMIT}/sub/config.json",
+            fx.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(small.status(), 200);
+    assert!(!fx.server.engine.store.contains(&sha));
+}
+
+#[tokio::test]
+async fn a_clean_file_is_handed_out_and_looked_at_once() {
+    let fx = fixture().await;
+    let url = format!("{}/{REPO}/resolve/main/model.gguf", fx.base);
+    for _ in 0..2 {
+        let got = fx.http.get(&url).send().await.unwrap();
+        assert_eq!(got.status(), 200);
+        assert_eq!(got.bytes().await.unwrap().len(), fx.weights.len());
+    }
 }
