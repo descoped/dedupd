@@ -15,3 +15,6 @@ pub mod template;
 pub mod words;
 
 pub use dedupd_api::audit::{Finding, Kind, Level, worst};
+
+#[cfg(test)]
+mod robust;
