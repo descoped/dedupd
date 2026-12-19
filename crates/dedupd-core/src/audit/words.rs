@@ -26,6 +26,21 @@ pub fn sentence(f: &Finding) -> String {
         Kind::CodeFile => format!("{file} is code that a loader may run"),
         Kind::PickleWeights => format!("{file} loads by running code (pickle)"),
         Kind::ArchiveFile => format!("{file} is an archive, with files nobody has listed"),
+        Kind::TemplateCommand => {
+            format!("The chat template in {file} names a command to run")
+        }
+        Kind::TemplateCodeAccess => {
+            format!("The chat template in {file} reaches into the template engine's objects")
+        }
+        Kind::TemplateInstruction => {
+            format!(
+                "The chat template in {file} gives the model an order that is not about the conversation"
+            )
+        }
+        Kind::TemplateUrl => format!("The chat template in {file} holds a web address"),
+        Kind::TemplateEncoded => {
+            format!("The chat template in {file} holds a long run of encoded data")
+        }
     }
 }
 

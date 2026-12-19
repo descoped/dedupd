@@ -11,6 +11,7 @@
 pub mod gguf;
 pub mod listing;
 pub mod safetensors;
+pub mod template;
 pub mod words;
 
 pub use dedupd_api::audit::{Finding, Kind, Level, worst};

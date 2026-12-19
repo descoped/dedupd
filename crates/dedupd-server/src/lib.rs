@@ -326,21 +326,47 @@ impl Server {
         size: Option<u64>,
         sha: Option<&str>,
         url: &str,
+        sniff: bool,
+    ) -> Option<Response> {
+        let look =
+            dedupd_core::pull::preflight::judge_file(&self.engine, file, size, sha, url, sniff);
+        self.refusal(key, file, !url.is_empty(), look).await
+    }
+
+    /// The same for the template layer of an Ollama manifest.
+    pub(crate) async fn refuses_template(
+        &self,
+        key: String,
+        label: &str,
+        sha: &str,
+        url: &str,
+    ) -> Option<Response> {
+        let look =
+            dedupd_core::pull::preflight::judge_template_layer(&self.engine, label, sha, url);
+        self.refusal(key, label, true, look).await
+    }
+
+    /// The answer for what a look found, kept by `key` so a file is looked
+    /// at once. Only findings that stop a model count; a look that fails is
+    /// said in the log (when `say`) and holds nothing back.
+    async fn refusal(
+        &self,
+        key: String,
+        file: &str,
+        say: bool,
+        look: impl std::future::Future<Output = anyhow::Result<Vec<dedupd_api::audit::Finding>>>,
     ) -> Option<Response> {
         let known = held(&self.audits).get(&key).cloned();
         let findings = match known {
             Some(findings) => findings,
             None => {
-                let looked =
-                    dedupd_core::pull::preflight::judge_file(&self.engine, file, size, sha, url)
-                        .await;
-                let findings = match looked {
+                let findings = match look.await {
                     Ok(all) => all
                         .into_iter()
                         .filter(|f| f.level == dedupd_api::audit::Level::Forbidden)
                         .collect::<Vec<_>>(),
                     Err(e) => {
-                        if !url.is_empty() {
+                        if say {
                             eprintln!("dedupd: {file} could not be looked at: {e:#}");
                         }
                         return None;

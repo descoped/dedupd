@@ -7467,6 +7467,30 @@ public enum Kind: Equatable, Hashable, CaseIterable {
      * listed.
      */
     case archiveFile
+    /**
+     * A chat template that names a command to run (a shell, PowerShell, a
+     * downloader). The template is text the model is shown with every
+     * conversation; a command in it is an instruction to run it.
+     */
+    case templateCommand
+    /**
+     * A chat template that reaches into the template engine's objects
+     * (`__class__`, `os.`, `eval`), as an attack on the engine does.
+     */
+    case templateCodeAccess
+    /**
+     * A chat template that gives the model an order that is not about the
+     * conversation ("system directive", "ignore previous").
+     */
+    case templateInstruction
+    /**
+     * A chat template that holds a web address.
+     */
+    case templateUrl
+    /**
+     * A chat template that holds a long run of encoded data.
+     */
+    case templateEncoded
 
 
 
@@ -7505,6 +7529,16 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         case 8: return .pickleWeights
         
         case 9: return .archiveFile
+        
+        case 10: return .templateCommand
+        
+        case 11: return .templateCodeAccess
+        
+        case 12: return .templateInstruction
+        
+        case 13: return .templateUrl
+        
+        case 14: return .templateEncoded
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -7548,6 +7582,26 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         
         case .archiveFile:
             writeInt(&buf, Int32(9))
+        
+        
+        case .templateCommand:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .templateCodeAccess:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .templateInstruction:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .templateUrl:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .templateEncoded:
+            writeInt(&buf, Int32(14))
         
         }
     }

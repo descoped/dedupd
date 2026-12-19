@@ -38,6 +38,16 @@ extension Finding {
             "\(file) loads by running code (pickle)."
         case .archiveFile:
             "\(file) is an archive, with files nobody has listed."
+        case .templateCommand:
+            "The chat template in \(file) names a command to run."
+        case .templateCodeAccess:
+            "The chat template in \(file) reaches into the template engine's objects."
+        case .templateInstruction:
+            "The chat template in \(file) gives the model an order that is not about the conversation."
+        case .templateUrl:
+            "The chat template in \(file) holds a web address."
+        case .templateEncoded:
+            "The chat template in \(file) holds a long run of encoded data."
         }
     }
 }

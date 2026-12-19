@@ -566,6 +566,7 @@ pub(crate) async fn resolve(
             Some(entry.size),
             entry.lfs_sha256.as_deref(),
             &url,
+            false,
         )
         .await
     {

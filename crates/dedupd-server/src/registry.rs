@@ -120,7 +120,13 @@ async fn manifest(server: &Arc<Server>, call: &Call, name: &str, tag: &str) -> R
         let Ok(body) = resp.text().await else {
             return unreachable("the manifest was cut short");
         };
-        if Manifest::parse(&body).is_ok() {
+        if let Ok(parsed) = Manifest::parse(&body) {
+            // The template layer is what Ollama shows the model with every
+            // conversation: it is looked at before the manifest is kept or
+            // handed out.
+            if let Some(no) = refuses_template_of(server, name, &parsed).await {
+                return no;
+            }
             let kept = (
                 name.to_string(),
                 tag.to_string(),
@@ -362,6 +368,32 @@ async fn refused(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Op
     }
 }
 
+/// What the audit says about the template layer of a manifest.
+async fn refuses_template_of(
+    server: &Arc<Server>,
+    name: &str,
+    manifest: &Manifest,
+) -> Option<Response> {
+    if !dedupd_core::names::is_repo_name(name) {
+        return None;
+    }
+    for layer in &manifest.layers {
+        if layer.media_type != "application/vnd.ollama.image.template" {
+            continue;
+        }
+        let Ok(sha) = layer.sha256() else { continue };
+        let url = server.engine.fetcher.registry_blob_url(name, sha);
+        let label = format!("{name}'s template");
+        if let Some(no) = server
+            .refuses_template(format!("template:{sha}"), &label, sha, &url)
+            .await
+        {
+            return Some(no);
+        }
+    }
+    None
+}
+
 /// What the audit says about a layer before any of it is handed out: a
 /// layer that is a GGUF or safetensors file is judged by its header. The
 /// small layers (the template, the parameters) are not model files.
@@ -373,7 +405,7 @@ async fn refuses_layer(server: &Arc<Server>, name: &str, sha: &str) -> Option<Re
     };
     let label = format!("the layer sha256:{}", sha.get(..12).unwrap_or(sha));
     server
-        .refuses(format!("sha256:{sha}"), &label, None, Some(sha), &url)
+        .refuses(format!("sha256:{sha}"), &label, None, Some(sha), &url, true)
         .await
 }
 

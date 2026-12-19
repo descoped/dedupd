@@ -12,7 +12,7 @@
 
 use super::{Plan, PullRequest};
 use crate::audit::gguf::{self, Judged};
-use crate::audit::{Finding, Kind, Level, listing, safetensors, worst};
+use crate::audit::{Finding, Kind, Level, listing, safetensors, template, worst};
 use crate::engine::{Engine, blocking};
 use crate::hub::TreeEntry;
 use anyhow::{Context, Result};
@@ -36,9 +36,10 @@ pub struct Forbidden {
 pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Result<Vec<Finding>> {
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
     for entry in &plan.entries {
-        let Some(format) = Format::of(&entry.path) else {
+        let format = Format::of(&entry.path);
+        if format.is_none() && !is_template_file(&entry.path) {
             continue;
-        };
+        }
         let stored = stored_copy(engine, entry).await?;
         if stored.is_none() && req.offline {
             continue;
@@ -46,18 +47,13 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
         let url = engine
             .fetcher
             .resolve_url(&req.repo, &plan.snap.commit, &entry.path);
-        findings.extend(
-            header_findings(
-                engine,
-                Some(format),
-                &entry.path,
-                Some(entry.size),
-                stored,
-                &url,
-            )
-            .await
-            .with_context(|| format!("looking at the start of {}", entry.path))?,
-        );
+        let (path, size) = (&entry.path, Some(entry.size));
+        let looked = if format.is_some() {
+            header_findings(engine, format, path, size, stored, &url).await
+        } else {
+            template_findings(engine, path, size, stored, &url).await
+        };
+        findings.extend(looked.with_context(|| format!("looking at {path}"))?);
     }
     if worst(&findings) == Some(Level::Forbidden) {
         return Err(Forbidden { findings }.into());
@@ -101,12 +97,15 @@ impl Format {
 /// given (a file named `.gguf` that is not one is a finding), and the
 /// bytes' otherwise. A file that is neither is not judged further. `size`
 /// is the file's, when it is known; the server's answer says it if not.
+/// `sniff` asks for a look at the bytes of a file whose name says nothing
+/// (a layer of the registry).
 pub async fn judge_file(
     engine: &Arc<Engine>,
     file: &str,
     size: Option<u64>,
     sha: Option<&str>,
     url: &str,
+    sniff: bool,
 ) -> Result<Vec<Finding>> {
     let mut findings = listing::judge([file]);
     let stored = match sha {
@@ -116,7 +115,12 @@ pub async fn judge_file(
         }
         None => None,
     };
-    findings.extend(header_findings(engine, Format::of(file), file, size, stored, url).await?);
+    let format = Format::of(file);
+    if format.is_some() || sniff {
+        findings.extend(header_findings(engine, format, file, size, stored, url).await?);
+    } else if is_template_file(file) {
+        findings.extend(template_findings(engine, file, size, stored, url).await?);
+    }
     Ok(findings)
 }
 
@@ -152,7 +156,12 @@ async fn header_findings(
             Format::Safetensors => safetensors::judge_prefix(&prefix, size_now, file),
         };
         match judged {
-            Judged::Findings(findings, _) => return Ok(findings),
+            Judged::Findings(mut findings, layout) => {
+                if let Some(text) = layout.and_then(|l| l.template) {
+                    findings.extend(template::judge(&text, file));
+                }
+                return Ok(findings);
+            }
             Judged::NeedMore => {
                 let next = match format {
                     Format::Gguf => asked.saturating_mul(4).min(gguf::MAX_HEADER),
@@ -200,4 +209,70 @@ fn read_start(path: &Path, n: u64) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     std::fs::File::open(path)?.take(n).read_to_end(&mut out)?;
     Ok(out)
+}
+
+/// The files that hold a chat template.
+fn is_template_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    matches!(
+        name,
+        "tokenizer_config.json" | "chat_template.json" | "chat_template.jinja"
+    )
+}
+
+/// What the chat templates in a file say. A file longer than a template can
+/// be is not read.
+async fn template_findings(
+    engine: &Arc<Engine>,
+    file: &str,
+    size: Option<u64>,
+    stored: Option<std::path::PathBuf>,
+    url: &str,
+) -> Result<Vec<Finding>> {
+    let cap = template::MAX_LEN as u64;
+    if size.is_some_and(|n| n > cap) {
+        return Ok(Vec::new());
+    }
+    let bytes = match stored {
+        Some(path) => tokio::task::spawn_blocking(move || read_start(&path, cap + 1)).await??,
+        None => engine.fetcher.prefix(url, cap + 1).await?,
+    };
+    if bytes.len() as u64 > cap {
+        return Ok(Vec::new());
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let templates = if file.ends_with(".jinja") {
+        vec![text.into_owned()]
+    } else {
+        template::templates_in_json(&text)
+    };
+    Ok(templates
+        .iter()
+        .flat_map(|t| template::judge(t, file))
+        .collect())
+}
+
+/// Judge the template layer of an Ollama manifest: the text Ollama shows
+/// the model with every conversation, which Hugging Face makes from the
+/// repository's own template. Read from the store when `sha` is kept,
+/// otherwise from `url`. A layer too long to be a template is not read.
+pub async fn judge_template_layer(
+    engine: &Arc<Engine>,
+    label: &str,
+    sha: &str,
+    url: &str,
+) -> Result<Vec<Finding>> {
+    let cap = template::MAX_LEN as u64;
+    let kept = {
+        let sha = sha.to_string();
+        blocking(engine, move |engine| Ok(engine.store.find(&sha))).await?
+    };
+    let bytes = match kept {
+        Some(path) => tokio::task::spawn_blocking(move || read_start(&path, cap + 1)).await??,
+        None => engine.fetcher.prefix(url, cap + 1).await?,
+    };
+    if bytes.len() as u64 > cap {
+        return Ok(Vec::new());
+    }
+    Ok(template::judge(&String::from_utf8_lossy(&bytes), label))
 }

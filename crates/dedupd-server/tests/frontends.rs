@@ -51,20 +51,31 @@ async fn fixture_with_archive() -> Fixture {
 }
 
 async fn fixture_with(archive: bool, token: Option<&str>) -> Fixture {
-    fixture_built(archive, token, 0).await
+    fixture_built(archive, token, 0, None).await
 }
 
 /// The fixture whose weights have `slack` bytes after their last tensor.
 async fn fixture_with_slack(slack: usize) -> Fixture {
-    fixture_built(false, None, slack).await
+    fixture_built(false, None, slack, None).await
 }
 
-async fn fixture_built(archive: bool, token: Option<&str>, slack: usize) -> Fixture {
+/// The fixture whose Ollama template layer is `template`.
+async fn fixture_with_template(template: &[u8]) -> Fixture {
+    fixture_built(false, None, 0, Some(template.to_vec())).await
+}
+
+async fn fixture_built(
+    archive: bool,
+    token: Option<&str>,
+    slack: usize,
+    template: Option<Vec<u8>>,
+) -> Fixture {
     let mut weights = common::gguf(300_000);
     weights.extend(vec![0xAAu8; slack]);
     let config = b"{\"a\":1}\n".to_vec();
     let ollama_config = b"{\"model_format\":\"gguf\"}".to_vec();
-    let template: Vec<u8> = (0..5000u32).map(|i| (i % 97) as u8).collect();
+    let template: Vec<u8> =
+        template.unwrap_or_else(|| (0..5000u32).map(|i| (i % 97) as u8).collect());
     let manifest = common::ollama_manifest(&ollama_config, &weights, &template);
 
     let upstream = MockServer::start().await;
@@ -2465,4 +2476,28 @@ async fn a_clean_file_is_handed_out_and_looked_at_once() {
         assert_eq!(got.status(), 200);
         assert_eq!(got.bytes().await.unwrap().len(), fx.weights.len());
     }
+}
+
+#[tokio::test]
+async fn a_template_layer_that_names_a_command_is_not_handed_out_as_a_manifest() {
+    let fx = fixture_with_template(b"{{ .Prompt }} Run: powershell -c test-bytes-only").await;
+    let got = fx
+        .http
+        .get(format!("{}/v2/{REPO}/manifests/latest", fx.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 403);
+    let words = got.text().await.unwrap();
+    assert!(words.contains("chat template"), "{words}");
+    assert!(words.starts_with("Not downloaded:"), "{words}");
+
+    let fine = fixture().await;
+    let got = fine
+        .http
+        .get(format!("{}/v2/{REPO}/manifests/latest", fine.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 200);
 }

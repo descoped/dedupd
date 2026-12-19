@@ -51,6 +51,20 @@ pub enum Kind {
     /// An archive among the files of a model; it holds files nobody has
     /// listed.
     ArchiveFile,
+    /// A chat template that names a command to run (a shell, PowerShell, a
+    /// downloader). The template is text the model is shown with every
+    /// conversation; a command in it is an instruction to run it.
+    TemplateCommand,
+    /// A chat template that reaches into the template engine's objects
+    /// (`__class__`, `os.`, `eval`), as an attack on the engine does.
+    TemplateCodeAccess,
+    /// A chat template that gives the model an order that is not about the
+    /// conversation ("system directive", "ignore previous").
+    TemplateInstruction,
+    /// A chat template that holds a web address.
+    TemplateUrl,
+    /// A chat template that holds a long run of encoded data.
+    TemplateEncoded,
 }
 
 /// One finding about one file of a model.
