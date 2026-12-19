@@ -9,7 +9,7 @@ struct JobActionButtons: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(job.actions, id: \.self) { action in
+            ForEach(job.panelActions, id: \.self) { action in
                 Button(action.title, systemImage: action.symbol) {
                     Task { await daemon.act(action, on: job) }
                 }

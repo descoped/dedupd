@@ -12,6 +12,9 @@ enum FixtureScenario: String, CaseIterable, Sendable {
     /// asked from a terminal to use only what is kept and a small file is
     /// not.
     case stoppedActivation
+    /// The running daemon with a download that the audit refused before it
+    /// fetched any weights.
+    case refusedDownload
     /// No daemon answers.
     case notRunning
 }
@@ -51,6 +54,7 @@ actor FixtureDaemonClient: DaemonClient {
         jobs = switch scenario {
         case .downloading: FixtureData.jobs
         case .stoppedActivation: [FixtureData.stoppedActivation]
+        case .refusedDownload: [FixtureData.refusedDownload]
         default: []
         }
     }

@@ -162,9 +162,16 @@ extension Job {
     /// limit lets it fetch what is missing.
     var canFetchOnline: Bool { state == .needsAttention && offline }
 
+    /// The audit found something no ordinary model has, and the job was
+    /// stopped before it downloaded anything.
+    var isForbidden: Bool { findings.hasForbidden }
+
     /// What the daemon allows, less the plain Try Again where it would stop
-    /// the same way (the job was asked to use only what is kept).
-    var panelActions: [JobAction] { actions.filter { !($0 == .retry && canFetchOnline) } }
+    /// the same way (the job was asked to use only what is kept, or the
+    /// audit refused the model).
+    var panelActions: [JobAction] {
+        actions.filter { !($0 == .retry && (canFetchOnline || isForbidden)) }
+    }
 
     /// What the button that asks again without the limit says.
     var fetchOnlineTitle: String { isActivation ? "Fetch and Activate" : "Try Again Online" }
@@ -198,11 +205,13 @@ extension Job {
     /// The row's symbol: a finished job that an app did not take is marked,
     /// so it does not pass for a success.
     var symbol: String {
-        missed.isEmpty ? state.symbol : "exclamationmark.circle.fill"
+        if isForbidden { return "nosign" }
+        return missed.isEmpty ? state.symbol : "exclamationmark.circle.fill"
     }
 
     var tint: Color {
-        missed.isEmpty ? state.tint : .orange
+        if isForbidden { return .red }
+        return missed.isEmpty ? state.tint : .orange
     }
 
     /// "Bionic and Ollama", or "the store only".
