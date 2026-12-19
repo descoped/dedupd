@@ -268,6 +268,11 @@ private struct MenuDownloads: View {
 private struct MenuDownloadRow: View {
     let job: Job
 
+    @Environment(DaemonStore.self) private var daemon
+    /// A button was pressed and the daemon has not answered yet; a second
+    /// press would ask for the same twice.
+    @State private var busy = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
@@ -285,10 +290,48 @@ private struct MenuDownloadRow: View {
             Text(job.state == .downloading ? "\(job.progressText) · \(job.statusText)" : job.statusText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                // A stopped job's reason is read whole: it says what to do.
+                .lineLimit(job.state == .needsAttention ? 5 : 2)
+                .fixedSize(horizontal: false, vertical: job.state == .needsAttention)
+            if job.state == .needsAttention {
+                actions
+            }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: job.state == .needsAttention ? .contain : .ignore)
         .accessibilityLabel("\(job.model): \(job.state.title), \(job.progressText)")
         .accessibilityIdentifier("download-progress")
+    }
+
+    /// What the owner can do about a job that stopped, as buttons: ask again
+    /// without the limit that stopped it, or what the daemon allows.
+    private var actions: some View {
+        HStack(spacing: 6) {
+            if job.canFetchOnline {
+                Button(job.fetchOnlineTitle) {
+                    press { await daemon.fetchOnline(job) }
+                }
+                .buttonStyle(.borderedProminent)
+                .help("Ask again, and let dedupd fetch what is missing from Hugging Face")
+                .accessibilityIdentifier("fetch-online-\(job.id)")
+            }
+            ForEach(job.panelActions, id: \.self) { action in
+                Button(action.title) {
+                    press { await daemon.act(action, on: job) }
+                }
+                .help(action.help(activation: job.isActivation))
+                .accessibilityIdentifier("\(action.name)-\(job.id)")
+            }
+        }
+        .controlSize(.small)
+        .disabled(busy)
+        .padding(.top, 2)
+    }
+
+    private func press(_ work: @escaping () async -> Void) {
+        busy = true
+        Task {
+            await work()
+            busy = false
+        }
     }
 }

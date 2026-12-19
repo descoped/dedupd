@@ -8,6 +8,10 @@ enum FixtureScenario: String, CaseIterable, Sendable {
     /// The same daemon in the middle of a download, with one that needs
     /// attention and one that is done.
     case downloading
+    /// The running daemon with an activation that stopped, because it was
+    /// asked from a terminal to use only what is kept and a small file is
+    /// not.
+    case stoppedActivation
     /// No daemon answers.
     case notRunning
 }
@@ -44,7 +48,11 @@ actor FixtureDaemonClient: DaemonClient {
 
     init(scenario: FixtureScenario) {
         self.scenario = scenario
-        jobs = scenario == .downloading ? FixtureData.jobs : []
+        jobs = switch scenario {
+        case .downloading: FixtureData.jobs
+        case .stoppedActivation: [FixtureData.stoppedActivation]
+        default: []
+        }
     }
 
     /// The calls a test holds back, by name (`models(at:)`), and the ones

@@ -21,6 +21,12 @@ The pictures on this page were taken with sample data.
 The menu bar icon opens a panel with the daemon's state, the downloads in progress, the size of the store, how
 much of it the apps share, and how many archives are attached.
 
+A download or an activation that stopped and waits for the owner is listed first, with the reason in words and buttons
+for what can be done. One that stopped because it was asked, from a terminal, to use only what is kept offers **Fetch
+and Activate** (**Try Again Online** for a download): the app asks again without that limit, so dedupd can fetch the
+missing files from Hugging Face, and the stopped job is removed. A plain **Try Again** is not offered there, because
+it would stop the same way. The other buttons are the ones the Downloads and Activity screens have.
+
 <img src="images/menu-panel.png" alt="The menu bar panel with a download in flight, three figures and a field for a model's address" width="340">
 
 The field takes a model's address or its name. Paste `https://huggingface.co/org/name` (or `hf.co/org/name`, or

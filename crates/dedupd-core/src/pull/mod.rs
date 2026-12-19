@@ -178,7 +178,7 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
             Err(anyhow::Error::new(e).context(format!("{} is not kept here", req.repo)))
         }
         (None, None) => bail!(
-            "{}@{revision} is not kept here, and --offline was given",
+            "{}@{revision} is not kept here, and it was asked to use only what is kept",
             req.repo
         ),
     }
@@ -226,7 +226,7 @@ pub async fn fetch(
     }
     if req.offline {
         bail!(
-            "{} files are not in the store, and --offline was given (first: {})",
+            "{} files are not in the store, and it was asked to use only what is kept (first: {})",
             missing.len(),
             missing[0].1.path
         );
