@@ -312,7 +312,7 @@ struct StoppedJobTests {
         #expect(refused.isForbidden)
         #expect(refused.symbol == "nosign")
         #expect(refused.panelActions == [.cancel])
-        #expect(try #require(refused.findings.worst).words.contains("4.10 kB after its last tensor"))
+        #expect(try #require(refused.findings.worst).words.contains("4.10 KB after its last tensor"))
 
         var caution = refused
         caution.findings = [Finding(level: .caution, kind: .codeFile, file: "run.py", amount: 0)]
