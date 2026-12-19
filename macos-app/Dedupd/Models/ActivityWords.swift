@@ -9,6 +9,7 @@ extension ActivityEntry {
         case .deactivate: "minus.circle"
         case .archive: "archivebox"
         case .restore: "arrow.uturn.backward.circle"
+        case .delete: "trash"
         }
     }
 
@@ -20,6 +21,7 @@ extension ActivityEntry {
         case .deactivate: "Not deactivated\(app)"
         case .archive: "Not archived"
         case .restore: "Not restored"
+        case .delete: "Not deleted"
         }
     }
 }

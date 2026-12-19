@@ -5,8 +5,8 @@ use crate::{Opened, human};
 use anyhow::{Result, bail};
 use dedupd_api::app::App;
 use dedupd_api::moves::{ModelMove, MoveKind};
-use dedupd_core::archive;
 use dedupd_core::maintain::{self, UnplacePlan};
+use dedupd_core::{archive, delete};
 use std::time::Instant;
 
 /// Says how far a move is, one line per file, and nothing twice.
@@ -144,6 +144,7 @@ fn moved_by_daemon(
         MoveKind::Restore => {
             dedupd_client::restore_model(address.clone(), repo.to_string(), to.map(str::to_string))?
         }
+        MoveKind::Delete => dedupd_client::delete_model(address.clone(), repo.to_string())?,
     }
     let mut said = String::new();
     loop {
@@ -249,6 +250,55 @@ pub fn cmd_archive(o: &Opened, repo: &str, to: Option<&str>, apply: bool) -> Res
         );
     }
     println!("`dedupd restore {repo}` copies it back.");
+    Ok(())
+}
+
+/// Say what deleting a model for good would remove, and with `apply` do it.
+pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
+    let e = &o.engine;
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, repo)?;
+    for step in &plan.deactivate {
+        println!(
+            "{}: {} files would be removed.",
+            step.app,
+            step.remove.len()
+        );
+    }
+    println!(
+        "Deleting {repo} removes {} stored files ({}) from every store.",
+        plan.remove.len(),
+        human(plan.bytes())
+    );
+    for archive in &plan.archives {
+        println!(
+            "  also from the archive {}: {} files ({})",
+            archive.name,
+            archive.files,
+            human(archive.bytes)
+        );
+    }
+    for name in &plan.away {
+        println!(
+            "  the archive {name} is not attached: copies on it stay until `dedupd gc --apply` runs with it attached"
+        );
+    }
+    if !plan.keep.is_empty() {
+        println!(
+            "  {} files stay, because another model uses them",
+            plan.keep.len()
+        );
+    }
+    if let Some(why) = &plan.blocked {
+        bail!("{why}. Nothing was deleted.");
+    }
+    if !apply {
+        println!("This cannot be undone. `dedupd delete {repo} --apply` does it.");
+        return Ok(());
+    }
+    if moved_by_daemon(o, repo, MoveKind::Delete, None)?.is_none() {
+        delete::delete_apply(&e.db, &e.store, &e.dirs, repo)?;
+    }
+    println!("Deleted {repo}.");
     Ok(())
 }
 

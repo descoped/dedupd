@@ -4,9 +4,14 @@ import SwiftUI
 /// The favorite models, in place of the search results: starred in dedupd,
 /// or liked on Hugging Face and brought in by the daemon.
 struct FavoritesList: View {
+    let showDetails: () -> Void
+
     @Environment(DiscoverStore.self) private var discover
     @Environment(FavoritesStore.self) private var favorites
     @Environment(AppSettings.self) private var settings
+    @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
+    @Environment(Navigation.self) private var navigation
 
     var body: some View {
         @Bindable var discover = discover
@@ -46,15 +51,11 @@ struct FavoritesList: View {
                 }
                 .contextMenu(forSelectionType: String.self) { ids in
                     if let repo = ids.first {
-                        Button("Remove from Favorites") {
-                            Task { await favorites.set(repo, favorite: false) }
-                        }
-                        Button("Copy Name") {
-                            Pasteboard.copy(repo)
-                        }
-                        if let page = HuggingFace.page(repo) {
-                            Link("Show on Hugging Face", destination: page)
-                        }
+                        HubModelMenu(
+                            repo: repo, isKept: library.models.contains { $0.repo == repo }, library: library,
+                            discover: discover, daemon: daemon, favorites: favorites, settings: settings,
+                            navigation: navigation, showDetails: showDetails
+                        )
                     }
                 }
                 .accessibilityIdentifier("favorites-table")

@@ -12,17 +12,42 @@ extension FixtureDaemonClient {
         return UpstreamCheck(upstream: model.upstream, commit: model.commit, latest: model.commit, changed: false)
     }
 
-    func forget(_ repo: String, at address: String) async throws {
+    func deletePlan(_ repo: String, at address: String) async throws -> DeletePlan {
         try await answering(address)
         let model = try held(repo)
-        let files = model.apps.map(\.files).reduce(0, +)
-        if files > 0, let first = FixtureData.detail(of: model).placements.first {
-            throw ClientError.Failed(
-                message: "\(repo) still has \(files) files in app folders (for example \(first.path)). "
-                    + "Remove the model from the apps first."
-            )
-        }
-        // Its records go; its files stay in the store until a clean-up.
+        let left = leaving(model)
+        let archives = FixtureData.detail(of: model).archives
+        return DeletePlan(
+            repo: repo,
+            deactivate: model.apps.map { app in
+                let files = FixtureData.detail(of: model).placements.filter { $0.app == app.app }
+                return UnplacePlan(
+                    repo: repo, app: app.app, remove: files.map { PlannedFile(path: $0.path, size: $0.size) },
+                    links: [], keep: [], bytes: app.bytes, removed: nil
+                )
+            },
+            files: left.files,
+            bytes: left.bytes,
+            kept: 0,
+            keptBytes: 0,
+            archives: archives.map { ArchiveCopies(name: $0, files: model.storedFiles, bytes: model.storedBytes) },
+            away: [],
+            blocked: nil
+        )
+    }
+
+    /// The canned daemon deletes at once: the model leaves the library, with
+    /// the daemon's own line in the history.
+    func delete(_ repo: String, at address: String) async throws {
+        try await answering(address)
+        let model = try held(repo)
+        try free(repo)
+        let (files, bytes) = leaving(model)
+        note(.init(
+            action: .delete, repo: repo, app: nil, ok: true,
+            text: "Deleted: \(FixtureData.counted(files)), \(ByteFormat.string(bytes))"
+        ))
+        moved(kind: .delete, repo: repo, files: files, bytes: bytes)
         wholeAgain(repo)
         models.removeAll { $0.repo == repo }
         library += 1
@@ -116,7 +141,7 @@ extension FixtureDaemonClient {
         }
     }
 
-    /// A model that is archived, restored, activated or forgotten no
+    /// A model that is archived, restored, activated or deleted no
     /// longer has weights a clean-up moved away: they are all gone, or all
     /// back.
     func wholeAgain(_ repo: String) {

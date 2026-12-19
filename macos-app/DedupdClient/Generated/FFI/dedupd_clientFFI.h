@@ -361,6 +361,16 @@ RustBuffer uniffi_dedupd_client_fn_func_default_address(RustCallStatus *_Nonnull
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_MODEL
+void uniffi_dedupd_client_fn_func_delete_model(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_PLAN
+RustBuffer uniffi_dedupd_client_fn_func_delete_plan(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOAD
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOAD
 RustBuffer uniffi_dedupd_client_fn_func_download(RustBuffer address, int64_t id, RustCallStatus *_Nonnull out_status
@@ -826,6 +836,18 @@ uint16_t uniffi_dedupd_client_checksum_func_clear_downloads(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DEFAULT_ADDRESS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DEFAULT_ADDRESS
 uint16_t uniffi_dedupd_client_checksum_func_default_address(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DELETE_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DELETE_MODEL
+uint16_t uniffi_dedupd_client_checksum_func_delete_model(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DELETE_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DELETE_PLAN
+uint16_t uniffi_dedupd_client_checksum_func_delete_plan(void
     
 );
 #endif

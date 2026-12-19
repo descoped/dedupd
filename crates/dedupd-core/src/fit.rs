@@ -12,15 +12,9 @@ use dedupd_api::app::{App, Machine};
 use dedupd_api::library::{Fit, FitState, ModelMeta};
 use serde_json::Value;
 
-/// The most of the GPU's memory the weights may take and still leave a
-/// comfortable room for the context: four fifths.
-fn comfortable(limit: u64) -> u64 {
-    limit / 5 * 4
-}
-
-/// The most memory any one of these machines lets its GPU use.
-fn largest(machines: &[Machine]) -> Option<u64> {
-    machines.iter().map(|m| m.gpu_memory).max()
+/// The machine that lets its GPU use the most memory.
+fn largest(machines: &[Machine]) -> Option<&Machine> {
+    machines.iter().max_by_key(|m| m.gpu_memory)
 }
 
 fn fit(state: FitState, need: u64, reason: String) -> Fit {
@@ -28,8 +22,15 @@ fn fit(state: FitState, need: u64, reason: String) -> Fit {
         state,
         runs_in: Vec::new(),
         need,
+        memory: memory_for(need),
         reason,
     }
+}
+
+/// The memory `weights` bytes of a model need: they and a quarter again for
+/// the context, which is what the standard limit of four fifths leaves.
+fn memory_for(weights: u64) -> u64 {
+    weights.saturating_add(weights / 4)
 }
 
 /// The verdict for `weights` bytes of a model. `machines` are the Macs a
@@ -39,17 +40,21 @@ pub fn judge(weights: u64, machines: &[Machine]) -> Fit {
 }
 
 fn verdict(weights: u64, machines: &[Machine], about: &str) -> Fit {
-    let Some(limit) = largest(machines).filter(|_| weights > 0) else {
+    let Some(mac) = largest(machines).filter(|_| weights > 0) else {
         return Fit::default();
     };
-    let (size, may_use) = (human(weights), human(limit));
-    if weights > limit {
+    let (size, may_use) = (human(weights), human(mac.gpu_memory));
+    if weights > mac.tight_up_to {
+        let over = match mac.tight_up_to < mac.gpu_memory {
+            true => format!("the limit of {} set for this Mac", human(mac.tight_up_to)),
+            false => format!("the {may_use} this Mac's GPU may use"),
+        };
         fit(
             FitState::TooLarge,
             weights,
-            format!("{about}{size}, more than the {may_use} this Mac's GPU may use"),
+            format!("{about}{size}, more than {over}"),
         )
-    } else if weights > comfortable(limit) {
+    } else if weights > mac.fits_up_to {
         fit(
             FitState::Tight,
             weights,
@@ -189,7 +194,7 @@ fn named_billions(repo: &str) -> Option<f64> {
 /// result), from the provider's count of its parameters. `info` is the
 /// provider's description of it and `formats` the formats it lists.
 pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
-    let Some(limit) = largest(machines) else {
+    let Some(mac) = largest(machines) else {
         return Fit::default();
     };
     let lists = |format: &str| formats.iter().any(|f| f == format);
@@ -214,8 +219,8 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
         // About 2.4 bits a parameter in the smallest quantizations in use,
         // and about 4.8 around Q4.
         let (smallest, typical) = (parameters / 10 * 3, parameters / 10 * 6);
-        let may_use = human(limit);
-        return if smallest > limit {
+        let may_use = human(mac.gpu_memory);
+        return if smallest > mac.tight_up_to {
             fit(
                 FitState::TooLarge,
                 smallest,
@@ -224,7 +229,7 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
                     human(smallest)
                 ),
             )
-        } else if typical > comfortable(limit) {
+        } else if typical > mac.fits_up_to {
             fit(
                 FitState::Tight,
                 typical,
@@ -311,6 +316,8 @@ mod tests {
             chip: "Apple M0".into(),
             memory: gpu + GB,
             gpu_memory: gpu,
+            fits_up_to: gpu / 5 * 4,
+            tight_up_to: gpu,
         }]
     }
 
@@ -326,6 +333,13 @@ mod tests {
             over.reason,
             "101.00 GB, more than the 100.00 GB this Mac's GPU may use"
         );
+    }
+
+    #[test]
+    fn the_memory_needed_leaves_room_for_the_context() {
+        let machines = mac(100 * GB);
+        assert_eq!(judge(80 * GB, &machines).memory, 100 * GB);
+        assert_eq!(judge(0, &machines).memory, 0);
     }
 
     #[test]
@@ -435,5 +449,30 @@ mod tests {
         assert!(rank("IQ2_XS") < rank("BF16"));
         assert!(rank("Model-UD-Q4_K_M") == rank("q4_k_m"));
         assert_eq!(balance_rank("Qwen3.8-27B-NariQ-3.0bpw"), None);
+    }
+
+    #[test]
+    fn the_owners_limits_move_where_a_model_is_tight_and_too_large() {
+        use crate::machine::{FitLimits, machine};
+        let standard = machine("Apple M4".into(), 32_000, 20_000);
+        assert_eq!(
+            (standard.fits_up_to, standard.tight_up_to),
+            (16_000, 20_000)
+        );
+        let stricter = FitLimits {
+            fits: 50,
+            tight: 70,
+        }
+        .on(standard.clone());
+        let state = |bytes, mac: &Machine| judge(bytes, std::slice::from_ref(mac)).state;
+        assert_eq!(state(15_000, &standard), FitState::Fits);
+        assert_eq!(state(15_000, &stricter), FitState::TooLarge);
+        assert_eq!(state(12_000, &stricter), FitState::Tight);
+        let refused = judge(15_000, std::slice::from_ref(&stricter));
+        assert!(
+            refused.reason.contains("the limit of"),
+            "{}",
+            refused.reason
+        );
     }
 }

@@ -52,7 +52,9 @@
   ],
   "machine": {
     "chip": "Apple M4",
+    "fits_up_to": 18325202534,
     "gpu_memory": 22906503168,
-    "memory": 34359738368
+    "memory": 34359738368,
+    "tight_up_to": 22906503168
   }
 }

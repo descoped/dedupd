@@ -10,6 +10,8 @@ final class AppSettings {
         static let address = "daemonAddress"
         static let density = "rowDensity"
         static let onlyRunnable = "onlyRunnable"
+        static let rowColors = "rowColors"
+        static let rowStrength = "rowStrength"
         static let targets = "targets"
         static let notifications = "notifications"
         static let launched = "hasLaunchedBefore"
@@ -41,6 +43,15 @@ final class AppSettings {
     /// The lists of models show only what runs on this Mac.
     var onlyRunnable: Bool {
         didSet { defaults.set(onlyRunnable, forKey: Key.onlyRunnable) }
+    }
+
+    /// The colours the rows are shaded with.
+    var rowColors: RowColors {
+        didSet {
+            let chosen = ["runs": rowColors.runs, "tight": rowColors.tight, "cannot": rowColors.cannot]
+            defaults.set(chosen.compactMapValues { $0 }, forKey: Key.rowColors)
+            defaults.set(rowColors.strength, forKey: Key.rowStrength)
+        }
     }
 
     /// The newest entry of the Activity list the owner has seen; a failure
@@ -99,6 +110,12 @@ final class AppSettings {
         }
         density = RowDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .compact
         onlyRunnable = defaults.bool(forKey: Key.onlyRunnable)
+        let colors = defaults.dictionary(forKey: Key.rowColors) as? [String: String] ?? [:]
+        let strength = defaults.object(forKey: Key.rowStrength) as? Double ?? RowColors.standardStrength
+        rowColors = RowColors(
+            runs: colors["runs"], tight: colors["tight"], cannot: colors["cannot"],
+            strength: min(max(strength, RowColors.strengths.lowerBound), RowColors.strengths.upperBound)
+        )
         notifications = defaults.object(forKey: Key.notifications) as? Bool ?? true
         activitySeen = Int64(defaults.integer(forKey: Key.activitySeen))
         let stored = defaults.dictionary(forKey: Key.targets) as? [String: [String]] ?? [:]

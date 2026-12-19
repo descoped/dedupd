@@ -1,18 +1,60 @@
 //! This Mac, as far as running a model goes: its chip, its memory and how
 //! much of that memory the GPU may use. Read once by whoever builds the
-//! [`crate::engine::Engine`]; a test gives a machine of its own.
+//! `Engine`; a test gives a machine of its own.
 
 use dedupd_api::app::Machine;
+
+/// The limits a model is judged by, as percentages of the memory the GPU may
+/// use: it fits up to `fits`, is tight up to `tight` and is too large beyond.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FitLimits {
+    pub fits: u64,
+    pub tight: u64,
+}
+
+impl Default for FitLimits {
+    /// Four fifths fit, which leaves room for the context; up to all of it
+    /// can be loaded.
+    fn default() -> Self {
+        Self {
+            fits: 80,
+            tight: 100,
+        }
+    }
+}
+
+impl FitLimits {
+    /// `machine` with its sizes worked out from these limits.
+    pub fn on(self, mut machine: Machine) -> Machine {
+        let share = |percent: u64| {
+            let bytes = u128::from(machine.gpu_memory) * u128::from(percent) / 100;
+            u64::try_from(bytes).unwrap_or(u64::MAX)
+        };
+        (machine.fits_up_to, machine.tight_up_to) = (share(self.fits), share(self.tight));
+        machine
+    }
+}
+
+/// A Mac with the default limits.
+pub fn machine(chip: String, memory: u64, gpu_memory: u64) -> Machine {
+    FitLimits::default().on(Machine {
+        chip,
+        memory,
+        gpu_memory,
+        fits_up_to: 0,
+        tight_up_to: 0,
+    })
+}
 
 /// This Mac. `None` where there is no GPU to ask, as on a build machine
 /// without one: the models are then not judged against its memory.
 #[cfg(target_os = "macos")]
 pub fn probe() -> Option<Machine> {
-    Some(Machine {
-        chip: sysctl_text(c"machdep.cpu.brand_string")?,
-        memory: sysctl_number(c"hw.memsize")?,
-        gpu_memory: gpu_memory()?,
-    })
+    Some(machine(
+        sysctl_text(c"machdep.cpu.brand_string")?,
+        sysctl_number(c"hw.memsize")?,
+        gpu_memory()?,
+    ))
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -220,8 +220,22 @@ pub struct DaemonSettings {
     pub scan_interval: u64,
     pub max_connections: u64,
     pub speed_limit: u64,
+    /// The percentages of the GPU's memory a model is judged by; 80 and 100
+    /// from a daemon older than 0.6.0.
+    #[serde(default = "default_fit_up_to")]
+    pub fit_up_to: u64,
+    #[serde(default = "default_tight_up_to")]
+    pub tight_up_to: u64,
     /// The running daemon still uses older settings.
     pub restart_needed: bool,
+}
+
+fn default_fit_up_to() -> u64 {
+    80
+}
+
+fn default_tight_up_to() -> u64 {
+    100
 }
 
 /// A setting, by its name in `config.toml`.
@@ -241,6 +255,8 @@ pub enum Setting {
     ScanInterval,
     MaxConnections,
     SpeedLimit,
+    FitUpTo,
+    TightUpTo,
 }
 
 crate::all_variants!(
@@ -256,6 +272,8 @@ crate::all_variants!(
     ScanInterval,
     MaxConnections,
     SpeedLimit,
+    FitUpTo,
+    TightUpTo,
 );
 
 impl Setting {
@@ -274,6 +292,8 @@ impl Setting {
             Setting::ScanInterval => "scan_interval",
             Setting::MaxConnections => "max_connections",
             Setting::SpeedLimit => "speed_limit",
+            Setting::FitUpTo => "fit_up_to",
+            Setting::TightUpTo => "tight_up_to",
         }
     }
 }
@@ -378,6 +398,16 @@ pub struct Started {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn settings_from_an_older_daemon_read_with_the_standard_limits() {
+        let old = r#"{"path": "p", "listen": "l", "hf_endpoint": "h", "archive": null,
+            "bionic_models": "b", "ollama_models": "o", "hf_cache": "c", "reclaim": true,
+            "set_env": false, "verify_days": 7, "scan_interval": 300, "max_connections": 8,
+            "speed_limit": 0, "restart_needed": false}"#;
+        let settings: DaemonSettings = serde_json::from_str(old).unwrap();
+        assert_eq!((settings.fit_up_to, settings.tight_up_to), (80, 100));
+    }
 
     #[test]
     fn a_change_is_sent_as_the_plain_value() {

@@ -1,5 +1,6 @@
 //! Settings read from `<home>/config.toml`. Every field is optional.
 
+use crate::machine::FitLimits;
 use crate::paths::{Archive, Home, PRIMARY_STORE, StoreRoot, default_archive_name};
 use anyhow::{Context, Result};
 use dedupd_api::daemon::Setting;
@@ -47,6 +48,12 @@ pub struct Config {
     pub max_connections: Option<usize>,
     /// Bytes per second all downloads together may use; 0 is no limit.
     pub speed_limit: Option<u64>,
+    /// A model fits when its weights are at most this percentage of the
+    /// memory the GPU may use, 10 to 100 [default: 80].
+    pub fit_up_to: Option<u64>,
+    /// Above that it is tight, up to this percentage [default: 100]; more is
+    /// too large.
+    pub tight_up_to: Option<u64>,
 }
 
 /// One archive in `config.toml` (`[[archives]]`).
@@ -169,6 +176,18 @@ impl Config {
         if !is_loopback(config.listen()) {
             anyhow::bail!("{}", not_loopback(config.listen()));
         }
+        for (key, value) in [
+            ("fit_up_to", config.fit_up_to),
+            ("tight_up_to", config.tight_up_to),
+        ] {
+            if value.is_some_and(|v| !(10..=100).contains(&v)) {
+                anyhow::bail!("{key} is a percentage from 10 to 100");
+            }
+        }
+        let limits = FitLimits::default();
+        if config.fit_up_to.unwrap_or(limits.fits) > config.tight_up_to.unwrap_or(limits.tight) {
+            anyhow::bail!("fit_up_to cannot be above tight_up_to");
+        }
         crate::paths::write_in_one_step(&path, text.as_bytes())
             .with_context(|| format!("writing {}", path.display()))?;
         Ok(config)
@@ -204,6 +223,15 @@ impl Config {
     /// change.
     pub fn scan_interval(&self) -> u64 {
         self.scan_interval.unwrap_or(DEFAULT_SCAN_INTERVAL)
+    }
+
+    /// The limits a model is judged by, kept within 10 to 100 percent and in
+    /// order, whatever the file says.
+    pub fn fit_limits(&self) -> FitLimits {
+        let defaults = FitLimits::default();
+        let fits = self.fit_up_to.unwrap_or(defaults.fits).clamp(10, 100);
+        let tight = self.tight_up_to.unwrap_or(defaults.tight).clamp(fits, 100);
+        FitLimits { fits, tight }
     }
 
     pub fn max_connections(&self) -> usize {
@@ -467,6 +495,31 @@ fn overlaps(a: &Path, b: &Path) -> bool {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn the_fit_limits_are_percentages_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path());
+        let set = |fits: u64, tight: u64| {
+            let changes = BTreeMap::from([
+                (Setting::FitUpTo, serde_json::json!(fits)),
+                (Setting::TightUpTo, serde_json::json!(tight)),
+            ]);
+            Config::update(&home, &changes)
+        };
+        assert_eq!(Config::default().fit_limits(), FitLimits::default());
+        assert!(set(90, 60).is_err(), "fits above tight");
+        assert!(set(5, 100).is_err(), "under 10");
+        assert!(set(50, 110).is_err(), "over 100");
+        let config = set(60, 90).unwrap();
+        assert_eq!(
+            config.fit_limits(),
+            FitLimits {
+                fits: 60,
+                tight: 90
+            }
+        );
+    }
 
     #[test]
     fn a_store_is_refused_where_it_could_not_serve_its_own_disk() {

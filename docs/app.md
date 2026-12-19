@@ -8,7 +8,7 @@ order: 2
 # The macOS app
 
 The app is a menu bar app for the dedupd daemon. It shows what the daemon holds and is used to find, download,
-activate, archive and restore models. The app holds no model data: everything it shows comes from the daemon, and
+activate, archive, restore and delete models. The app holds no model data: everything it shows comes from the daemon, and
 the daemon continues to run when the app is closed or quit.
 
 Requirements: macOS 26 on Apple silicon. The app is distributed as a notarised disk image on the
@@ -61,20 +61,33 @@ and the Library show the Mac above the list, with the largest model that fits, a
 
 | Runs here | Row | Meaning |
 |---|---|---|
-| **Bionic · Ollama** | green | These apps can take it, and the weights take at most four fifths of what the GPU may use, which leaves room for the context |
+| **Bionic · Ollama** | green | These apps can take it, and the weights leave room for the context: by default they take at most four fifths of what the GPU may use |
 | **Tight** | orange | It can be loaded, with little left for the context |
-| **Too large** | red | The weights are more than the GPU may use. It can still be downloaded |
+| **Too large** | red | The weights are more than the GPU may use, or than the lower limit you set. It can still be downloaded |
 | **Unsupported** | red | A kind of model that Bionic and Ollama are not known to run: image, video or speech generation and recognition, and others. The Hugging Face cache can still hold it for the tools that do |
 | **Needs GGUF/MLX** | none | Neither app takes this format, such as plain safetensors; look for a GGUF or MLX edition of the model |
 | **Add-on only** | none | An adapter or a draft model, which helps another model |
 | **Open to check** | none | A search result whose size is not known; its downloads are judged by their file sizes |
 
-**Only what runs here** hides the other rows. In a model's details, each download is shaded the same way, and of
-several quantizations that fit, one is **Recommended**: `Q4_K_M` first, then its neighbours. The reason for an answer
-is in its tooltip.
+**Only what runs here** hides the other rows. In a model's details, each download is shaded the same way, and a
+download that is tight, too large or of an unsupported kind is marked. The reason for an answer is in its tooltip.
+
+Several quantizations of a GGUF model are one model in several sizes, and one is enough. Discover shows the
+**Recommended** one (of those that fit, `Q4_K_M` first, then its neighbours), together with any that this Mac has or
+is downloading; the rest are under **Other versions**. When none is recommended, the smallest is shown.
+
+### Memory needed
+
+A model's details say how much memory it needs, and so does each download: the weights and a quarter again for the
+context, as the memory the GPU must be able to use. It is an estimate; a long context needs more.
 
 These are estimates from sizes and formats. dedupd does not load a model to try it, and does not know which model
 architectures an app's version supports.
+
+Under Settings, **This Mac** holds a colour for each of the three shades, the strength of the shading, and the two
+limits, in percent of what the GPU may use: how large weights may be and still fit (80 % as standard), and above
+what size they are too large (100 % as standard). The colours belong to the app. The limits belong to the daemon, so
+the command line judges by them too.
 
 A search result has no file sizes yet, so its answer is an estimate from the model's number of parameters. A result
 without that number, or whose number is far below the size in the model's name, is **Open to check**. A row also says
@@ -84,6 +97,9 @@ Mac, and `dedupd apps` prints it.
 The kind is the task Hugging Face states for the model (for a GGUF without one, its architecture). A model whose
 kind is not stated is judged by its format and size only. How much memory a model needs beyond its weights depends on
 the context length it is run with. dedupd judges one Mac; running one model across two is not covered.
+
+In a window too narrow for every column, Discover's table leaves out Likes and Params, and then Downloads; a
+model's details show all three.
 
 ![The Discover screen](images/discover.png)
 
@@ -163,6 +179,30 @@ copy into that disk's store and asks before it does; the other copy stays. An ap
 store is not offered Activate; the Library says to add a store under Storage.
 
 ![The question the app asks before it archives a model](images/archive.png)
+
+## Deleting a model
+
+**Delete…** removes a model for good: out of every app, out of the Library, and its files out of every store and
+every attached archive. It is in a model's details in the Library, and in the right-click menu of the model in the
+Library, Discover and Favorites. The app first lists what will be
+removed, including the copies in each archive. A file that another model also uses stays. Copies in an archive whose
+disk is away stay until Clean up runs with the disk attached; the list names that archive. When a file in an app
+cannot safely be removed, nothing is deleted. A model with a download or an activation that has not finished cannot
+be deleted until it has finished or been cancelled. Deleting cannot be undone: to have the model again, download it again.
+
+## Right-click menus
+
+A right-click on a row offers what applies to it on that screen:
+
+| Screen | Menu |
+|---|---|
+| Library | Activate, Deactivate, Archive or Restore, Check Hugging Face, favorite, Show in Discover, Delete |
+| Discover and Favorites | Download Recommended, or Show in Library and Delete for a model dedupd has; favorite |
+| Downloads | Pause, Continue, Retry, Cancel or Remove, as the job allows; Show in Library once done; Show in Discover |
+| Activity | Show in Library for a model dedupd has; Show in Discover |
+
+Each menu for a model also copies its name and opens its page on Hugging Face. A file in the Library's details can be
+shown in the Finder.
 
 ## Daemon
 

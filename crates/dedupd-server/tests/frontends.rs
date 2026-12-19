@@ -2067,6 +2067,10 @@ async fn control_api_answers_match_the_recorded_ones() {
     control(&with_disk, "POST", "scan", Some(json!({}))).await;
     let ask = json!({"repo": REPO});
     let (_, archive) = control(&with_disk, "POST", "archive", Some(ask.clone())).await;
+    // What deleting it would remove, asked while the apps have it.
+    let (code, delete) = control(&with_disk, "POST", "delete", Some(ask.clone())).await;
+    assert_eq!(code, 200, "{delete}");
+    assert_eq!(delete["blocked"], json!(null));
     let go = json!({"repo": REPO, "apply": true});
     let (_, started) = control(&with_disk, "POST", "archive", Some(go)).await;
     assert_eq!(started, json!({"started": true}));
@@ -2109,6 +2113,7 @@ async fn control_api_answers_match_the_recorded_ones() {
     let (code, refused) = control(&with_disk, "PUT", "config/archives", Some(twice)).await;
     assert_eq!(code, 400, "{refused}");
     let (archive, moving, restore) = (on_disk(archive), on_disk(moving), on_disk(restore));
+    let delete = on_disk(delete);
     let archives = on_disk(archives);
     // A favorite, starred in dedupd; the test daemon has no token, so no
     // likes are read. The time gets a fixed value.
@@ -2156,6 +2161,7 @@ async fn control_api_answers_match_the_recorded_ones() {
         ("config-archives.json", archives),
         ("check.json", check),
         ("unplace.json", unplace),
+        ("delete.json", delete),
         ("gc.json", gc),
         ("verify.json", verify),
         ("log.json", log),
@@ -2360,4 +2366,35 @@ async fn the_registrys_failures_and_a_range_past_the_end_are_answered_as_they_ar
         past.headers()["content-range"],
         format!("bytes */{}", fx.weights.len()).as_str()
     );
+}
+
+/// The owner deletes a model from the app: the daemon does it in the
+/// background, and the model is then in no app, no library and no archive.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_is_deleted_through_the_daemon() {
+    let fx = fixture_with_archive().await;
+    download(&fx, json!({"model": REPO, "apps": ["bionic", "hf"]})).await;
+    // A pass copies to the archive what it does not have yet.
+    let (code, _) = control(&fx, "POST", "scan", Some(json!({}))).await;
+    assert_eq!(code, 200);
+    let (code, plan) = control(&fx, "POST", "delete", Some(json!({"repo": REPO}))).await;
+    assert_eq!(code, 200, "{plan}");
+    assert_eq!(plan["blocked"], json!(null));
+    assert!(plan["files"].as_u64().unwrap() > 0, "{plan}");
+    assert_eq!(plan["archives"][0]["files"], plan["files"]);
+    let (_, models) = control(&fx, "GET", "models", None).await;
+    assert!(models.to_string().contains(REPO), "a plan changes nothing");
+
+    let go = json!({"repo": REPO, "apply": true});
+    let (code, started) = control(&fx, "POST", "delete", Some(go.clone())).await;
+    assert_eq!(code, 200, "{started}");
+    let done = moved(&fx).await;
+    assert_eq!(done["kind"], "delete");
+    assert_eq!(done["error"], json!(null), "{done}");
+    let (_, models) = control(&fx, "GET", "models", None).await;
+    assert!(!models.to_string().contains(REPO), "{models}");
+    let (_, activity) = control(&fx, "GET", "activity", None).await;
+    assert_eq!(activity["entries"][0]["action"], "delete", "{activity}");
+    let (code, gone) = control(&fx, "POST", "delete", Some(go)).await;
+    assert!(code >= 400, "{gone}");
 }

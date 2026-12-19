@@ -150,8 +150,8 @@ struct ServicesTests {
         #expect(try await model(FixtureData.qwen).apps.isEmpty)
         #expect(try await client.status(at: "a").storeBytes == before)
 
-        // Forgotten: gone from the library.
-        try await client.forget(FixtureData.qwen, at: "a")
+        // Deleted: gone from the library.
+        try await client.delete(FixtureData.qwen, at: "a")
         #expect(try await client.models(at: "a").count == 4)
         await #expect(throws: ClientError.self) { try await client.model(FixtureData.qwen, at: "a") }
         try await agree()
@@ -256,12 +256,6 @@ struct ServicesTests {
         // A revision in the spec does not hide that the model is stored.
         let pinned = try await client.enqueue(PullRequest(model: "\(FixtureData.smolGGUF)@main", apps: [.bionic]), at: "a")
         #expect(try await client.download(pinned.id, at: "a").job.state == .done)
-        // A model in an app is not forgotten; archived, it is in no app.
-        await #expect(throws: ClientError.self) {
-            try await client.forget(FixtureData.smolGGUF, at: "a")
-        }
-        try await client.archive(FixtureData.smolGGUF, at: "a")
-        try await client.forget(FixtureData.smolGGUF, at: "a")
         // An action a job's state does not allow, in the queue's words.
         do {
             try await client.downloadAction(.pause, id: done.id, at: "a")

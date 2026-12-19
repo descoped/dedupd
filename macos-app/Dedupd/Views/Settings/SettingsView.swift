@@ -16,6 +16,20 @@ struct SettingsView: View {
     @State private var addressRefused = false
 
     var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") {
+                general
+            }
+            Tab("This Mac", systemImage: "paintpalette") {
+                HighlightSettings()
+                    .frame(width: 520)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .modifier(MainWindowOpener())
+    }
+
+    @ViewBuilder private var general: some View {
         @Bindable var settings = settings
         Form {
             Section("Daemon") {
@@ -123,7 +137,6 @@ struct SettingsView: View {
         .onChange(of: settings.address) {
             daemon.start()
         }
-        .modifier(MainWindowOpener())
     }
 
     /// Take the typed address into use. Following starts again through the

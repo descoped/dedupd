@@ -9,6 +9,7 @@ struct ActivityView: View {
     @Environment(DaemonStore.self) private var daemon
     @Environment(ActivityStore.self) private var activity
     @Environment(LibraryStore.self) private var library
+    @Environment(DiscoverStore.self) private var discover
     @Environment(Navigation.self) private var navigation
     @State private var selection: ActivityLine?
 
@@ -60,7 +61,15 @@ struct ActivityView: View {
             .listStyle(.inset)
             .contextMenu(forSelectionType: ActivityLine.self) { lines in
                 if let repo = lines.first.flatMap(activity.repo(of:)) {
-                    Button("Show in Library") { show(repo) }
+                    // A deleted model is in no library to be shown in.
+                    if library.models.contains(where: { $0.repo == repo }) || !library.hasLoaded {
+                        Button("Show in Library") { show(repo) }
+                    }
+                    Button("Show in Discover") {
+                        navigation.pane = .discover
+                        discover.open(repo)
+                    }
+                    NameItems(repo: repo)
                 }
             } primaryAction: { lines in
                 if let repo = lines.first.flatMap(activity.repo(of:)) {

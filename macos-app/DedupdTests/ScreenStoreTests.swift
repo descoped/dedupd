@@ -138,27 +138,35 @@ struct LibraryStoreTests {
         #expect(daemon.problem == "\(FixtureData.qwen) is not archived")
     }
 
-    @Test("A model an app still has cannot be forgotten; the daemon says why")
-    func forgetRefused() async throws {
+    @Test("Delete lists what goes first, and removes the model from the library")
+    func delete() async throws {
         let daemon = await startedDaemon()
         let library = LibraryStore(daemon: daemon)
         await library.reload()
         library.selection = try #require(library.models.first { $0.repo == FixtureData.smolGGUF }).id
-        await library.forget()
-        #expect(daemon.problem?.hasPrefix("\(FixtureData.smolGGUF) still has 8 files in app folders (for example ") == true)
-        #expect(daemon.problem?.hasSuffix("Remove the model from the apps first.") == true)
-        #expect(library.selection != nil)
+        await library.planDelete(FixtureData.smolGGUF)
+        let plan = try #require(library.deleting)
+        #expect(plan.deactivate.map(\.app) == [.bionic, .ollama])
+        #expect(plan.steps.first == "The model is taken out of Bionic and Ollama.")
+        #expect(plan.steps.last == "dedupd forgets the model. To have it again, download it again.")
+        // Asking changes nothing.
+        #expect(library.models.count == 5)
+        await library.applyDelete()
+        #expect(library.deleting == nil)
+        #expect(daemon.problem == nil)
+        await library.reload()
+        #expect(library.models.count == 4)
+        #expect(library.selection == nil)
     }
 
-    @Test("A model no app has can be forgotten")
-    func forget() async throws {
+    @Test("Activate from a menu acts when there is one way to do it")
+    func activateFromMenu() async throws {
         let daemon = await startedDaemon()
         let library = LibraryStore(daemon: daemon)
         await library.reload()
         library.selection = try #require(library.models.first { $0.repo == FixtureData.smolMLX }).id
-        await library.forget()
-        #expect(daemon.problem == nil)
-        #expect(library.selection == nil)
+        #expect(await library.activate(in: .bionic))
+        #expect(await eventually { await daemon.jobs.first?.model == FixtureData.smolMLX })
     }
 
     @Test("Activating a stored variant asks the daemon for that app only")
@@ -407,5 +415,35 @@ struct MaintenanceStoreTests {
         await service.run(.install(setEnvironment: false))
         #expect(service.lastOutput == "Installed and started the daemon.")
         #expect(!service.isWorking)
+    }
+}
+
+@Suite("Row colours")
+struct RowColorsTests {
+    @Test("A chosen colour is kept as it was picked, and anything else is the standard one")
+    func hex() throws {
+        let colors = RowColors(runs: "#336699", tight: "not a colour")
+        let runs = try #require(colors.base(.runs))
+        #expect(RowColors.hex(runs) == "#336699")
+        #expect(colors.base(.tight) == .systemOrange)
+        #expect(colors.base(.no) == .systemRed)
+        #expect(colors.shade(.unsure) == nil)
+        #expect(colors.shade(.runs)?.alphaComponent == 0.11)
+        #expect(RowColors.color("#12345") == nil)
+    }
+
+    @MainActor
+    @Test("The colours are remembered, and a strength out of range is brought back")
+    func remembered() throws {
+        let name = "row-colours-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let first = AppSettings(defaults: defaults)
+        first.rowColors.cannot = "#AA0000"
+        first.rowColors.strength = 0.2
+        let second = AppSettings(defaults: defaults)
+        #expect(second.rowColors == RowColors(cannot: "#AA0000", strength: 0.2))
+        defaults.set(9.0, forKey: "rowStrength")
+        #expect(AppSettings(defaults: defaults).rowColors.strength == RowColors.strengths.upperBound)
     }
 }

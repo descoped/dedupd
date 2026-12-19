@@ -17,14 +17,14 @@ use dedupd_api::daemon::{
 use dedupd_api::favorites::FavoriteBody;
 use dedupd_api::jobs::{Cleared, Enqueued, JobAction, JobRef, JobState, PullBody};
 use dedupd_api::library::{ModelList, RepoBody};
-use dedupd_api::moves::{GcBody, MoveBody, MoveKind, UnplaceBody};
+use dedupd_api::moves::{DeleteBody, GcBody, MoveBody, MoveKind, UnplaceBody};
 use dedupd_api::url::decode_path;
 use dedupd_core::config::{Config, NamedArchive};
 use dedupd_core::db::NotInLibrary;
 use dedupd_core::hub::HubClient;
 use dedupd_core::profile::{self, Installed};
 use dedupd_core::queue::QueueError;
-use dedupd_core::{Home, activity, archive, library, maintain, status};
+use dedupd_core::{Home, activity, archive, delete, library, maintain, status};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -316,6 +316,10 @@ async fn move_model(server: &Arc<Server>, kind: MoveKind, body: MoveBody) -> Res
     let planned = blocking(move || {
         let e = &server.engine;
         Ok(match kind {
+            // Asked for with a body of its own, which has the plan too.
+            MoveKind::Delete => {
+                ok(delete::delete_plan(&e.db, &e.store, &e.dirs, &body.repo)?.answer())
+            }
             MoveKind::Archive => ok(archive::archive_plan(
                 &e.db,
                 &e.store,
@@ -347,6 +351,7 @@ fn config_answer(server: &Server) -> anyhow::Result<DaemonSettings> {
     let fixed = |c: &Config| {
         let mut c = c.clone();
         (c.max_connections, c.speed_limit) = (None, None);
+        (c.fit_up_to, c.tight_up_to) = (None, None);
         (c.archive, c.archives, c.stores) = (None, None, None);
         serde_json::to_value(c).unwrap_or_default()
     };
@@ -366,6 +371,8 @@ fn config_answer(server: &Server) -> anyhow::Result<DaemonSettings> {
         scan_interval: file.scan_interval(),
         max_connections: file.max_connections() as u64,
         speed_limit: file.speed_limit(),
+        fit_up_to: file.fit_limits().fits,
+        tight_up_to: file.fit_limits().tight,
         restart_needed: fixed(&file) != fixed(&server.config),
     })
 }
@@ -470,7 +477,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             blocking(move || {
                 Ok(AppList {
                     apps: profile::apps(&Installed::detect(&engine.dirs)),
-                    machine: engine.machines.first().cloned(),
+                    machine: engine.machines().first().cloned(),
                 })
             })
             .await,
@@ -480,7 +487,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
                 Ok(ModelList {
                     models: library::models(
                         &engine.db(),
-                        &Installed::detect(&engine.dirs).on(&engine.machines),
+                        &Installed::detect(&engine.dirs).on(&engine.machines()),
                     )?,
                 })
             })
@@ -491,7 +498,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             let found = {
                 let repo = repo.clone();
                 blocking(move || {
-                    let installed = Installed::detect(&engine.dirs).on(&engine.machines);
+                    let installed = Installed::detect(&engine.dirs).on(&engine.machines());
                     library::model(&engine.db, &engine.store, &engine.dirs, &repo, &installed)
                 })
                 .await
@@ -538,6 +545,25 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
         },
         (&Method::POST, ["restore"]) => match body::<MoveBody>(call) {
             Ok(b) => move_model(server, MoveKind::Restore, b).await,
+            Err(refused) => *refused,
+        },
+        (&Method::POST, ["delete"]) => match body::<DeleteBody>(call) {
+            Ok(b) if b.apply => {
+                let asked = MoveBody {
+                    repo: b.repo,
+                    apply: true,
+                    to: None,
+                };
+                move_model(server, MoveKind::Delete, asked).await
+            }
+            Ok(b) => answer(
+                blocking(move || {
+                    let plan =
+                        delete::delete_plan(&engine.db, &engine.store, &engine.dirs, &b.repo)?;
+                    Ok(plan.answer())
+                })
+                .await,
+            ),
             Err(refused) => *refused,
         },
         (&Method::GET, ["move"]) => ok(server.moving.borrow().clone()),
@@ -599,6 +625,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
                     .governor
                     .configure(config.max_connections(), config.speed_limit());
                 engine.store.set_archives(config.archive_list());
+                engine.set_fit_limits(config.fit_limits());
                 config_answer(&server).map(Ok)
             })
             .await;

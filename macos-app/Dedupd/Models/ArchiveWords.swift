@@ -96,6 +96,45 @@ extension ArchivePlan {
     }
 }
 
+extension DeletePlan {
+    /// What deleting does, in the order it happens.
+    var steps: [String] {
+        var steps: [String] = []
+        if !deactivate.isEmpty {
+            let apps = ListFormatter.localizedString(byJoining: deactivate.map(\.app.shortTitle))
+            steps.append("The model is taken out of \(apps).")
+        }
+        steps.append(
+            files == 0
+                ? "No stored file is its alone, so none is deleted."
+                : "\(ByteFormat.files(files)), \(ByteFormat.string(bytes)), are deleted from this Mac's stores."
+        )
+        for archive in archives {
+            steps.append(
+                "\(ByteFormat.files(archive.files)), \(ByteFormat.string(archive.bytes)), are deleted from \(archive.name)."
+            )
+        }
+        steps.append("dedupd forgets the model. To have it again, download it again.")
+        return steps
+    }
+
+    /// What stays behind, and why.
+    var notes: [String] {
+        var notes: [String] = []
+        if kept > 0 {
+            notes.append(
+                "\(ByteFormat.files(kept)), \(ByteFormat.string(keptBytes)), stay: another model uses them."
+            )
+        }
+        for name in away {
+            notes.append(
+                "\(name) is not attached. Copies on it stay until you run Clean Up under Storage with it attached."
+            )
+        }
+        return notes
+    }
+}
+
 extension ModelMove {
     var isArchive: Bool { kind == .archive }
 
@@ -123,7 +162,17 @@ extension ModelMove {
     /// One line on the move: how far it is, or why it failed.
     var statusText: String {
         if let error {
-            return "\(isArchive ? "Archiving" : "Restoring") failed: \(error)"
+            let doing = switch kind {
+            case .archive: "Archiving"
+            case .restore: "Restoring"
+            case .delete: "Deleting"
+            }
+            return "\(doing) failed: \(error)"
+        }
+        if kind == .delete {
+            return running
+                ? "Deleting \(ByteFormat.string(bytesTotal))…"
+                : "Deleted: \(ByteFormat.files(files)), \(ByteFormat.string(bytesDone))"
         }
         let progress = "\(ByteFormat.string(bytesDone)) of \(ByteFormat.string(bytesTotal))"
         if running {

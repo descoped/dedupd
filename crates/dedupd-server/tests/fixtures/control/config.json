@@ -2,6 +2,7 @@
   "archive": null,
   "archives": [],
   "bionic_models": "/Users/example/apps/lmstudio/models",
+  "fit_up_to": 80,
   "hf_cache": "/Users/example/apps/huggingface/hub",
   "hf_endpoint": "https://huggingface.co",
   "listen": "127.0.0.1:8642",
@@ -28,5 +29,6 @@
       "total": 1000000000000
     }
   ],
+  "tight_up_to": 100,
   "verify_days": 7
 }

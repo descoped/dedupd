@@ -334,6 +334,11 @@ pub struct Fit {
     pub runs_in: Vec<App>,
     /// The bytes of weights judged.
     pub need: u64,
+    /// The memory a Mac's GPU needs for the model: the weights and a quarter
+    /// again for the context. An estimate, which a long context goes past;
+    /// 0 when the size is not known.
+    #[serde(default)]
+    pub memory: u64,
     /// One sentence without a full stop; empty when the state is unknown.
     pub reason: String,
 }

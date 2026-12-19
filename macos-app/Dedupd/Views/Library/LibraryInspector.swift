@@ -87,7 +87,6 @@ private struct LibraryOverview: View {
     @Environment(DaemonStore.self) private var daemon
     @Environment(DiscoverStore.self) private var discover
     @Environment(Navigation.self) private var navigation
-    @State private var confirmsForget = false
 
     var body: some View {
         InspectorSection(title: "On this Mac") {
@@ -141,7 +140,7 @@ private struct LibraryOverview: View {
             }
         }
         InspectorSection(title: "About") {
-            MetaFacts(meta: model.meta)
+            MetaFacts(meta: model.meta, memory: model.fit.memoryAbout)
             if !model.meta.plainTags.isEmpty {
                 TagCloud(tags: model.meta.plainTags)
             }
@@ -182,23 +181,12 @@ private struct LibraryOverview: View {
                 .help(ArchiveWords.archiveHelp(daemon.status))
                 .accessibilityIdentifier("archive-model")
             }
-            Button("Forget…", role: .destructive) {
-                confirmsForget = true
+            Button("Delete…", role: .destructive) {
+                Task { await library.planDelete(model.repo) }
             }
-            .disabled(!model.apps.isEmpty)
-            .help(model.apps.isEmpty
-                ? "Drop the model from the records, so its stored files can be cleaned up"
-                : "Deactivate the model in every app first")
-        }
-        .confirmationDialog(Text(verbatim: "Forget \(model.repo)?"), isPresented: $confirmsForget) {
-            Button("Forget", role: .destructive) {
-                Task { await library.forget() }
-            }
-        } message: {
-            Text(
-                "dedupd drops its records of the model. No file is deleted now; "
-                    + "the stored files show up under Storage › Clean Up, where you decide."
-            )
+            .disabled(library.isMoving)
+            .help("Remove the model for good: from every app, from this Mac and from the archives")
+            .accessibilityIdentifier("delete-model")
         }
     }
 
@@ -347,6 +335,7 @@ private struct LocalVariantRow: View {
     var body: some View {
         HStack(spacing: 8) {
             VariantLabel(variant: variant, detail: variant.libraryDetail(archived: archived))
+                .layoutPriority(1)
             Spacer()
             AppBadges(apps: variant.placedIn, none: "")
             if !variant.canActivate, !archived {
@@ -358,5 +347,10 @@ private struct LocalVariantRow: View {
             }
         }
         .shaded(by: variant.fit)
+        .contextMenu {
+            Button("Copy \(variant.spec)") {
+                Pasteboard.copy(variant.spec)
+            }
+        }
     }
 }

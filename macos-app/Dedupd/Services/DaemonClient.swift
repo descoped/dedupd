@@ -52,7 +52,8 @@ protocol DaemonClient: Sendable {
     func syncFavorites(at address: String) async throws -> Favorites
 
     func checkUpstream(_ repo: String, at address: String) async throws -> UpstreamCheck
-    func forget(_ repo: String, at address: String) async throws
+    func deletePlan(_ repo: String, at address: String) async throws -> DeletePlan
+    func delete(_ repo: String, at address: String) async throws
     /// What removing `repo` from `app` would delete; with `apply`, remove it.
     /// `paths` limits the removal to the files the owner saw and agreed to.
     func unplace(_ repo: String, app: ModelApp, paths: [String]?, apply: Bool, at address: String) async throws
@@ -188,8 +189,12 @@ struct LiveDaemonClient: DaemonClient {
         try await Self.blocking { try DedupdClient.checkUpstream(address: address, repo: repo) }
     }
 
-    func forget(_ repo: String, at address: String) async throws {
-        try await Self.blocking { try DedupdClient.forget(address: address, repo: repo) }
+    func deletePlan(_ repo: String, at address: String) async throws -> DeletePlan {
+        try await Self.blocking { try DedupdClient.deletePlan(address: address, repo: repo) }
+    }
+
+    func delete(_ repo: String, at address: String) async throws {
+        try await Self.blocking { try DedupdClient.deleteModel(address: address, repo: repo) }
     }
 
     func unplace(_ repo: String, app: ModelApp, paths: [String]?, apply: Bool, at address: String) async throws

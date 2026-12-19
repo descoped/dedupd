@@ -5,6 +5,8 @@ import SwiftUI
 /// and how hard Hugging Face is being asked.
 struct DownloadsView: View {
     @Environment(DaemonStore.self) private var daemon
+    @Environment(LibraryStore.self) private var library
+    @Environment(DiscoverStore.self) private var discover
     @Environment(Navigation.self) private var navigation
     @State private var selection: Job.ID?
     @State private var showsInspector = true
@@ -91,6 +93,13 @@ struct DownloadsView: View {
                             .tag(job.id)
                     }
                     .listStyle(.inset)
+                    .contextMenu(forSelectionType: Job.ID.self) { ids in
+                        if let job = daemon.downloadJobs.first(where: { ids.contains($0.id) }) {
+                            DownloadMenu(
+                                job: job, library: library, discover: discover, daemon: daemon, navigation: navigation
+                            )
+                        }
+                    }
                     .accessibilityIdentifier("downloads-list")
                 }
             }

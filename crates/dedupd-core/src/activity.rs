@@ -88,6 +88,26 @@ pub fn archived(archive: &str, files: u64, freed: u64, kept: usize) -> String {
     text
 }
 
+/// What a delete removed: the stored files, the ones that stayed for another
+/// model, and the archives that still hold copies because they were away.
+pub fn deleted(files: u64, bytes: u64, kept: u64, away: &[String]) -> String {
+    let mut text = format!("Deleted: {}, {}", count(files, "file"), crate::human(bytes));
+    if kept > 0 {
+        text.push_str(&format!(
+            "; {} stayed, because another model uses {}",
+            count(kept, "file"),
+            if kept == 1 { "it" } else { "them" }
+        ));
+    }
+    if !away.is_empty() {
+        text.push_str(&format!(
+            "; copies on {} go at the next clean-up with its disk attached",
+            away.join(" and ")
+        ));
+    }
+    text
+}
+
 /// What a restore copied back.
 pub fn restored(files: u64, bytes: u64) -> String {
     format!(

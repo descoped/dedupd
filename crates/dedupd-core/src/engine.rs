@@ -5,6 +5,7 @@ use crate::db::{self, Db};
 use crate::fetch::Fetcher;
 use crate::governor::Governor;
 use crate::hub::HubClient;
+use crate::machine::FitLimits;
 use crate::place::AppDirs;
 use crate::store::Store;
 use anyhow::Result;
@@ -18,13 +19,36 @@ pub struct Engine {
     pub hub: HubClient,
     pub fetcher: Fetcher,
     pub dirs: AppDirs,
-    /// The Macs models can be run on, this one first.
+    /// The Macs models can be run on, this one first, as they were read.
     pub machines: Vec<Machine>,
+    /// What the owner counts as fitting; `machines()` applies it.
+    pub fit_limits: Mutex<FitLimits>,
     /// Paces every request to the provider; shared by `hub` and `fetcher`.
     pub governor: Arc<Governor>,
 }
 
 impl Engine {
+    /// The Macs models are judged against, by the owner's limits.
+    pub fn machines(&self) -> Vec<Machine> {
+        let limits = *self
+            .fit_limits
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.machines
+            .iter()
+            .cloned()
+            .map(|m| limits.on(m))
+            .collect()
+    }
+
+    /// Judge by other limits from now on.
+    pub fn set_fit_limits(&self, limits: FitLimits) {
+        *self
+            .fit_limits
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = limits;
+    }
+
     /// The database, locked until the guard is dropped. Not held across
     /// an `.await`, and not while a disk that may be slow is read.
     pub fn db(&self) -> std::sync::MutexGuard<'_, Db> {

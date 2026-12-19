@@ -338,7 +338,7 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
         store.remove_everywhere(&blob.sha256)
     };
     let mut freed = 0;
-    // An archive whose disk is away: the orphans' local copies go, and
+    // An archive whose disk is away: the orphans' other copies go, and
     // their records stay, so a later `gc` with every disk attached still
     // knows of the copies there and removes them.
     let archives = store.archives();
@@ -359,10 +359,10 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
                 db.delete_blob(&blob.sha256)?;
             }
         }
-        if !archive_away {
-            for archive in &archives {
-                let _ = fs::remove_file(archive.home.blob_path(&blob.sha256));
-            }
+        // After the record or the store's copy is gone, so that a backup
+        // that was copying the file removes its own copy (`archive::sync`).
+        for archive in &archives {
+            let _ = fs::remove_file(archive.home.blob_path(&blob.sha256));
         }
     }
     // The local copy of a file to offload goes only once the archive disk's
@@ -503,6 +503,20 @@ pub fn unplace_plan(
     repo: &str,
     app: App,
 ) -> Result<UnplacePlan> {
+    Ok(unplace_plan_noting(db, store, dirs, repo, app)?.0)
+}
+
+/// [`unplace_plan`], and the paths of the files it keeps whose reason still
+/// lets the model leave the app (gone already, or used by another model).
+/// The reason travels as a value here, never as the sentence the plan shows.
+pub(crate) fn unplace_plan_noting(
+    db: &Mutex<Db>,
+    store: &Store,
+    dirs: &AppDirs,
+    repo: &str,
+    app: App,
+) -> Result<(UnplacePlan, HashSet<String>)> {
+    let mut leaves = HashSet::new();
     let mut plan = UnplacePlan {
         repo: repo.to_string(),
         app,
@@ -543,10 +557,15 @@ pub fn unplace_plan(
         };
         whole &= reason.is_none_or(Kept::lets_the_model_go);
         match reason {
-            Some(why) => plan.keep.push(KeptFile {
-                path: p.path,
-                why: why.sentence().to_string(),
-            }),
+            Some(why) => {
+                if why.lets_the_model_go() {
+                    leaves.insert(p.path.clone());
+                }
+                plan.keep.push(KeptFile {
+                    path: p.path,
+                    why: why.sentence().to_string(),
+                });
+            }
             None => {
                 plan.bytes += p.size;
                 plan.remove.push(PlannedFile {
@@ -560,7 +579,7 @@ pub fn unplace_plan(
     // stay, the model stays in Ollama whole, every layer and the manifest.
     if app == App::Ollama && !whole {
         plan.keep_all(Kept::RestOfModelStays);
-        return Ok(plan);
+        return Ok((plan, leaves));
     }
     let going: Vec<String> = plan.remove.iter().map(|f| f.path.clone()).collect();
     plan.links = match app {
@@ -574,7 +593,7 @@ pub fn unplace_plan(
         App::Hf => hf_links(&hf_repo_dir(dirs, repo), &going),
         App::Bionic => Vec::new(),
     };
-    Ok(plan)
+    Ok((plan, leaves))
 }
 
 /// Why a file of the model stays in the app.

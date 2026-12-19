@@ -184,7 +184,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
     let (here, installed) = {
         let engine = server.engine.clone();
         let asked = blocking(move || {
-            let installed = Installed::detect(&engine.dirs).on(&engine.machines);
+            let installed = Installed::detect(&engine.dirs).on(&engine.machines());
             library::presence(&engine.db()).map(|here| (here, installed))
         });
         match asked.await {
@@ -256,7 +256,7 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     // are shown without what is here.
     let engine = server.engine.clone();
     let (here, installed) = blocking(move || {
-        let installed = Installed::detect(&engine.dirs).on(&engine.machines);
+        let installed = Installed::detect(&engine.dirs).on(&engine.machines());
         let here = library::presence(&engine.db()).unwrap_or_default();
         anyhow::Ok((here, installed))
     })
@@ -375,7 +375,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
         let (files, meta) = (files.clone(), meta.clone());
         blocking(move || {
             let db = &engine.db;
-            let installed = Installed::detect(&engine.dirs).on(&engine.machines);
+            let installed = Installed::detect(&engine.dirs).on(&engine.machines());
             let variants = library::local_variants(
                 db,
                 &engine.store,

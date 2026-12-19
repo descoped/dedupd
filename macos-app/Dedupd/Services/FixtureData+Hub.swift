@@ -64,6 +64,20 @@ extension FixtureData {
         ("Q6_K", 138_400_000), ("Q8_0", 144_800_000),
     ]
 
+    /// The bits a weight takes in each quantization of a large model.
+    private static let bitsPerWeight = [
+        "Q2_K": 2.6, "Q3_K_M": 3.9, "Q4_K_M": 4.9, "Q5_K_M": 5.7, "Q6_K": 6.6, "Q8_0": 8.5,
+    ]
+
+    /// A GGUF repository's quantizations and their sizes. The listed sizes
+    /// are those of the 135M model; a larger one's follow its parameters.
+    static func sizes(parameters: UInt64) -> [(String, UInt64)] {
+        guard parameters >= 1_000_000_000 else { return quants }
+        return quants.map { quant, bytes in
+            (quant, bitsPerWeight[quant].map { UInt64(Double(parameters) * $0 / 8) } ?? bytes)
+        }
+    }
+
     /// Whether the canned provider or the canned library has the repository.
     static func isKnown(_ repo: String) -> Bool {
         (hits + moreHits).contains { $0.id == repo } || models.contains { $0.repo == repo }
@@ -87,7 +101,12 @@ extension FixtureData {
         let files: [HubFile]
         if isGGUF {
             let stem = name.replacingOccurrences(of: "-GGUF", with: "")
-            variants = quants.map { quant, bytes in
+            let listed = sizes(parameters: meta.parameters ?? 0).map { quant, bytes in
+                // The one this Mac holds has the size the library says.
+                let held = inStore && quant == "Q4_K_M" && (meta.parameters ?? 0) >= 1_000_000_000
+                return (quant, held ? local?.storedBytes ?? bytes : bytes)
+            }
+            variants = listed.map { quant, bytes in
                 let here = inStore && quant == "Q4_K_M"
                 let judged = judged(repo, formats: meta.formats, stored: here)
                 return Variant(
@@ -99,7 +118,7 @@ extension FixtureData {
                     shortOfDisk: 0
                 )
             }
-            files = quants.map { quant, bytes in
+            files = listed.map { quant, bytes in
                 HubFile(
                     path: "\(stem)-\(quant).gguf", size: bytes, sha256: sha(quant), lfs: true,
                     stored: inStore && quant == "Q4_K_M"
@@ -133,7 +152,7 @@ extension FixtureData {
         detailed.usedStorage = files.map(\.size).reduce(0, +)
         return HubModel(
             id: repo,
-            commit: local?.commit ?? "09816acd5d99c8a1c1b2f6d0d0a1b2c3d4e5f607",
+            commit: local?.commit ?? revision(of: repo),
             fromArchive: false,
             meta: detailed,
             files: files,
@@ -143,7 +162,8 @@ extension FixtureData {
             archived: local != nil,
             apps: local?.apps ?? [],
             downloading: downloading,
-            infoJson: #"{"id":"\#(repo)","pipeline_tag":"text-generation","private":false,"gated":false,"downloads":104300}"#
+            infoJson: #"{"id":"\#(repo)","pipeline_tag":"text-generation","private":false,"gated":false,"#
+                + #""downloads":\#(meta.downloads ?? 0)}"#
         )
     }
 

@@ -49,6 +49,47 @@ pub struct UnplaceBody {
     pub paths: Option<Vec<String>>,
 }
 
+/// What deleting a model for good would do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct DeletePlan {
+    pub repo: String,
+    /// What the model is taken out of first.
+    pub deactivate: Vec<UnplacePlan>,
+    /// Stored files that are deleted from every store and archive.
+    pub files: u64,
+    pub bytes: u64,
+    /// Stored files that stay, because another model uses them.
+    pub kept: u64,
+    pub kept_bytes: u64,
+    /// The attached archives holding copies that are deleted.
+    pub archives: Vec<ArchiveCopies>,
+    /// Archives whose disk is away: what they hold goes at the next
+    /// clean-up with the disk attached.
+    pub away: Vec<String>,
+    /// Why the model cannot be deleted now.
+    pub blocked: Option<String>,
+}
+
+/// The copies of a model's files that one archive holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct ArchiveCopies {
+    pub name: String,
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// What a request to delete a model asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteBody {
+    pub repo: String,
+    /// Delete it. Without it the answer only says what would go.
+    #[serde(default)]
+    pub apply: bool,
+}
+
 /// Archive or restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -56,9 +97,12 @@ pub struct UnplaceBody {
 pub enum MoveKind {
     Archive,
     Restore,
+    /// Delete the model for good, which runs as a move does: one at a time,
+    /// with the queue kept away from the model.
+    Delete,
 }
 
-crate::all_variants!(MoveKind: Archive, Restore);
+crate::all_variants!(MoveKind: Archive, Restore, Delete);
 
 impl MoveKind {
     /// The kind's word in the control API, which is also its path.
@@ -66,6 +110,7 @@ impl MoveKind {
         match self {
             MoveKind::Archive => "archive",
             MoveKind::Restore => "restore",
+            MoveKind::Delete => "delete",
         }
     }
 }

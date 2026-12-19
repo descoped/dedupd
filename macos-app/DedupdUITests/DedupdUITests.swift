@@ -158,6 +158,17 @@ final class DedupdUITests: XCTestCase {
         XCTAssertEqual(ollama.value as? Int, 1, "GGUF goes into Ollama unless the owner chose otherwise")
         XCTAssertEqual(element("target-gguf-hf", in: window).value as? Int, 0)
         screenshot(window, "07-discover")
+        element("other-versions", in: window).click()
+        _ = element("download-Q8_0", in: window)
+        screenshot(window, "30-discover-other-versions")
+        element("other-versions", in: window).click()
+
+        // A wider table has room for the columns that stepped aside, and
+        // gives them up again when the inspector comes back.
+        app.typeKey("i", modifierFlags: [.command, .option])
+        screenshot(window, "28-discover-wide")
+        app.typeKey("i", modifierFlags: [.command, .option])
+        screenshot(window, "29-discover-narrow-again")
 
         element("download-Q4_K_M", in: window).click()
         go(to: "downloads", in: window)
@@ -233,6 +244,41 @@ final class DedupdUITests: XCTestCase {
 
         element("confirm-clean", in: window).click()
         XCTAssertTrue(text("The last clean-up freed 4.92 GB.", in: window).waitForExistence(timeout: 5))
+    }
+
+    func testARightClickOffersWhatAppliesAndDeletesAModel() {
+        let window = launch("running")
+        let row = "model-bartowski/SmolLM2-135M-Instruct-GGUF"
+        element(row, in: window).rightClick()
+        for item in ["Deactivate from Ollama…", "Archive…", "Show in Discover", "Delete…"] {
+            XCTAssertTrue(app.menuItems[item].firstMatch.waitForExistence(timeout: 5), "the menu offers \(item)")
+        }
+        screenshot(window, "25-right-click-menu")
+
+        app.menuItems["Delete…"].firstMatch.click()
+        XCTAssertTrue(element("delete-steps", in: window).label.contains("dedupd forgets the model."))
+        XCTAssertTrue(element("confirm-delete", in: window).isEnabled)
+        screenshot(window, "26-delete-a-model")
+
+        element("confirm-delete", in: window).click()
+        XCTAssertTrue(
+            window.descendants(matching: .any)[row].firstMatch.waitForNonExistence(timeout: 10),
+            "the deleted model leaves the list"
+        )
+    }
+
+    func testSettingsHoldTheShadingAndTheLimits() {
+        _ = launch("running")
+        app.typeKey(",", modifierFlags: .command)
+        let tab = app.buttons["This Mac"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "Settings has a tab for this Mac")
+        tab.click()
+        let settings = app.windows.containing(.any, identifier: "shade-strength").firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("standard-colours", in: settings).exists)
+        XCTAssertTrue(element("fit-up-to", in: settings).exists, "the limits are read from the daemon")
+        XCTAssertTrue(element("tight-up-to", in: settings).exists)
+        screenshot(settings, "27-settings-this-mac")
     }
 
     func testDaemonScreenShowsTheServiceAndItsSettings() {

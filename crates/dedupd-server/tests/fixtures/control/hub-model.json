@@ -56,6 +56,7 @@
       "archived": false,
       "downloading": false,
       "fit": {
+        "memory": 0,
         "need": 0,
         "reason": "",
         "runs_in": [
@@ -148,6 +149,7 @@
       ],
       "files": 2,
       "fit": {
+        "memory": 375000,
         "need": 300000,
         "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
         "runs_in": [

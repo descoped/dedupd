@@ -1,0 +1,57 @@
+{
+  "archives": [
+    {
+      "bytes": 300008,
+      "files": 2,
+      "name": "trunk"
+    }
+  ],
+  "away": [],
+  "blocked": null,
+  "bytes": 300008,
+  "deactivate": [
+    {
+      "app": "bionic",
+      "bytes": 300008,
+      "keep": [],
+      "links": [],
+      "remove": [
+        {
+          "path": "/Users/example/apps/lmstudio/models/org/Repo-GGUF/model.gguf",
+          "size": 300000
+        },
+        {
+          "path": "/Users/example/apps/lmstudio/models/org/Repo-GGUF/sub/config.json",
+          "size": 8
+        }
+      ],
+      "removed": null,
+      "repo": "org/Repo-GGUF"
+    },
+    {
+      "app": "hf",
+      "bytes": 300008,
+      "keep": [],
+      "links": [
+        "/Users/example/apps/huggingface/hub/models--org--Repo-GGUF/snapshots/0123456789abcdef0123456789abcdef01234567/model.gguf",
+        "/Users/example/apps/huggingface/hub/models--org--Repo-GGUF/snapshots/0123456789abcdef0123456789abcdef01234567/sub/config.json"
+      ],
+      "remove": [
+        {
+          "path": "/Users/example/apps/huggingface/hub/models--org--Repo-GGUF/blobs/0187f3b09d66cef7911083ad49f890f5a6589589",
+          "size": 8
+        },
+        {
+          "path": "/Users/example/apps/huggingface/hub/models--org--Repo-GGUF/blobs/565dbcf70c3f62f1b37108347d55f698417ddca8c31788432fc5a06b517a3cae",
+          "size": 300000
+        }
+      ],
+      "removed": null,
+      "repo": "org/Repo-GGUF"
+    }
+  ],
+  "files": 2,
+  "kept": 0,
+  "kept_bytes": 0,
+  "repo": "org/Repo-GGUF"
+}

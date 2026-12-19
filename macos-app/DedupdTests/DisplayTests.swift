@@ -192,7 +192,7 @@ struct DisplayTests {
             kind: format == .gguf ? .gguf : .files, format: format, name: "v", spec: "a/b", files: 1, bytes: 10,
             storedBytes: storedBytes, weightsStored: weightsStored ?? (storedBytes >= 10), usableBy: judged.usableBy,
             placedIn: placedIn, decisions: decisions, copies: [],
-            fit: Fit(state: .unknown, runsIn: [], need: 0, reason: ""), recommended: false,
+            fit: Fit(state: .unknown, runsIn: [], need: 0, memory: 0, reason: ""), recommended: false,
             shortOfDisk: 0
         )
     }
@@ -378,6 +378,26 @@ struct AgentStateTests {
         #expect(try build(false).needsUpdate)
         #expect(try build(false).updateReason == "The installed daemon is another build of version 0.1.0 than the one in this app.")
         #expect(state.updateReason == "The installed daemon is version 0.0.9; this app carries 0.1.0.")
+    }
+}
+
+@Suite("Discover's columns")
+@MainActor
+struct DiscoverColumnTests {
+    @Test("Columns step aside as the table gets narrower", arguments: [
+        (1000, []),
+        (860, [.likes]),
+        (820, [.likes, .parameters]),
+        (680, [.likes, .parameters, .downloads]),
+    ] as [(CGFloat, Set<DiscoverColumn>)])
+    func narrowTables(width: CGFloat, hidden: Set<DiscoverColumn>) {
+        #expect(DiscoverColumn.hidden(width: width, sort: .trending) == hidden)
+    }
+
+    @Test("The column the list is ordered by goes last")
+    func orderedByLikes() {
+        #expect(DiscoverColumn.hidden(width: 860, sort: .likes) == [.parameters])
+        #expect(DiscoverColumn.hidden(width: 680, sort: .likes) == [.likes, .parameters, .downloads])
     }
 }
 

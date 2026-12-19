@@ -70,15 +70,3 @@ struct RowShade: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
-
-extension Verdict.Tone {
-    /// The colour behind a row with this answer; none where it is not known.
-    var shade: NSColor? {
-        switch self {
-        case .runs: NSColor.systemGreen.withAlphaComponent(0.11)
-        case .tight: NSColor.systemOrange.withAlphaComponent(0.11)
-        case .no: NSColor.systemRed.withAlphaComponent(0.08)
-        case .unsure: nil
-        }
-    }
-}
