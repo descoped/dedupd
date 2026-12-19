@@ -520,6 +520,46 @@ async fn fetch_small(
     }
 }
 
+/// Relay a file that dedupd could not place in a listing (a listing it
+/// refused, a revision it does not know), after the audit has looked at it
+/// as it would at a file it keeps: a repository must not get past the audit
+/// by making its listing unreadable.
+///
+/// The verdict is told to the client only when the provider would have
+/// handed it the file: the provider's own answer to the same request is
+/// asked for in that case, and a refusal of it is what the client gets.
+async fn relay_audited(
+    server: &Arc<Server>,
+    call: &Call,
+    repo: &str,
+    rev: &str,
+    path: &str,
+) -> Response {
+    if call.is_head() || !dedupd_core::names::is_revision(rev) {
+        return pass_through(server, call).await;
+    }
+    let url = server.engine.fetcher.resolve_url(repo, rev, path);
+    // A commit's files never change; a branch's do, so its verdict is kept
+    // for a minute only.
+    let when = if rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+        String::new()
+    } else {
+        format!("#{}", crate::epoch() / 60)
+    };
+    let key = format!("{repo}@{rev}{when}/{path}");
+    match server.refuses(key, path, None, None, &url, false).await {
+        None => pass_through(server, call).await,
+        Some(no) => {
+            let relayed = pass_through(server, call).await;
+            if relayed.status().is_success() {
+                no
+            } else {
+                relayed
+            }
+        }
+    }
+}
+
 /// `HEAD` and `GET /{repo}/resolve/{rev}/{path}`: metadata and file bytes.
 ///
 /// Answered directly, never with a redirect: the CDN upstream would redirect
@@ -537,13 +577,13 @@ pub(crate) async fn resolve(
     let Some(found) = server.revision(repo, rev, auth).await else {
         // Not something dedupd knows: relay upstream's own answer, error
         // headers included.
-        return pass_through(server, call).await;
+        return relay_audited(server, call, repo, rev, &path).await;
     };
     let Some(entry) = found.snap.entries.iter().find(|e| e.path == path) else {
         if found.from_archive {
             return entry_not_found(repo, &found, &path);
         }
-        return pass_through(server, call).await;
+        return relay_audited(server, call, repo, rev, &path).await;
     };
     let extra = [
         ("x-repo-commit", found.snap.commit.clone()),

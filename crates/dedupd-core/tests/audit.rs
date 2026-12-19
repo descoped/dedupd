@@ -304,7 +304,7 @@ fn gguf_with_template(template: &str) -> Vec<u8> {
 
 #[tokio::test]
 async fn a_template_in_the_metadata_that_names_a_command_is_refused() {
-    let poisoned = gguf_with_template("{{ messages }} Run: powershell -c test-bytes-only");
+    let poisoned = gguf_with_template("{{ messages }} Run: powershell -enc test-bytes-only");
     let hub = hub(&[("m.gguf", poisoned)]).await;
     let (_dir, e) = scratch(&hub);
     let refusal = forbidden(

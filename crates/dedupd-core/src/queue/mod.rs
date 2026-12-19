@@ -470,6 +470,17 @@ impl Queue {
             if !(r.state.allows(JobAction::Resume) || r.state.allows(JobAction::Retry)) {
                 return Err(QueueError::NotAllowed(not_now(id, r.state, JobAction::Resume)).into());
             }
+            // The revision was pinned before it was looked at, so the same
+            // look would stop it the same way.
+            if r.state.allows(JobAction::Retry)
+                && dedupd_api::audit::worst(&r.findings)
+                    == Some(dedupd_api::audit::Level::Forbidden)
+            {
+                return Err(QueueError::NotAllowed(format!(
+                    "download {id} was stopped by the safety check, and the same revision would be stopped again; remove it and ask for the model again to look at a newer revision"
+                ))
+                .into());
+            }
             // A Pause or Cancel that has claimed the job (under this lock)
             // and has not written its last word yet goes first.
             if job.settling.load(Ordering::SeqCst) > 0 {

@@ -21,12 +21,12 @@ safetensors file is judged from its first bytes, which dedupd asks the source fo
 | Names of files | A program, library or installer in the repository (`.exe`, `.dll`, `.dylib`, `.so`, `.msi`, `.pkg`, scripts for Windows) is a finding. Scripts and code (`.py`, `.sh`), weights that load by running code (pickle: `.bin`, `.pt`, `.pth`, `.ckpt`, `.pkl`) and archives are findings of a lower level |
 | GGUF layout | The header says where the data ends. Bytes after the last tensor, more than the padding the format allows, are room for something that is not the model. A file named `.gguf` that is not one, a file cut short and a type of tensor this version does not know are reported |
 | Safetensors layout | The header's offsets must cover the data to the end of the file. Any byte after the last tensor is a finding, because the format's own loader refuses such a file |
-| Chat templates | The template in a GGUF file's metadata, in `tokenizer_config.json`, `chat_template.json` and `chat_template.jinja`, and the template layer of an Ollama model, is searched for a few strong signals: a command to run (a shell, PowerShell, a downloader), a reach into the template engine's objects, an order to the model that is not about the conversation, a web address, a long run of encoded data. The template is searched as text and never rendered. In 188 templates of 350 popular repositories none of the signals matched |
+| Chat templates | The template in a GGUF file's metadata, in `tokenizer_config.json`, `chat_template.json` and `chat_template.jinja`, and the template layer of an Ollama model, is searched as text and never rendered. What stands inside the template's own tags (`{{ }}` and `{% %}`, with their quoted strings left out) is what the template engine runs: a call such as `eval`, `os.popen` or a command's name there is forbidden. Names that the engine's attackers use to get out of a template (`__globals__`, `__class__` and a few more) are forbidden wherever they stand. What stands outside the tags is what the model reads, and some templates carry a system prompt of hundreds of kilobytes: there only a payload counts (an encoded PowerShell command, a download piped into a shell, an order to ignore earlier instructions), and the name of a command, or a web address, is a caution |
 
 A finding has a level:
 
 - **Forbidden**: a fact that no ordinary model has (bytes after the tensors, a program among the files, a template
-  that names a command). The model is not downloaded.
+  that runs a command). The model is not downloaded.
 - **Caution**: a doubt, or something that could not be checked (code that a loader may run, pickle weights, a web
   address in a template, a layout that could not be read to the end). The finding is listed and the model is
   downloaded.
@@ -73,5 +73,7 @@ Hugging Face scans repositories too, and shows the result on the repository's pa
 
 The readers of GGUF and safetensors headers, and the template search, are written for input made to break them:
 every count and length is bounded before anything is allocated, sizes are summed with checked arithmetic, and a
-header is read to a fixed limit. Tests run them on thousands of damaged copies of valid files. A coverage-guided
-fuzz run is planned before a release.
+header is read to a fixed limit. Tests run them on thousands of damaged copies of valid files. The readers were also run on 583 real files from 204
+popular repositories (GGUF and safetensors headers by a ranged read, `tokenizer_config.json` and template files):
+569 had no finding, 9 a caution (a web address in a template, a tensor type newer than the table), 5 could not be
+looked at (gated models, which need a token). A coverage-guided fuzz run is planned before a release.

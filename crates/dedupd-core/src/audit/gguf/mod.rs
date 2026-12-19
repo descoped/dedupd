@@ -16,7 +16,7 @@
 
 use super::{Finding, Kind, Level};
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 
 const MAGIC: &[u8; 4] = b"GGUF";
@@ -127,7 +127,26 @@ struct Counting<R> {
     read: u64,
 }
 
-impl<R: Read> Read for Counting<R> {
+impl<R: BufRead> BufRead for Counting<R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        let room = usize::try_from(MAX_HEADER.saturating_sub(self.read)).unwrap_or(usize::MAX);
+        let buf = self.inner.fill_buf()?;
+        if room == 0 && !buf.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "header too long",
+            ));
+        }
+        Ok(&buf[..buf.len().min(room)])
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.inner.consume(amt);
+        self.read += amt as u64;
+    }
+}
+
+impl<R: BufRead> Read for Counting<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let room = MAX_HEADER.saturating_sub(self.read);
         let want = buf.len().min(usize::try_from(room).unwrap_or(usize::MAX));
@@ -166,13 +185,19 @@ fn u64le(r: &mut impl Read) -> Result<u64, Unread> {
 }
 
 /// Read and drop `n` bytes, without holding them.
-fn skip(r: &mut impl Read, n: u64) -> Result<(), Unread> {
-    let copied = io::copy(&mut r.take(n), &mut io::sink()).map_err(short)?;
-    if copied == n {
-        Ok(())
-    } else {
-        Err(Unread::Short)
+/// Step over `n` bytes without copying them: a vocabulary of a hundred
+/// thousand strings is a hundred thousand skips.
+fn skip(r: &mut impl BufRead, mut n: u64) -> Result<(), Unread> {
+    while n > 0 {
+        let have = r.fill_buf().map_err(short)?.len();
+        if have == 0 {
+            return Err(Unread::Short);
+        }
+        let step = have.min(usize::try_from(n).unwrap_or(usize::MAX));
+        r.consume(step);
+        n -= step as u64;
     }
+    Ok(())
 }
 
 fn string_length(r: &mut impl Read, cap: u64) -> Result<u64, Unread> {
@@ -194,7 +219,7 @@ fn scalar_size(ty: u32) -> u64 {
     }
 }
 
-fn skip_value(r: &mut impl Read, ty: u32, in_array: bool) -> Result<(), Unread> {
+fn skip_value(r: &mut impl BufRead, ty: u32, in_array: bool) -> Result<(), Unread> {
     match ty {
         8 => {
             let n = string_length(r, MAX_STRING)?;
@@ -221,7 +246,7 @@ fn skip_value(r: &mut impl Read, ty: u32, in_array: bool) -> Result<(), Unread> 
 }
 
 /// A number the metadata holds as an unsigned or signed integer.
-fn integer(r: &mut impl Read, ty: u32) -> Result<Option<u64>, Unread> {
+fn integer(r: &mut impl BufRead, ty: u32) -> Result<Option<u64>, Unread> {
     Ok(match ty {
         0 => Some(u64::from(bytes::<1>(r)?[0])),
         2 => Some(u64::from(u16::from_le_bytes(bytes(r)?))),
@@ -241,7 +266,10 @@ fn integer(r: &mut impl Read, ty: u32) -> Result<Option<u64>, Unread> {
 /// Read the header of a GGUF file and work out where its data ends.
 /// `size` is the size of the whole file; `r` starts at its first byte.
 pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
-    let mut r = Counting { inner: r, read: 0 };
+    let mut r = Counting {
+        inner: BufReader::with_capacity(1 << 16, r),
+        read: 0,
+    };
     if &bytes::<4>(&mut r)? != MAGIC {
         return Err(Unread::NotGguf);
     }
@@ -394,7 +422,7 @@ pub fn judge_prefix(prefix: &[u8], size: u64, file: &str) -> Judged {
 /// Judge a GGUF file on disk, reading only its header.
 pub fn judge_file(path: &Path, file: &str) -> io::Result<(Vec<Finding>, Option<Layout>)> {
     let size = std::fs::metadata(path)?.len();
-    let reader = BufReader::with_capacity(1 << 20, File::open(path)?);
+    let reader = File::open(path)?;
     Ok(match read_layout(reader, size) {
         Ok(layout) => (findings(&layout, file), Some(layout)),
         Err(why) => (vec![unread(&why, file)], None),

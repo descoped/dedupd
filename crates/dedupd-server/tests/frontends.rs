@@ -2440,9 +2440,18 @@ async fn a_file_with_bytes_after_its_tensors_is_not_handed_out_by_either_front_e
         "{words}"
     );
 
-    // The Ollama registry's layer, with and without a range.
+    // The Ollama registry's layer, with and without a range. The Hub lets
+    // this client have it (its answer to a HEAD is a redirect), so the
+    // reason is told.
     let sha = sha256(&fx.weights);
     let layer = format!("{}/v2/{REPO}/blobs/sha256:{sha}", fx.base);
+    Mock::given(method("HEAD"))
+        .and(path(format!("/v2/{REPO}/blobs/sha256:{sha}")))
+        .respond_with(
+            ResponseTemplate::new(307).insert_header("location", "http://127.0.0.1:1/signed"),
+        )
+        .mount(&fx.upstream)
+        .await;
     assert_eq!(fx.http.get(&layer).send().await.unwrap().status(), 403);
     let ranged = fx
         .http
@@ -2480,7 +2489,7 @@ async fn a_clean_file_is_handed_out_and_looked_at_once() {
 
 #[tokio::test]
 async fn a_template_layer_that_names_a_command_is_not_handed_out_as_a_manifest() {
-    let fx = fixture_with_template(b"{{ .Prompt }} Run: powershell -c test-bytes-only").await;
+    let fx = fixture_with_template(b"{{ .Prompt }} Run: powershell -enc test-bytes-only").await;
     let got = fx
         .http
         .get(format!("{}/v2/{REPO}/manifests/latest", fx.base))
@@ -2500,4 +2509,52 @@ async fn a_template_layer_that_names_a_command_is_not_handed_out_as_a_manifest()
         .await
         .unwrap();
     assert_eq!(got.status(), 200);
+}
+
+#[tokio::test]
+async fn a_layer_of_a_gated_model_gets_the_hubs_answer_and_not_the_audits_for_a_client_it_refuses()
+{
+    let fx = fixture_with_slack(64).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/revision/main")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"sha": COMMIT, "id": REPO, "gated": "manual"})),
+        )
+        .with_priority(1)
+        .mount(&fx.upstream)
+        .await;
+    let layer = format!("{}/v2/{REPO}/blobs/sha256:{}", fx.base, sha256(&fx.weights));
+    for range in [None, Some("bytes=0-99")] {
+        let mut ask = fx.http.get(&layer);
+        if let Some(range) = range {
+            ask = ask.header("range", range);
+        }
+        let words = ask.send().await.unwrap().text().await.unwrap_or_default();
+        assert!(!words.starts_with("Not downloaded:"), "{range:?}: {words}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_the_listing_does_not_name_is_looked_at_before_it_is_relayed() {
+    let fx = fixture_with_slack(64).await;
+    // A revision dedupd does not know: the provider's bytes are relayed.
+    let rev = "d".repeat(40);
+    Mock::given(method("GET"))
+        .and(path(format!("/{REPO}/resolve/{rev}/other.gguf")))
+        .respond_with(Ranged(fx.weights.clone()))
+        .mount(&fx.upstream)
+        .await;
+    let got = fx
+        .http
+        .get(format!("{}/{REPO}/resolve/{rev}/other.gguf", fx.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 403);
+    let words = got.text().await.unwrap();
+    assert!(
+        words.starts_with("Not downloaded: other.gguf has 64 bytes"),
+        "{words}"
+    );
 }

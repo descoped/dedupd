@@ -249,16 +249,7 @@ async fn blob(server: &Arc<Server>, call: &Call, name: &str, digest: &str) -> Re
         };
     }
     if call.header(header::RANGE).is_none() {
-        // A layer that is kept is the Hub's to hand out, so its audit is
-        // told only to a client the Hub lets have it. One that is not kept
-        // is fetched with the client's own token next, and is looked at
-        // first, as `send_blob` does.
-        if stored(server, sha).await.is_some()
-            && let Some(no) = refused(server, call, name, sha).await
-        {
-            return no;
-        }
-        if let Some(no) = refuses_layer(server, name, sha).await {
+        if let Some(no) = refuses_audited(server, call, name, sha).await {
             return no;
         }
         return Response::builder()
@@ -418,6 +409,21 @@ async fn refuses_layer(server: &Arc<Server>, name: &str, sha: &str) -> Option<Re
         .await
 }
 
+/// The audit of a layer, told only to a client the Hub lets have the
+/// layer: when the audit refuses it, the Hub's own answer for this client is
+/// asked for (once for a minute, see `Permits`), and a refusal of that is
+/// what the client gets, so a gated model's verdict is not given away. A
+/// layer the audit finds nothing in costs no request to the Hub.
+async fn refuses_audited(
+    server: &Arc<Server>,
+    call: &Call,
+    name: &str,
+    sha: &str,
+) -> Option<Response> {
+    let no = refuses_layer(server, name, sha).await?;
+    Some(refused(server, call, name, sha).await.unwrap_or(no))
+}
+
 async fn send_blob(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Response {
     let extra = [("docker-content-digest", format!("sha256:{sha}"))];
     // A gated or private model's layer is the Hub's to hand out: its sha256
@@ -426,9 +432,7 @@ async fn send_blob(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> 
     if held && let Some(no) = refused(server, call, name, sha).await {
         return no;
     }
-    // After the Hub has said the client may have the layer, so what the
-    // audit found is not told to one who may not.
-    if let Some(no) = refuses_layer(server, name, sha).await {
+    if let Some(no) = refuses_audited(server, call, name, sha).await {
         return no;
     }
     if let Some(served) = files::serve_stored(server, call, sha, None, &extra).await {
