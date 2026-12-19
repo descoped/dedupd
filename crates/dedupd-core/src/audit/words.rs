@@ -1,0 +1,96 @@
+//! The sentences for findings. They are for people and for the log; the app
+//! words findings itself from their typed values, and nothing reads a
+//! reason back out of these.
+
+use super::{Finding, Kind};
+
+/// One finding as a sentence.
+pub fn sentence(f: &Finding) -> String {
+    let file = &f.file;
+    let n = f.amount;
+    match f.kind {
+        Kind::BytesAfterTensors => {
+            format!("{file} has {n} bytes after its last tensor, which no loader reads")
+        }
+        Kind::NotTheFormatItIsNamedAs => format!("{file} is not in the format its name says"),
+        Kind::UnknownTensorType => format!(
+            "{file} uses a tensor type (number {n}) this version does not know, so its layout was not checked"
+        ),
+        Kind::EndsInsideTheTensors => {
+            format!("{file} is {n} bytes shorter than its tensors need")
+        }
+        Kind::HeaderNotUnderstood => {
+            format!("{file} has a header that could not be read to the end")
+        }
+        Kind::ExecutableFile => format!("{file} is a program, which no model needs"),
+        Kind::CodeFile => format!("{file} is code that a loader may run"),
+        Kind::PickleWeights => format!("{file} loads by running code (pickle)"),
+        Kind::ArchiveFile => format!("{file} is an archive, with files nobody has listed"),
+    }
+}
+
+/// Why a model was not downloaded, for the job's detail line.
+pub fn stopped(findings: &[Finding]) -> String {
+    let Some(first) = findings
+        .iter()
+        .find(|f| f.level == super::Level::Forbidden)
+        .or(findings.first())
+    else {
+        return "Not downloaded.".to_string();
+    };
+    let more = findings.len() - 1;
+    let tail = match more {
+        0 => String::new(),
+        n => format!(" (and {n} more)"),
+    };
+    format!(
+        "Not downloaded: {}{tail}. dedupd does not download a model with a problem like this unless you choose to, in the app.",
+        sentence(first)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audit::Level;
+
+    fn f(level: Level, kind: Kind, file: &str, amount: u64) -> Finding {
+        Finding {
+            level,
+            kind,
+            file: file.into(),
+            amount,
+        }
+    }
+
+    #[test]
+    fn the_stop_names_the_forbidden_finding_first() {
+        let list = [
+            f(Level::Caution, Kind::CodeFile, "a.py", 0),
+            f(Level::Forbidden, Kind::BytesAfterTensors, "m.gguf", 9),
+        ];
+        let text = stopped(&list);
+        assert!(
+            text.starts_with("Not downloaded: m.gguf has 9 bytes"),
+            "{text}"
+        );
+        assert!(text.contains("(and 1 more)"));
+    }
+
+    #[test]
+    fn every_kind_has_a_sentence_that_names_its_file() {
+        for kind in [
+            Kind::BytesAfterTensors,
+            Kind::NotTheFormatItIsNamedAs,
+            Kind::UnknownTensorType,
+            Kind::EndsInsideTheTensors,
+            Kind::HeaderNotUnderstood,
+            Kind::ExecutableFile,
+            Kind::CodeFile,
+            Kind::PickleWeights,
+            Kind::ArchiveFile,
+        ] {
+            assert!(sentence(&f(Level::Caution, kind, "x/y", 1)).starts_with("x/y "));
+        }
+    }
+}

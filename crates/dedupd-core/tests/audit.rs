@@ -1,0 +1,268 @@
+//! The look at a model before its weights are downloaded, against a fake
+//! Hub. Every file here is made by the tests, in memory: inert bytes.
+#![cfg(target_os = "macos")]
+
+mod common;
+
+use common::{COMMIT, Ranged, engine, git_oid, sha256};
+use dedupd_api::audit::{Kind, Level};
+use dedupd_core::Home;
+use dedupd_core::pull::preflight::{self, Forbidden};
+use dedupd_core::pull::{self, PullRequest};
+use dedupd_core::select::Selection;
+use serde_json::json;
+use std::sync::Arc;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const REPO: &str = "org/Probe";
+const FIRST_LOOK: usize = 1 << 20;
+
+struct Hub {
+    server: MockServer,
+}
+
+/// A Hub with one repository holding `files` (path and bytes, all served
+/// as LFS files).
+async fn hub(files: &[(&str, Vec<u8>)]) -> Hub {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/revision/main")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"sha": COMMIT, "id": REPO})))
+        .mount(&server)
+        .await;
+    let tree: Vec<_> = files
+        .iter()
+        .map(|(name, bytes)| {
+            json!({"type": "file", "path": name, "size": bytes.len(), "oid": git_oid(bytes),
+                   "lfs": {"oid": sha256(bytes), "size": bytes.len(), "pointerSize": 134}})
+        })
+        .collect();
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/tree/{COMMIT}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(tree))
+        .mount(&server)
+        .await;
+    for (name, bytes) in files {
+        Mock::given(method("GET"))
+            .and(path(format!("/{REPO}/resolve/{COMMIT}/{name}")))
+            .respond_with(Ranged(bytes.clone()))
+            .mount(&server)
+            .await;
+    }
+    Hub { server }
+}
+
+impl Hub {
+    /// The `Range` headers of the requests for one file.
+    async fn ranges(&self, file: &str) -> Vec<String> {
+        self.server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .filter(|r| r.url.path().ends_with(file))
+            .map(|r| {
+                r.headers
+                    .get("range")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string()
+            })
+            .collect()
+    }
+}
+
+fn request(include: &[&str]) -> PullRequest {
+    PullRequest {
+        repo: REPO.into(),
+        revision: "main".into(),
+        selection: Selection {
+            quant: None,
+            include: include.iter().map(|s| s.to_string()).collect(),
+        },
+        apps: vec![],
+        offline: false,
+        jobs: 2,
+    }
+}
+
+fn scratch(hub: &Hub) -> (tempfile::TempDir, Arc<dedupd_core::engine::Engine>) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &hub.server.uri(), &dir.path().join("apps"), None);
+    (dir, e)
+}
+
+fn forbidden(e: anyhow::Error) -> Forbidden {
+    match e.downcast::<Forbidden>() {
+        Ok(f) => f,
+        Err(e) => panic!("not a refusal: {e:#}"),
+    }
+}
+
+/// A GGUF of `len` bytes with `slack` bytes after its tensors.
+fn gguf_with(len: usize, slack: usize) -> Vec<u8> {
+    let mut bytes = common::gguf(len);
+    bytes.extend(vec![0xAAu8; slack]);
+    bytes
+}
+
+#[tokio::test]
+async fn a_gguf_with_bytes_after_its_tensors_is_refused_before_its_weights_are_fetched() {
+    let weights = gguf_with(3 << 20, 4096);
+    let hub = hub(&[("model.gguf", weights.clone())]).await;
+    let (_dir, e) = scratch(&hub);
+
+    let err = pull::pull(&e, &request(&["*.gguf"]), &Arc::default())
+        .await
+        .unwrap_err();
+    let refusal = forbidden(err);
+    assert_eq!(refusal.findings.len(), 1);
+    assert_eq!(refusal.findings[0].kind, Kind::BytesAfterTensors);
+    assert_eq!(refusal.findings[0].level, Level::Forbidden);
+    assert_eq!(refusal.findings[0].amount, 4096);
+
+    // Only the start was asked for, once, and nothing was stored.
+    let ranges = hub.ranges("model.gguf").await;
+    assert_eq!(ranges, [format!("bytes=0-{}", FIRST_LOOK - 1)]);
+    assert!(!e.store.contains(&sha256(&weights)));
+}
+
+#[tokio::test]
+async fn a_program_among_the_files_is_refused() {
+    let hub = hub(&[
+        ("model.gguf", common::gguf(4096)),
+        ("setup.exe", b"MZ not a program, only test bytes".to_vec()),
+    ])
+    .await;
+    let (_dir, e) = scratch(&hub);
+    let refusal = forbidden(
+        pull::pull(&e, &request(&["*"]), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(refusal.findings.len(), 1);
+    assert_eq!(refusal.findings[0].kind, Kind::ExecutableFile);
+    assert!(hub.ranges("setup.exe").await.is_empty());
+}
+
+#[tokio::test]
+async fn code_and_pickle_are_told_and_do_not_stop_the_pull() {
+    let hub = hub(&[
+        ("model.gguf", common::gguf(4096)),
+        ("modeling.py", b"print('test bytes')".to_vec()),
+        ("pytorch_model.bin", b"test bytes".to_vec()),
+    ])
+    .await;
+    let (_dir, e) = scratch(&hub);
+    let req = request(&["*"]);
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    let found = preflight::check(&e, &req, &plan).await.unwrap();
+    let mut kinds: Vec<_> = found.iter().map(|f| (f.level, f.kind)).collect();
+    kinds.sort_by_key(|(_, k)| format!("{k:?}"));
+    assert_eq!(
+        kinds,
+        [
+            (Level::Caution, Kind::CodeFile),
+            (Level::Caution, Kind::PickleWeights)
+        ]
+    );
+    pull::pull(&e, &req, &Arc::default()).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_clean_gguf_passes_and_is_judged_from_the_store_the_second_time() {
+    let weights = common::gguf(400_000);
+    let hub = hub(&[("model.gguf", weights)]).await;
+    let (_dir, e) = scratch(&hub);
+    let req = request(&["*.gguf"]);
+    pull::pull(&e, &req, &Arc::default()).await.unwrap();
+    let before = hub.ranges("model.gguf").await.len();
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    assert!(preflight::check(&e, &req, &plan).await.unwrap().is_empty());
+    assert_eq!(
+        hub.ranges("model.gguf").await.len(),
+        before,
+        "read from the store"
+    );
+}
+
+#[tokio::test]
+async fn a_safetensors_file_with_bytes_after_its_tensors_is_refused() {
+    let header = r#"{"a":{"dtype":"F32","shape":[2],"data_offsets":[0,8]}}"#;
+    let mut file = (header.len() as u64).to_le_bytes().to_vec();
+    file.extend(header.as_bytes());
+    file.extend([0u8; 8]);
+    let clean = file.clone();
+    file.extend(b"payload of a test");
+    let hub = hub(&[("bad.safetensors", file), ("ok.safetensors", clean)]).await;
+    let (_dir, e) = scratch(&hub);
+
+    let refusal = forbidden(
+        pull::pull(&e, &request(&["*.safetensors"]), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(refusal.findings.len(), 1);
+    assert_eq!(refusal.findings[0].file, "bad.safetensors");
+    assert_eq!(refusal.findings[0].kind, Kind::BytesAfterTensors);
+
+    // The clean file alone goes through.
+    pull::pull(&e, &request(&["ok.safetensors"]), &Arc::default())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_file_named_gguf_that_is_not_one_is_refused() {
+    let hub = hub(&[("model.gguf", b"MZ test bytes, not a model at all".to_vec())]).await;
+    let (_dir, e) = scratch(&hub);
+    let refusal = forbidden(
+        pull::pull(&e, &request(&["*.gguf"]), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(refusal.findings[0].kind, Kind::NotTheFormatItIsNamedAs);
+}
+
+#[tokio::test]
+async fn a_refused_job_waits_for_the_owner_with_its_findings_and_downloads_nothing() {
+    use dedupd_api::jobs::{JobKind, JobState};
+    use dedupd_core::queue::Queue;
+    use std::time::Duration;
+
+    let hub = hub(&[
+        ("m-Q4_K_M.gguf", gguf_with(2 << 20, 64)),
+        ("config.json", b"{}".to_vec()),
+    ])
+    .await;
+    let (_dir, e) = scratch(&hub);
+    let queue = Queue::open(e.clone()).unwrap();
+    let id = queue
+        .add(
+            &format!("{REPO}:Q4_K_M"),
+            vec![],
+            vec![dedupd_api::app::App::Bionic],
+            false,
+            JobKind::Download,
+        )
+        .unwrap();
+    let record = tokio::time::timeout(Duration::from_secs(30), queue.settled(id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(record.state, JobState::NeedsAttention);
+    assert_eq!(record.findings.len(), 1);
+    assert_eq!(record.findings[0].kind, Kind::BytesAfterTensors);
+    let detail = record.detail.clone().unwrap();
+    assert!(
+        detail.starts_with("Not downloaded: m-Q4_K_M.gguf has 64 bytes"),
+        "{detail}"
+    );
+    assert_eq!(record.bytes_done, 0);
+    assert_eq!(hub.ranges("m-Q4_K_M.gguf").await.len(), 1);
+    // Trying again meets the same answer: the refusal is not a fault to retry past.
+    let summary = record.summary();
+    assert_eq!(summary.findings, record.findings);
+}

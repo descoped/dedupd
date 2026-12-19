@@ -18,6 +18,7 @@ use dedupd_api::jobs::{NotActivated, PlacedApp, PullResult};
 use std::sync::atomic::Ordering;
 
 mod into_ollama;
+pub mod preflight;
 use into_ollama::place_into_ollama;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -441,6 +442,7 @@ pub async fn pull(
     progress: &Arc<Progress>,
 ) -> Result<PullResult> {
     let plan = plan(engine, req, None).await?;
+    preflight::check(engine, req, &plan).await?;
     progress.total.fetch_add(plan.bytes, Ordering::Relaxed);
     let (items, downloaded) = fetch(engine, req, &plan, progress.clone())
         .await

@@ -51,7 +51,7 @@ async fn fixture_with_archive() -> Fixture {
 }
 
 async fn fixture_with(archive: bool, token: Option<&str>) -> Fixture {
-    let weights: Vec<u8> = (0..300_000u32).map(|i| (i % 241) as u8).collect();
+    let weights = common::gguf(300_000);
     let config = b"{\"a\":1}\n".to_vec();
     let ollama_config = b"{\"model_format\":\"gguf\"}".to_vec();
     let template: Vec<u8> = (0..5000u32).map(|i| (i % 97) as u8).collect();

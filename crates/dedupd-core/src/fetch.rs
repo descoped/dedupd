@@ -312,6 +312,54 @@ impl Fetcher {
         format!("{}/v2/{repo}/blobs/sha256:{sha256}", self.endpoint)
     }
 
+    /// The first `n` bytes of the file at `url`, or all of it when it is
+    /// shorter, and nothing is stored: for looking at a file's header
+    /// before the file is downloaded. A server that ignores the range and
+    /// sends the whole file is read only as far as `n` and then dropped.
+    /// Tries a few times when the server is busy or the request breaks
+    /// off. The errors are the download's own: [`Unavailable`] is found by
+    /// downcast. A dropped future leaves nothing behind.
+    pub async fn prefix(&self, url: &str, n: u64) -> Result<Vec<u8>> {
+        let range = format!("bytes=0-{}", n.saturating_sub(1));
+        let mut failures = 0u32;
+        loop {
+            let tried = match self.open(url, Some(&range)).await {
+                Ok(resp) => self.read_up_to(resp, n).await,
+                Err(f) => Err(f),
+            };
+            let failure = match tried {
+                Ok(bytes) => return Ok(bytes),
+                Err(Failure::Fatal(e)) => return Err(e),
+                Err(f) => f,
+            };
+            failures += 1;
+            if failures >= 4 {
+                return Err(match failure {
+                    Failure::Network(e) => e,
+                    Failure::Busy(_) => anyhow!("the server stayed busy"),
+                    _ => anyhow!("the server did not give the start of the file"),
+                });
+            }
+            let wait = match failure {
+                Failure::Busy(Some(after)) => after.min(MAX_BACKOFF),
+                _ => self.pause(failures),
+            };
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    async fn read_up_to(&self, mut resp: reqwest::Response, n: u64) -> Result<Vec<u8>, Failure> {
+        let mut out = Vec::new();
+        while (out.len() as u64) < n {
+            let chunk = resp.chunk().await.map_err(|e| Failure::Network(e.into()))?;
+            let Some(chunk) = chunk else { break };
+            let room = usize::try_from(n - out.len() as u64).unwrap_or(usize::MAX);
+            out.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            self.governor.throttle(chunk.len()).await;
+        }
+        Ok(out)
+    }
+
     /// Remove what an unfinished download of this file left behind.
     pub fn discard(&self, store: &Store, expect: &Expect) {
         let part = store.tmp_path(&format!("{}.part", expect.key()));

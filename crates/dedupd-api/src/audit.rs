@@ -40,6 +40,17 @@ pub enum Kind {
     /// A GGUF's header could not be read to the end: a count or a length
     /// that no real file has, or a version this dedupd does not know.
     HeaderNotUnderstood,
+    /// A program, library or installer is among the files of a model:
+    /// nothing a model needs.
+    ExecutableFile,
+    /// A script or Python code: a loader may run it (`trust_remote_code`,
+    /// a conversion script).
+    CodeFile,
+    /// Weights in the pickle family, which load by running code.
+    PickleWeights,
+    /// An archive among the files of a model; it holds files nobody has
+    /// listed.
+    ArchiveFile,
 }
 
 /// One finding about one file of a model.

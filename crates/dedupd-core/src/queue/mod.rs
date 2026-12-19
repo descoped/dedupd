@@ -341,6 +341,7 @@ impl Queue {
             files: Vec::new(),
             events: Vec::new(),
             fetches: false,
+            findings: Vec::new(),
             outcome: None,
             created_at: at,
             updated_at: at,

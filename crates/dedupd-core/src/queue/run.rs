@@ -7,6 +7,7 @@ use crate::db::PROVIDER_HF;
 use crate::fetch::{NoSpace, Unavailable, WrongContent};
 use crate::hub::HubError;
 use crate::now;
+use crate::pull::preflight::Forbidden;
 use crate::pull::{self, Plan, PullRequest};
 use dedupd_api::app::App;
 use dedupd_api::jobs::{JobKind, JobState, PullResult};
@@ -87,6 +88,19 @@ impl Queue {
         let Some(plan) = self.settle(job, &req, pinned.as_deref()).await else {
             return;
         };
+        match pull::preflight::check(engine, &req, &plan).await {
+            Ok(findings) => self.keep_findings(job, findings),
+            Err(e) => {
+                let why = match e.downcast_ref::<Forbidden>() {
+                    Some(stop) => {
+                        self.keep_findings(job, stop.findings.clone());
+                        crate::audit::words::stopped(&stop.findings)
+                    }
+                    None => attention_text(&pull::gone_upstream(e, &req, &plan), &req),
+                };
+                return self.needs_owner(job, &req, why);
+            }
+        }
         self.set(job, JobState::Downloading, None);
 
         let watch = Arc::new(JobWatch {
@@ -265,6 +279,12 @@ impl Queue {
         if let Some(call) = call {
             call();
         }
+    }
+
+    /// Write what the audit found into the job.
+    fn keep_findings(&self, job: &Job, findings: Vec<dedupd_api::audit::Finding>) {
+        job.record().findings = findings;
+        self.save(job);
     }
 
     /// Stop a job until the owner acts. An activation that stops before

@@ -54,6 +54,9 @@ pub struct JobRecord {
     /// store; such a job is a download, whatever it was asked as.
     #[serde(default)]
     pub fetches: bool,
+    /// What the audit of the files found. Older builds kept none.
+    #[serde(default)]
+    pub findings: Vec<dedupd_api::audit::Finding>,
     /// What the pull did, once it is done.
     pub outcome: Option<PullResult>,
     pub created_at: i64,
@@ -168,6 +171,7 @@ impl JobRecord {
             activated: self.activated(),
             not_activated: self.not_activated(),
             notes: self.notes(),
+            findings: self.findings.clone(),
             actions: self.state.actions().to_vec(),
             created_at: self.created_at,
             updated_at: self.updated_at,

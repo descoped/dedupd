@@ -26,6 +26,31 @@ pub fn sha256(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+/// A valid GGUF file of exactly `len` bytes (a multiple of 4): one F32
+/// tensor that fills it, with a pattern for data. The audit refuses a file
+/// named `.gguf` that is not one.
+pub fn gguf(len: usize) -> Vec<u8> {
+    assert!(len.is_multiple_of(4), "a GGUF test file is whole floats");
+    let mut head = b"GGUF".to_vec();
+    head.extend(3u32.to_le_bytes());
+    head.extend(1u64.to_le_bytes());
+    head.extend(0u64.to_le_bytes());
+    head.extend(1u64.to_le_bytes());
+    head.extend(b"w");
+    head.extend(1u32.to_le_bytes());
+    let dims_at = head.len();
+    head.extend(0u64.to_le_bytes());
+    head.extend(0u32.to_le_bytes());
+    head.extend(0u64.to_le_bytes());
+    let start = head.len().next_multiple_of(32);
+    let floats = (len - start) / 4;
+    head[dims_at..dims_at + 8].copy_from_slice(&(floats as u64).to_le_bytes());
+    head.resize(start, 0);
+    head.extend((0..floats * 4).map(|i| (i % 251) as u8));
+    assert_eq!(head.len(), len);
+    head
+}
+
 /// The id git gives `bytes` as a blob.
 pub fn git_oid(bytes: &[u8]) -> String {
     use sha1::Sha1;

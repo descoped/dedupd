@@ -2412,6 +2412,85 @@ public func FfiConverterTypeFavorites_lower(_ value: Favorites) -> RustBuffer {
 
 
 /**
+ * One finding about one file of a model.
+ */
+public struct Finding: Equatable, Hashable {
+    public var level: Level
+    public var kind: Kind
+    /**
+     * The file, as the repository names it.
+     */
+    public var file: String
+    /**
+     * The number the kind speaks of (bytes after the tensors, the type's
+     * number), 0 when it has none.
+     */
+    public var amount: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(level: Level, kind: Kind, 
+        /**
+         * The file, as the repository names it.
+         */file: String, 
+        /**
+         * The number the kind speaks of (bytes after the tensors, the type's
+         * number), 0 when it has none.
+         */amount: UInt64) {
+        self.level = level
+        self.kind = kind
+        self.file = file
+        self.amount = amount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Finding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFinding: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Finding {
+        return
+            try Finding(
+                level: FfiConverterTypeLevel.read(from: &buf), 
+                kind: FfiConverterTypeKind.read(from: &buf), 
+                file: FfiConverterString.read(from: &buf), 
+                amount: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Finding, into buf: inout [UInt8]) {
+        FfiConverterTypeLevel.write(value.level, into: &buf)
+        FfiConverterTypeKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.file, into: &buf)
+        FfiConverterUInt64.write(value.amount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFinding_lift(_ buf: RustBuffer) throws -> Finding {
+    return try FfiConverterTypeFinding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFinding_lower(_ value: Finding) -> RustBuffer {
+    return FfiConverterTypeFinding.lower(value)
+}
+
+
+/**
  * The verdict of the fit, which is an estimate from the size of the
  * weights.
  */
@@ -2945,6 +3024,11 @@ public struct Job: Equatable, Hashable {
      */
     public var notes: [String]
     /**
+     * What the audit of the model's files found, which is also why a job
+     * that was stopped before downloading waits for the owner.
+     */
+    public var findings: [Finding]
+    /**
      * What the owner can do to it now.
      */
     public var actions: [JobAction]
@@ -2985,6 +3069,10 @@ public struct Job: Equatable, Hashable {
          * used, files were left alone).
          */notes: [String], 
         /**
+         * What the audit of the model's files found, which is also why a job
+         * that was stopped before downloading waits for the owner.
+         */findings: [Finding], 
+        /**
          * What the owner can do to it now.
          */actions: [JobAction], 
         /**
@@ -3011,6 +3099,7 @@ public struct Job: Equatable, Hashable {
         self.activated = activated
         self.notActivated = notActivated
         self.notes = notes
+        self.findings = findings
         self.actions = actions
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -3054,6 +3143,7 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
                 activated: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 notActivated: FfiConverterSequenceTypeNotActivated.read(from: &buf), 
                 notes: FfiConverterSequenceString.read(from: &buf), 
+                findings: FfiConverterSequenceTypeFinding.read(from: &buf), 
                 actions: FfiConverterSequenceTypeJobAction.read(from: &buf), 
                 createdAt: FfiConverterInt64.read(from: &buf), 
                 updatedAt: FfiConverterInt64.read(from: &buf), 
@@ -3083,6 +3173,7 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
         FfiConverterSequenceTypeModelApp.write(value.activated, into: &buf)
         FfiConverterSequenceTypeNotActivated.write(value.notActivated, into: &buf)
         FfiConverterSequenceString.write(value.notes, into: &buf)
+        FfiConverterSequenceTypeFinding.write(value.findings, into: &buf)
         FfiConverterSequenceTypeJobAction.write(value.actions, into: &buf)
         FfiConverterInt64.write(value.createdAt, into: &buf)
         FfiConverterInt64.write(value.updatedAt, into: &buf)
@@ -7328,6 +7419,234 @@ public func FfiConverterTypeJobState_lower(_ value: JobState) -> RustBuffer {
 
 
 /**
+ * What was found. Each case says what the app tells the owner.
+ */
+
+public enum Kind: Equatable, Hashable, CaseIterable {
+    
+    /**
+     * A GGUF file has bytes after its last tensor, more than the padding
+     * the format allows: room for something that is not the model. The
+     * number of bytes is the finding's `amount`.
+     */
+    case bytesAfterTensors
+    /**
+     * A file named as a GGUF does not start as one.
+     */
+    case notTheFormatItIsNamedAs
+    /**
+     * A GGUF names a tensor type this version of dedupd does not know, so
+     * where its data ends could not be checked.
+     */
+    case unknownTensorType
+    /**
+     * A GGUF is shorter than its tensors need: cut off or damaged.
+     */
+    case endsInsideTheTensors
+    /**
+     * A GGUF's header could not be read to the end: a count or a length
+     * that no real file has, or a version this dedupd does not know.
+     */
+    case headerNotUnderstood
+    /**
+     * A program, library or installer is among the files of a model:
+     * nothing a model needs.
+     */
+    case executableFile
+    /**
+     * A script or Python code: a loader may run it (`trust_remote_code`,
+     * a conversion script).
+     */
+    case codeFile
+    /**
+     * Weights in the pickle family, which load by running code.
+     */
+    case pickleWeights
+    /**
+     * An archive among the files of a model; it holds files nobody has
+     * listed.
+     */
+    case archiveFile
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Kind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKind: FfiConverterRustBuffer {
+    typealias SwiftType = Kind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Kind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bytesAfterTensors
+        
+        case 2: return .notTheFormatItIsNamedAs
+        
+        case 3: return .unknownTensorType
+        
+        case 4: return .endsInsideTheTensors
+        
+        case 5: return .headerNotUnderstood
+        
+        case 6: return .executableFile
+        
+        case 7: return .codeFile
+        
+        case 8: return .pickleWeights
+        
+        case 9: return .archiveFile
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Kind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bytesAfterTensors:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .notTheFormatItIsNamedAs:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unknownTensorType:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .endsInsideTheTensors:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .headerNotUnderstood:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .executableFile:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .codeFile:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .pickleWeights:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .archiveFile:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKind_lift(_ buf: RustBuffer) throws -> Kind {
+    return try FfiConverterTypeKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKind_lower(_ value: Kind) -> RustBuffer {
+    return FfiConverterTypeKind.lower(value)
+}
+
+
+
+/**
+ * How seriously a finding is taken. Ordered: `Caution` is less than
+ * `Forbidden`, so the worst finding of a model is its maximum.
+ */
+
+public enum Level: Equatable, Hashable, CaseIterable {
+    
+    /**
+     * Suspicious, or not checkable. Shown with the reason.
+     */
+    case caution
+    /**
+     * A fact that no ordinary model has. Not downloaded by default.
+     */
+    case forbidden
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Level: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLevel: FfiConverterRustBuffer {
+    typealias SwiftType = Level
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Level {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .caution
+        
+        case 2: return .forbidden
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Level, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .caution:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .forbidden:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLevel_lift(_ buf: RustBuffer) throws -> Level {
+    return try FfiConverterTypeLevel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLevel_lower(_ value: Level) -> RustBuffer {
+    return FfiConverterTypeLevel.lower(value)
+}
+
+
+
+/**
  * What a folder is to dedupd.
  */
 
@@ -8825,6 +9144,31 @@ fileprivate struct FfiConverterSequenceTypeFavorite: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFavorite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFinding: FfiConverterRustBuffer {
+    typealias SwiftType = [Finding]
+
+    public static func write(_ value: [Finding], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFinding.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Finding] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Finding]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFinding.read(from: &buf))
         }
         return seq
     }

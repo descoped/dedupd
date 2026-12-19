@@ -272,6 +272,10 @@ pub struct Job {
     /// Once the job is done: anything else worth knowing (the kept copy was
     /// used, files were left alone).
     pub notes: Vec<String>,
+    /// What the audit of the model's files found, which is also why a job
+    /// that was stopped before downloading waits for the owner.
+    #[serde(default)]
+    pub findings: Vec<crate::audit::Finding>,
     /// What the owner can do to it now.
     pub actions: Vec<JobAction>,
     /// The three times are seconds since the epoch.
