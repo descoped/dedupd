@@ -249,6 +249,15 @@ async fn blob(server: &Arc<Server>, call: &Call, name: &str, digest: &str) -> Re
         };
     }
     if call.header(header::RANGE).is_none() {
+        // A layer that is kept is the Hub's to hand out, so its audit is
+        // told only to a client the Hub lets have it. One that is not kept
+        // is fetched with the client's own token next, and is looked at
+        // first, as `send_blob` does.
+        if stored(server, sha).await.is_some()
+            && let Some(no) = refused(server, call, name, sha).await
+        {
+            return no;
+        }
         if let Some(no) = refuses_layer(server, name, sha).await {
             return no;
         }

@@ -135,7 +135,9 @@ async fn header_findings(
     if size.is_none()
         && let Some(path) = &stored
     {
-        size = std::fs::metadata(path).ok().map(|m| m.len());
+        let path = path.clone();
+        size = tokio::task::spawn_blocking(move || std::fs::metadata(path).ok().map(|m| m.len()))
+            .await?;
     }
     let mut asked = FIRST_LOOK.min(size.unwrap_or(FIRST_LOOK));
     loop {
@@ -188,16 +190,17 @@ async fn stored_copy(
     engine: &Arc<Engine>,
     entry: &TreeEntry,
 ) -> Result<Option<std::path::PathBuf>> {
-    let Some(blob) = engine.db().blob_for_entry(entry)? else {
-        return Ok(None);
-    };
-    let sha = blob.sha256;
-    // Brought back from the archive disk when that is where it is, as the
-    // fetch that follows would; a copy that cannot be had is not judged
-    // here and is downloaded again.
+    let entry = entry.clone();
+    // The database and the disks are read off the async runtime. A copy
+    // is brought back from the archive disk when that is where it is, as
+    // the fetch that follows would; a copy that cannot be had is not
+    // judged here and is downloaded again.
     blocking(engine, move |engine| {
-        Ok(match engine.store.ensure_stored(&sha) {
-            Ok(true) => engine.store.find(&sha),
+        let Some(blob) = engine.db().blob_for_entry(&entry)? else {
+            return Ok(None);
+        };
+        Ok(match engine.store.ensure_stored(&blob.sha256) {
+            Ok(true) => engine.store.find(&blob.sha256),
             _ => None,
         })
     })

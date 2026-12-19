@@ -265,6 +265,18 @@ async fn a_refused_job_waits_for_the_owner_with_its_findings_and_downloads_nothi
     // Trying again meets the same answer: the refusal is not a fault to retry past.
     let summary = record.summary();
     assert_eq!(summary.findings, record.findings);
+    assert!(
+        !summary
+            .actions
+            .contains(&dedupd_api::jobs::JobAction::Retry),
+        "{:?}",
+        summary.actions
+    );
+    assert!(
+        summary
+            .actions
+            .contains(&dedupd_api::jobs::JobAction::Cancel)
+    );
 }
 
 /// A GGUF whose metadata holds a chat template.

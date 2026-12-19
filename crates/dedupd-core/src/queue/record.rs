@@ -143,6 +143,19 @@ impl JobRecord {
 
     /// The job as the owner sees it in a list: without its files and
     /// history, with what it did and what can be done to it.
+    /// What the owner is offered. A job the audit stopped is not offered
+    /// Try Again: it would be refused the same way.
+    fn actions(&self) -> Vec<dedupd_api::jobs::JobAction> {
+        let refused =
+            dedupd_api::audit::worst(&self.findings) == Some(dedupd_api::audit::Level::Forbidden);
+        self.state
+            .actions()
+            .iter()
+            .copied()
+            .filter(|a| !(refused && *a == dedupd_api::jobs::JobAction::Retry))
+            .collect()
+    }
+
     pub fn summary(&self) -> JobSummary {
         let files_done = self
             .files
@@ -172,7 +185,7 @@ impl JobRecord {
             not_activated: self.not_activated(),
             notes: self.notes(),
             findings: self.findings.clone(),
-            actions: self.state.actions().to_vec(),
+            actions: self.actions(),
             created_at: self.created_at,
             updated_at: self.updated_at,
             finished_at: self.finished_at,

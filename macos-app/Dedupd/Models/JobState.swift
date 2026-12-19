@@ -166,11 +166,11 @@ extension Job {
     /// stopped before it downloaded anything.
     var isForbidden: Bool { findings.hasForbidden }
 
-    /// What the daemon allows, less the plain Try Again where it would stop
-    /// the same way (the job was asked to use only what is kept, or the
-    /// audit refused the model).
+    /// What the daemon allows (it leaves out Try Again for a model the
+    /// audit refused), less the plain Try Again where it would stop the
+    /// same way because the job was asked to use only what is kept.
     var panelActions: [JobAction] {
-        actions.filter { !($0 == .retry && (canFetchOnline || isForbidden)) }
+        actions.filter { !($0 == .retry && canFetchOnline) }
     }
 
     /// What the button that asks again without the limit says.

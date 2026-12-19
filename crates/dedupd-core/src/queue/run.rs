@@ -72,6 +72,11 @@ impl Queue {
     /// outcome into the job.
     pub(super) async fn run(self: &Arc<Self>, job: &Arc<Job>) {
         let engine = &self.engine;
+        // What an earlier run found is not true of this one until it is
+        // looked at again (a retry can stop for another reason).
+        if !job.record().findings.is_empty() {
+            self.keep_findings(job, Vec::new());
+        }
         let jobs = engine.governor.max_connections();
         let (mut req, pinned, earlier) = {
             let r = job.record();

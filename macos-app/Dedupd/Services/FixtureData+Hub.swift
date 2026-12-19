@@ -208,7 +208,8 @@ extension FixtureData {
                 : [],
             notes: [],
             findings: findings,
-            actions: jobActions(state: state),
+            // The daemon offers no Try Again for a job the audit refused.
+            actions: jobActions(state: state).filter { !($0 == .retry && findings.hasForbidden) },
             createdAt: 1_794_003_000 + id,
             updatedAt: 1_794_003_600 + id,
             finishedAt: finished ? 1_794_003_600 + id : nil

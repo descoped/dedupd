@@ -553,26 +553,6 @@ pub(crate) async fn resolve(
         return head_response(entry, &extra);
     }
 
-    // What the audit says about the file, before any of it is handed out.
-    let url = server
-        .engine
-        .fetcher
-        .resolve_url(repo, &found.snap.commit, &path);
-    let key = format!("{repo}@{}/{path}", found.snap.commit);
-    if let Some(no) = server
-        .refuses(
-            key,
-            &path,
-            Some(entry.size),
-            entry.lfs_sha256.as_deref(),
-            &url,
-            false,
-        )
-        .await
-    {
-        return no;
-    }
-
     // In the store, or on the archive disk?
     let asked = entry.clone();
     let known = server
@@ -582,6 +562,31 @@ pub(crate) async fn resolve(
             eprintln!("dedupd: looking for {path} in the store: {e:#}");
             None
         });
+
+    // What the audit says about the file, before any of it is handed out.
+    // A kept copy is judged from the store, also a small file that has no
+    // LFS hash; the provider is asked for the start of a file only when
+    // there is no copy and the provider can be reached (not when the
+    // revision is only known from the archive).
+    let url = if found.from_archive && known.is_none() {
+        String::new()
+    } else {
+        server
+            .engine
+            .fetcher
+            .resolve_url(repo, &found.snap.commit, &path)
+    };
+    let key = format!("{repo}@{}/{path}", found.snap.commit);
+    let sha = known
+        .as_ref()
+        .map(|b| b.sha256.as_str())
+        .or(entry.lfs_sha256.as_deref());
+    if let Some(no) = server
+        .refuses(key, &path, Some(entry.size), sha, &url, false)
+        .await
+    {
+        return no;
+    }
     if let Some(blob) = known
         && let Some(served) =
             files::serve_stored(server, call, &blob.sha256, Some(blob.size), &extra).await

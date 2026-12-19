@@ -78,6 +78,13 @@ pub struct Server {
     /// file's key, so a file is looked at once. Only findings that stop a
     /// model are kept; a clean file is an empty list.
     audits: Mutex<HashMap<String, Vec<dedupd_api::audit::Finding>>>,
+    /// One look at a time for a key: the parts of a layer that Ollama asks
+    /// for at once share the first look.
+    looking: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// When a look at a key last failed, so a provider that cannot be
+    /// reached is not asked again, and the failure not logged again, for a
+    /// minute.
+    unlooked: Mutex<HashMap<String, Instant>>,
     /// Seconds since the epoch when this daemon started.
     pub started_at: i64,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
@@ -121,6 +128,8 @@ impl Server {
             favorites: Default::default(),
             permits: Default::default(),
             audits: Default::default(),
+            looking: Default::default(),
+            unlooked: Default::default(),
             shutdown: CancellationToken::new(),
             restart: AtomicBool::new(false),
         });
@@ -360,24 +369,23 @@ impl Server {
         let findings = match known {
             Some(findings) => findings,
             None => {
-                let findings = match look.await {
-                    Ok(all) => all
-                        .into_iter()
-                        .filter(|f| f.level == dedupd_api::audit::Level::Forbidden)
-                        .collect::<Vec<_>>(),
-                    Err(e) => {
-                        if say {
-                            eprintln!("dedupd: {file} could not be looked at: {e:#}");
-                        }
-                        return None;
-                    }
-                };
-                let mut audits = held(&self.audits);
-                if audits.len() > 4096 {
-                    audits.clear();
+                if held(&self.unlooked)
+                    .get(&key)
+                    .is_some_and(|at| at.elapsed() < LOOK_AGAIN_AFTER)
+                {
+                    return None;
                 }
-                audits.insert(key, findings.clone());
-                findings
+                // Parts that ask at once wait for the first one's look.
+                let gate = held(&self.looking).entry(key.clone()).or_default().clone();
+                let turn = gate.lock().await;
+                let findings = self.looked(&key, file, say, look).await;
+                drop(turn);
+                let mut gates = held(&self.looking);
+                // The map's own copy and this one: nobody else is waiting.
+                if Arc::strong_count(&gate) == 2 {
+                    gates.remove(&key);
+                }
+                findings?
             }
         };
         (!findings.is_empty()).then(|| {
@@ -386,6 +394,51 @@ impl Server {
                 dedupd_core::audit::words::stopped(&findings),
             )
         })
+    }
+}
+
+/// How long a key is left alone after a look at it failed.
+const LOOK_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+impl Server {
+    /// The findings that stop a model, from the kept verdict if another
+    /// part made one while this waited, else from `look`. A failure is
+    /// remembered for a minute and said in the log (when `say`) once.
+    async fn looked(
+        &self,
+        key: &str,
+        file: &str,
+        say: bool,
+        look: impl std::future::Future<Output = anyhow::Result<Vec<dedupd_api::audit::Finding>>>,
+    ) -> Option<Vec<dedupd_api::audit::Finding>> {
+        if let Some(findings) = held(&self.audits).get(key).cloned() {
+            return Some(findings);
+        }
+        match look.await {
+            Ok(all) => {
+                let findings: Vec<_> = all
+                    .into_iter()
+                    .filter(|f| f.level == dedupd_api::audit::Level::Forbidden)
+                    .collect();
+                let mut audits = held(&self.audits);
+                if audits.len() > 4096 {
+                    audits.clear();
+                }
+                audits.insert(key.to_string(), findings.clone());
+                Some(findings)
+            }
+            Err(e) => {
+                if say {
+                    eprintln!("dedupd: {file} could not be looked at: {e:#}");
+                }
+                let mut failed = held(&self.unlooked);
+                if failed.len() > 4096 {
+                    failed.clear();
+                }
+                failed.insert(key.to_string(), Instant::now());
+                None
+            }
+        }
     }
 }
 
