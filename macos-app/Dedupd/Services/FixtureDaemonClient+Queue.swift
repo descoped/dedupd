@@ -22,7 +22,7 @@ extension FixtureDaemonClient {
                 message: "\(request.model) is not a model name; use org/repo, org/repo:Q4_K_M or org/repo@revision"
             )
         }
-        if let existing = jobs.first(where: { $0.model == request.model && !$0.state.isFinished }) {
+        if let existing = jobs.first(where: { $0.model == request.model && $0.offline == request.offline && !$0.state.isFinished }) {
             return Enqueued(id: existing.id, existing: true)
         }
         let id = nextID

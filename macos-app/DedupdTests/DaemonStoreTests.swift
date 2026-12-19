@@ -274,3 +274,47 @@ struct DaemonStoreTests {
         ])
     }
 }
+
+@Suite("A job that stopped")
+@MainActor
+struct StoppedJobTests {
+    @Test("Only a stopped job that was asked to use what is kept can be asked again without that limit")
+    func canFetchOnline() {
+        let stopped = FixtureData.stoppedActivation
+        #expect(stopped.canFetchOnline)
+        #expect(stopped.fetchOnlineTitle == "Fetch and Activate")
+
+        var download = stopped
+        download.kind = .download
+        #expect(download.fetchOnlineTitle == "Try Again Online")
+
+        var online = stopped
+        online.offline = false
+        #expect(!online.canFetchOnline)
+
+        var running = stopped
+        running.state = .downloading
+        #expect(!running.canFetchOnline)
+    }
+
+    @Test("Asking again online queues the same model without the limit and takes the stopped job away")
+    func fetchOnline() async throws {
+        let daemon = await startedDaemon(.stoppedActivation)
+        let stopped = try #require(daemon.waitingJobs.first)
+        #expect(daemon.needsOwner)
+
+        await daemon.fetchOnline(stopped)
+        let settled = await eventually {
+            let quiet = await !daemon.needsOwner
+            let asked = await daemon.jobs.contains { !$0.offline }
+            return quiet && asked
+        }
+        #expect(settled)
+        #expect(!daemon.jobs.contains { $0.id == stopped.id })
+        let fresh = try #require(daemon.jobs.first)
+        #expect(fresh.model == stopped.model)
+        #expect(fresh.apps == stopped.apps)
+        #expect(fresh.kind == .activation)
+        #expect(!fresh.offline)
+    }
+}

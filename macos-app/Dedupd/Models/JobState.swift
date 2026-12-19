@@ -157,6 +157,14 @@ extension Job {
     /// The job puts a stored model into apps, rather than fetching one.
     var isActivation: Bool { kind == .activation }
 
+    /// It stopped because it was asked to use only what is kept (from a
+    /// terminal; the app never asks that), and asking again without that
+    /// limit lets it fetch what is missing.
+    var canFetchOnline: Bool { state == .needsAttention && offline }
+
+    /// What the button that asks again without the limit says.
+    var fetchOnlineTitle: String { isActivation ? "Fetch and Activate" : "Try Again Online" }
+
     /// The apps asked for that did not take the model, each with why, once
     /// the job is done.
     var missed: [NotActivated] {

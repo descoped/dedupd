@@ -334,6 +334,19 @@ final class DaemonStore {
         await attempt { client, address in try await client.enqueue(request, at: address) } != nil
     }
 
+    /// Ask again for what a stopped job asked for, without the limit that
+    /// stopped it, and take the stopped job away once the daemon has the
+    /// new one. If the daemon refuses, the stopped job stays and the problem
+    /// is shown.
+    func fetchOnline(_ job: Job) async {
+        let request = PullRequest(model: job.model, apps: job.apps, include: job.include, offline: false, kind: job.kind)
+        guard await enqueue(request) else {
+            return
+        }
+        await act(.cancel, on: job)
+        await act(.remove, on: job)
+    }
+
     func act(_ action: JobAction, on job: Job) async {
         await attempt { client, address in try await client.downloadAction(action, id: job.id, at: address) }
     }

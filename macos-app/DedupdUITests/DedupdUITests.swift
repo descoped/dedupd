@@ -319,6 +319,17 @@ final class DedupdUITests: XCTestCase {
         XCTAssertTrue(element("scan-result", in: window, timeout: 5).exists)
     }
 
+    func testPanelOffersToFixAnActivationThatStopped() {
+        let window = launch(arguments: ["-uiTestFixture", "stoppedActivation", "-panelWindow", "YES"])
+        let fix = element("fetch-online-8", in: window)
+        XCTAssertEqual(fix.label, "Fetch and Activate")
+        XCTAssertTrue(element("cancel-8", in: window).exists, "and to give up")
+        screenshot(window, "31-panel-stopped-activation")
+
+        fix.click()
+        XCTAssertTrue(window.descendants(matching: .any)["cancel-8"].waitForNonExistence(timeout: 5), "the stopped job is gone")
+    }
+
     func testPanelFieldOpensAModelByItsAddress() {
         let window = launch(arguments: ["-uiTestFixture", "running", "-panelWindow", "YES"])
         let field = element("panel-find", in: window)

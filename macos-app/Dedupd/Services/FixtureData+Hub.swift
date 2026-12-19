@@ -246,6 +246,16 @@ extension FixtureData {
         ),
     ]
 
+    /// An activation of a stored model that stopped: asked with `dedupd
+    /// activate`, which uses only what is kept, and a small file is not.
+    static let stoppedActivation = job(
+        id: 8,
+        request: PullRequest(model: qwen, apps: [.ollama], offline: true, kind: .activation),
+        state: .needsAttention,
+        total: 0,
+        detail: "1 files are not in the store, and it was asked to use only what is kept (first: README.md)"
+    )
+
     static func jobDetail(_ job: Job) -> JobDetail {
         let weights = job.bytesTotal > 10_000 ? job.bytesTotal - 10_000 : job.bytesTotal
         let stage: FileStage = switch job.state {
