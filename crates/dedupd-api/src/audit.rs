@@ -1,0 +1,94 @@
+//! What the audit of a model's files found: typed, so the app words it and
+//! never reads a reason out of a sentence.
+//!
+//! A finding is a fact about a file (a [`Kind`]) and how seriously it is
+//! taken (a [`Level`]). The levels are the signs the app shows: a
+//! [`Level::Forbidden`] model is not downloaded unless the owner overrides
+//! it in the app with the system's authentication; a [`Level::Caution`] one
+//! is shown with its reason and asks a plain confirmation.
+
+use serde::{Deserialize, Serialize};
+
+/// How seriously a finding is taken. Ordered: `Caution` is less than
+/// `Forbidden`, so the worst finding of a model is its maximum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum Level {
+    /// Suspicious, or not checkable. Shown with the reason.
+    Caution,
+    /// A fact that no ordinary model has. Not downloaded by default.
+    Forbidden,
+}
+
+/// What was found. Each case says what the app tells the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum Kind {
+    /// A GGUF file has bytes after its last tensor, more than the padding
+    /// the format allows: room for something that is not the model. The
+    /// number of bytes is the finding's `amount`.
+    BytesAfterTensors,
+    /// A file named as a GGUF does not start as one.
+    NotTheFormatItIsNamedAs,
+    /// A GGUF names a tensor type this version of dedupd does not know, so
+    /// where its data ends could not be checked.
+    UnknownTensorType,
+    /// A GGUF is shorter than its tensors need: cut off or damaged.
+    EndsInsideTheTensors,
+    /// A GGUF's header could not be read to the end: a count or a length
+    /// that no real file has, or a version this dedupd does not know.
+    HeaderNotUnderstood,
+}
+
+/// One finding about one file of a model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct Finding {
+    pub level: Level,
+    pub kind: Kind,
+    /// The file, as the repository names it.
+    pub file: String,
+    /// The number the kind speaks of (bytes after the tensors, the type's
+    /// number), 0 when it has none.
+    pub amount: u64,
+}
+
+/// The worst level among findings, if there are any.
+pub fn worst(findings: &[Finding]) -> Option<Level> {
+    findings.iter().map(|f| f.level).max()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finding(level: Level) -> Finding {
+        Finding {
+            level,
+            kind: Kind::BytesAfterTensors,
+            file: "m.gguf".into(),
+            amount: 1,
+        }
+    }
+
+    #[test]
+    fn forbidden_outranks_caution() {
+        assert!(Level::Forbidden > Level::Caution);
+        assert_eq!(worst(&[]), None);
+        assert_eq!(worst(&[finding(Level::Caution)]), Some(Level::Caution));
+        let both = [finding(Level::Caution), finding(Level::Forbidden)];
+        assert_eq!(worst(&both), Some(Level::Forbidden));
+    }
+
+    #[test]
+    fn words_on_the_wire_are_snake_case() {
+        let json = serde_json::to_string(&Kind::BytesAfterTensors).unwrap();
+        assert_eq!(json, "\"bytes_after_tensors\"");
+        assert_eq!(
+            serde_json::to_string(&Level::Forbidden).unwrap(),
+            "\"forbidden\""
+        );
+    }
+}
