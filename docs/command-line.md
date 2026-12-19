@@ -39,7 +39,7 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 
 | Command | What it does |
 |---|---|
-| `dedupd pull <model> --for <apps>` | Download a model into the store once and activate it in the apps, as clones. `--include '*Q8_0*.gguf'` takes only matching files. |
+| `dedupd pull <model> --for <apps>` | Download a model into the store once and activate it in the apps, as clones. `--include '*Q8_0*.gguf'` takes only matching files. A model that fails the [safety check](safety.md) is not downloaded; there is no option to override it from the command line. |
 | `dedupd activate <model> --for <apps>` | Activate a stored model in apps, without contacting Hugging Face. |
 | `dedupd deactivate <repo> [--from <apps>]` | Take a model out of apps; the stored copy stays. Lists what it would remove; `--apply` removes it. |
 | `dedupd adopt` | Take the models the apps already hold into the store, without changing the apps' files. `--dry-run` writes nothing. |

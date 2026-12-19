@@ -410,14 +410,16 @@ async fn refuses_layer(server: &Arc<Server>, name: &str, sha: &str) -> Option<Re
 }
 
 async fn send_blob(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Response {
-    if let Some(no) = refuses_layer(server, name, sha).await {
-        return no;
-    }
     let extra = [("docker-content-digest", format!("sha256:{sha}"))];
     // A gated or private model's layer is the Hub's to hand out: its sha256
     // is no secret, so holding the bytes is not reason enough to serve them.
     let held = stored(server, sha).await.is_some();
     if held && let Some(no) = refused(server, call, name, sha).await {
+        return no;
+    }
+    // After the Hub has said the client may have the layer, so what the
+    // audit found is not told to one who may not.
+    if let Some(no) = refuses_layer(server, name, sha).await {
         return no;
     }
     if let Some(served) = files::serve_stored(server, call, sha, None, &extra).await {

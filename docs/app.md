@@ -27,6 +27,9 @@ and Activate** (**Try Again Online** for a download): the app asks again without
 missing files from Hugging Face, and the stopped job is removed. A plain **Try Again** is not offered there, because
 it would stop the same way. The other buttons are the ones the Downloads and Activity screens have.
 
+A download that the [safety check](safety.md) refused before it fetched any weights has a red no-entry sign and says
+which file and why. It offers Cancel and Remove and no Try Again.
+
 <img src="images/menu-panel.png" alt="The menu bar panel with a download in flight, three figures and a field for a model's address" width="340">
 
 The field takes a model's address or its name. Paste `https://huggingface.co/org/name` (or `hf.co/org/name`, or
