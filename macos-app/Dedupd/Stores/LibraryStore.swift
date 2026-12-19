@@ -134,6 +134,13 @@ final class LibraryStore {
         // The library changed: the answers kept for other models may be out
         // of date. The selected one's stays on screen until its new answer.
         seen = [:]
+        // A question about a delete that is open may have an older answer
+        // (an archive disk attached or detached meanwhile). If the daemon
+        // cannot be asked, the sheet keeps what it shows; the daemon makes a
+        // fresh plan when the owner agrees.
+        if let open = deleting, let fresh = try? await daemon.client.deletePlan(open.repo, at: daemon.address) {
+            deleting = fresh
+        }
         listGeneration += 1
         let mine = listGeneration
         let answer: Result<[LibraryModel], Error>
@@ -342,6 +349,11 @@ final class LibraryStore {
     /// several, the answer is false and the details offer the choice.
     func activate(in app: ModelApp) async -> Bool {
         await loadDetail(quietly: true)
+        // The details on screen may still be another model's, when a read
+        // for the one just selected was overtaken.
+        guard detail.value?.model.repo == selected?.repo else {
+            return false
+        }
         let choices = detail.value?.variants.activatable(in: app) ?? []
         guard choices.count == 1, let variant = choices.first else {
             return false

@@ -79,9 +79,12 @@ pub struct Machine {
     /// How much of the memory macOS lets the GPU use.
     pub gpu_memory: u64,
     /// The largest weights that count as fitting, in bytes: what the owner's
-    /// limit leaves of `gpu_memory`.
+    /// limit leaves of `gpu_memory`. 0 from a daemon older than 0.6.0.
+    #[serde(default)]
     pub fits_up_to: u64,
-    /// The largest that can be loaded at all; more is too large.
+    /// The largest that can be loaded at all; more is too large. 0 from a
+    /// daemon older than 0.6.0.
+    #[serde(default)]
     pub tight_up_to: u64,
 }
 
@@ -132,6 +135,13 @@ impl std::str::FromStr for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_machine_from_an_older_daemon_reads_with_no_limits() {
+        let old = r#"{"chip": "M4", "memory": 100, "gpu_memory": 75}"#;
+        let machine: Machine = serde_json::from_str(old).unwrap();
+        assert_eq!((machine.fits_up_to, machine.tight_up_to), (0, 0));
+    }
 
     #[test]
     fn names_read_back() {

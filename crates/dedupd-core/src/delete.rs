@@ -86,18 +86,31 @@ pub struct DeleteReport {
     pub away: Vec<String>,
 }
 
-/// Work out what deleting `repo` would do. Changes nothing.
+/// Work out what deleting `repo` would do. Changes no file; the database
+/// forgets only the records of app files that are gone already.
 pub fn delete_plan(
     db: &Mutex<Db>,
     store: &Store,
     dirs: &AppDirs,
     repo: &str,
 ) -> Result<DeletePlan> {
+    Ok(plan_noting(db, store, dirs, repo)?.0)
+}
+
+/// [`delete_plan`], and the paths of app files that stay for another model
+/// or are gone, which a delete can leave as they are.
+fn plan_noting(
+    db: &Mutex<Db>,
+    store: &Store,
+    dirs: &AppDirs,
+    repo: &str,
+) -> Result<(DeletePlan, HashSet<String>)> {
     maintain::prune_placements(db)?;
     let id = lock(db).known_repo(repo)?;
     let placements = lock(db).placements()?;
     let mut deactivate = Vec::new();
     let mut blocked = None;
+    let mut leaves = HashSet::new();
     for app in App::ALL {
         if !placements
             .iter()
@@ -105,11 +118,11 @@ pub fn delete_plan(
         {
             continue;
         }
-        let step = maintain::unplace_plan(db, store, dirs, repo, app)?;
+        let (step, goes) = maintain::unplace_plan_noting(db, store, dirs, repo, app)?;
         // A file that stays for a reason of its own keeps the model: a
         // delete is all or nothing.
         if blocked.is_none()
-            && let Some(first) = step.keep.iter().find(|k| !maintain::lets_go(&k.why))
+            && let Some(first) = step.keep.iter().find(|k| !goes.contains(&k.path))
         {
             blocked = Some(format!(
                 "{} cannot be taken out of {}: {}, {}",
@@ -119,6 +132,7 @@ pub fn delete_plan(
                 first.why
             ));
         }
+        leaves.extend(goes);
         deactivate.push(step);
     }
     let (blobs, elsewhere) = {
@@ -148,7 +162,7 @@ pub fn delete_plan(
             });
         }
     }
-    Ok(DeletePlan {
+    let plan = DeletePlan {
         repo: repo.to_string(),
         deactivate,
         remove,
@@ -156,7 +170,8 @@ pub fn delete_plan(
         archives,
         away,
         blocked,
-    })
+    };
+    Ok((plan, leaves))
 }
 
 /// Delete `repo`, and say so in the activity list.
@@ -187,7 +202,7 @@ fn delete_quietly(
     if lock(db).has_unfinished_job(repo)? {
         bail!("{}", crate::archive::busy(repo));
     }
-    let plan = delete_plan(db, store, dirs, repo)?;
+    let (plan, kept_for_others) = plan_noting(db, store, dirs, repo)?;
     if let Some(why) = &plan.blocked {
         bail!("{why}. Nothing was deleted.");
     }
@@ -196,13 +211,6 @@ fn delete_quietly(
     }
     // A record that is left is of a file another model keeps in the app, or
     // of one that is gone; any other means the app still has the model.
-    let kept_for_others: HashSet<String> = plan
-        .deactivate
-        .iter()
-        .flat_map(|d| d.keep.iter())
-        .filter(|k| maintain::lets_go(&k.why))
-        .map(|k| k.path.clone())
-        .collect();
     maintain::prune_placements(db)?;
     {
         let mut db = lock(db);

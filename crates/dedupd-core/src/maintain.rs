@@ -503,6 +503,20 @@ pub fn unplace_plan(
     repo: &str,
     app: App,
 ) -> Result<UnplacePlan> {
+    Ok(unplace_plan_noting(db, store, dirs, repo, app)?.0)
+}
+
+/// [`unplace_plan`], and the paths of the files it keeps whose reason still
+/// lets the model leave the app (gone already, or used by another model).
+/// The reason travels as a value here, never as the sentence the plan shows.
+pub(crate) fn unplace_plan_noting(
+    db: &Mutex<Db>,
+    store: &Store,
+    dirs: &AppDirs,
+    repo: &str,
+    app: App,
+) -> Result<(UnplacePlan, HashSet<String>)> {
+    let mut leaves = HashSet::new();
     let mut plan = UnplacePlan {
         repo: repo.to_string(),
         app,
@@ -543,10 +557,15 @@ pub fn unplace_plan(
         };
         whole &= reason.is_none_or(Kept::lets_the_model_go);
         match reason {
-            Some(why) => plan.keep.push(KeptFile {
-                path: p.path,
-                why: why.sentence().to_string(),
-            }),
+            Some(why) => {
+                if why.lets_the_model_go() {
+                    leaves.insert(p.path.clone());
+                }
+                plan.keep.push(KeptFile {
+                    path: p.path,
+                    why: why.sentence().to_string(),
+                });
+            }
             None => {
                 plan.bytes += p.size;
                 plan.remove.push(PlannedFile {
@@ -560,7 +579,7 @@ pub fn unplace_plan(
     // stay, the model stays in Ollama whole, every layer and the manifest.
     if app == App::Ollama && !whole {
         plan.keep_all(Kept::RestOfModelStays);
-        return Ok(plan);
+        return Ok((plan, leaves));
     }
     let going: Vec<String> = plan.remove.iter().map(|f| f.path.clone()).collect();
     plan.links = match app {
@@ -574,14 +593,7 @@ pub fn unplace_plan(
         App::Hf => hf_links(&hf_repo_dir(dirs, repo), &going),
         App::Bionic => Vec::new(),
     };
-    Ok(plan)
-}
-
-/// Whether a file kept for this reason still lets its model leave the app.
-pub(crate) fn lets_go(why: &str) -> bool {
-    [Kept::Gone, Kept::UsedByAnotherModel]
-        .iter()
-        .any(|k| k.sentence() == why)
+    Ok((plan, leaves))
 }
 
 /// Why a file of the model stays in the app.

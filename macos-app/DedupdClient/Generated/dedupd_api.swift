@@ -1594,7 +1594,8 @@ public struct DaemonSettings: Equatable, Hashable {
     public var maxConnections: UInt64
     public var speedLimit: UInt64
     /**
-     * The percentages of the GPU's memory a model is judged by.
+     * The percentages of the GPU's memory a model is judged by; 80 and 100
+     * from a daemon older than 0.6.0.
      */
     public var fitUpTo: UInt64
     public var tightUpTo: UInt64
@@ -1616,7 +1617,8 @@ public struct DaemonSettings: Equatable, Hashable {
          * Every store, the one in dedupd's home first.
          */stores: [StoreSetting], bionicModels: String, ollamaModels: String, hfCache: String, reclaim: Bool, setEnv: Bool, verifyDays: UInt64, scanInterval: UInt64, maxConnections: UInt64, speedLimit: UInt64, 
         /**
-         * The percentages of the GPU's memory a model is judged by.
+         * The percentages of the GPU's memory a model is judged by; 80 and 100
+         * from a daemon older than 0.6.0.
          */fitUpTo: UInt64, tightUpTo: UInt64, 
         /**
          * The running daemon still uses older settings.
@@ -3976,11 +3978,12 @@ public struct Machine: Equatable, Hashable {
     public var gpuMemory: UInt64
     /**
      * The largest weights that count as fitting, in bytes: what the owner's
-     * limit leaves of `gpu_memory`.
+     * limit leaves of `gpu_memory`. 0 from a daemon older than 0.6.0.
      */
     public var fitsUpTo: UInt64
     /**
-     * The largest that can be loaded at all; more is too large.
+     * The largest that can be loaded at all; more is too large. 0 from a
+     * daemon older than 0.6.0.
      */
     public var tightUpTo: UInt64
 
@@ -3995,10 +3998,11 @@ public struct Machine: Equatable, Hashable {
          */gpuMemory: UInt64, 
         /**
          * The largest weights that count as fitting, in bytes: what the owner's
-         * limit leaves of `gpu_memory`.
+         * limit leaves of `gpu_memory`. 0 from a daemon older than 0.6.0.
          */fitsUpTo: UInt64, 
         /**
-         * The largest that can be loaded at all; more is too large.
+         * The largest that can be loaded at all; more is too large. 0 from a
+         * daemon older than 0.6.0.
          */tightUpTo: UInt64) {
         self.chip = chip
         self.memory = memory
