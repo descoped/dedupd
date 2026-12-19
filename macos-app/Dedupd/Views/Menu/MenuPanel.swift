@@ -269,6 +269,9 @@ private struct MenuDownloadRow: View {
     let job: Job
 
     @Environment(DaemonStore.self) private var daemon
+    /// A button was pressed and the daemon has not answered yet; a second
+    /// press would ask for the same twice.
+    @State private var busy = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -305,21 +308,30 @@ private struct MenuDownloadRow: View {
         HStack(spacing: 6) {
             if job.canFetchOnline {
                 Button(job.fetchOnlineTitle) {
-                    Task { await daemon.fetchOnline(job) }
+                    press { await daemon.fetchOnline(job) }
                 }
                 .buttonStyle(.borderedProminent)
                 .help("Ask again, and let dedupd fetch what is missing from Hugging Face")
                 .accessibilityIdentifier("fetch-online-\(job.id)")
             }
-            ForEach(job.actions.filter { !($0 == .retry && job.canFetchOnline) }, id: \.self) { action in
+            ForEach(job.panelActions, id: \.self) { action in
                 Button(action.title) {
-                    Task { await daemon.act(action, on: job) }
+                    press { await daemon.act(action, on: job) }
                 }
                 .help(action.help(activation: job.isActivation))
                 .accessibilityIdentifier("\(action.name)-\(job.id)")
             }
         }
         .controlSize(.small)
+        .disabled(busy)
         .padding(.top, 2)
+    }
+
+    private func press(_ work: @escaping () async -> Void) {
+        busy = true
+        Task {
+            await work()
+            busy = false
+        }
     }
 }

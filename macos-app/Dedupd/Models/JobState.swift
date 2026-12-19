@@ -162,6 +162,10 @@ extension Job {
     /// limit lets it fetch what is missing.
     var canFetchOnline: Bool { state == .needsAttention && offline }
 
+    /// What the daemon allows, less the plain Try Again where it would stop
+    /// the same way (the job was asked to use only what is kept).
+    var panelActions: [JobAction] { actions.filter { !($0 == .retry && canFetchOnline) } }
+
     /// What the button that asks again without the limit says.
     var fetchOnlineTitle: String { isActivation ? "Fetch and Activate" : "Try Again Online" }
 

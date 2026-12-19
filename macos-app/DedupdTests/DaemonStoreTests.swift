@@ -297,6 +297,15 @@ struct StoppedJobTests {
         #expect(!running.canFetchOnline)
     }
 
+    @Test("A plain Try Again is left out where it would stop the same way, and kept elsewhere")
+    func panelActions() {
+        let stopped = FixtureData.stoppedActivation
+        #expect(stopped.panelActions == [.cancel])
+        var online = stopped
+        online.offline = false
+        #expect(online.panelActions == [.retry, .cancel])
+    }
+
     @Test("Asking again online queues the same model without the limit and takes the stopped job away")
     func fetchOnline() async throws {
         let daemon = await startedDaemon(.stoppedActivation)

@@ -22,7 +22,17 @@ extension FixtureDaemonClient {
                 message: "\(request.model) is not a model name; use org/repo, org/repo:Q4_K_M or org/repo@revision"
             )
         }
-        if let existing = jobs.first(where: { $0.model == request.model && $0.offline == request.offline && !$0.state.isFinished }) {
+        // The real queue's rule: the same model, files, apps and limit is the
+        // same job, and one waiting for the owner or paused is continued.
+        let wantedApps = Set(request.apps)
+        if let existing = jobs.first(where: {
+            $0.model == request.model && $0.include == request.include && $0.offline == request.offline
+                && Set($0.apps) == wantedApps && !$0.state.isFinished
+        }) {
+            if existing.state == .paused || existing.state == .needsAttention {
+                let action: JobAction = existing.state == .paused ? .resume : .retry
+                try await downloadAction(action, id: existing.id, at: address)
+            }
             return Enqueued(id: existing.id, existing: true)
         }
         let id = nextID
