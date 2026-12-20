@@ -23,7 +23,7 @@ struct ConsentFlowSheet: View {
         case .typeName:
             ConsentNameSheet(job: flow.job)
         case .signing:
-            ConsentWorking(text: "Waiting for Touch ID or your password…")
+            ConsentWorking(text: "Waiting for your password or Touch ID…")
         case let .failed(message):
             ConsentFailedSheet(message: message)
         }
@@ -146,7 +146,7 @@ private struct ConsentNameSheet: View {
                     // Return in the field submits nothing.
                 }
                 .accessibilityIdentifier("consent-phrase")
-            Text("Then the system asks for Touch ID or your password. Nothing is agreed to before that.")
+            Text("Then the system asks for your login password (or Touch ID, if this Mac has it). Nothing is agreed to before that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             HStack {

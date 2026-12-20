@@ -31,7 +31,7 @@ enum OverrideSignerError: Error, Equatable {
         case .noSecureEnclave: "This Mac has no Secure Enclave, so there is no key to agree with."
         case .noKey: "The key for agreeing to this is not on this Mac."
         case let .keychain(code): "The system would not keep the key (error \(code))."
-        case .notAuthenticated: "Touch ID or the password was not given, so nothing was agreed to."
+        case .notAuthenticated: "The password or Touch ID was not given, so nothing was agreed to."
         }
     }
 }
