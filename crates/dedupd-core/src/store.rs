@@ -90,7 +90,8 @@ impl Fingerprint {
 }
 
 /// Dedupd's own folder is the owner's alone: what it holds (the history of
-/// what was activated, the favorites, the database, the control token) is
+/// what was activated, the favorites, the database; the control token is
+/// private by its own mode already) is
 /// nobody else's to read on a Mac with other accounts. Models are not
 /// secret, but where they came from and when is; the files inside keep
 /// their own modes, which the apps' clones share. Best effort: a folder on
@@ -100,6 +101,9 @@ fn keep_private(root: &Path) {
     // SAFETY: `geteuid` takes no arguments and cannot fail.
     let me = unsafe { libc::geteuid() };
     if meta.uid() == me && meta.permissions().mode() & 0o077 != 0 {
+        // The core has no log, and the folder works either way: a refusal
+        // (a disk without modes, a folder someone else may change) leaves it
+        // as it was.
         let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
     }
 }
