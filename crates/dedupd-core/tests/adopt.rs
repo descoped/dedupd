@@ -79,7 +79,8 @@ fn snapshot_of(dir: &Path) -> Vec<(PathBuf, u64, i64, u64, Vec<u8>)> {
     for e in walkdir::WalkDir::new(dir).sort_by_file_name() {
         let e = e.unwrap();
         if e.file_type().is_file() {
-            let m = e.metadata().unwrap();
+            // walkdir 3's own metadata type has no Unix fields: std's has.
+            let m = fs::metadata(e.path()).unwrap();
             out.push((
                 e.path().to_path_buf(),
                 m.ino(),

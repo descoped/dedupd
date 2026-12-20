@@ -46,6 +46,13 @@ fileprivate extension ForeignBytes {
             data: rawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
         )
     }
+
+    init(mutableRawBufferPointer: UnsafeMutableRawBufferPointer) {
+        self.init(
+            len: Int32(mutableRawBufferPointer.count),
+            data: mutableRawBufferPointer.baseAddress?.assumingMemoryBound(to: UInt8.self)
+        )
+    }
 }
 
 // Converter for `&[u8]` / `[ByRef] bytes` arguments.
@@ -84,6 +91,21 @@ fileprivate enum FfiConverterByRefBytes: FfiConverter {
 
     static func write(_ value: Data, into buf: inout [UInt8]) {
         fatalError("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+    }
+}
+
+// Converter for `&mut [u8]` / `[ByMutRef] bytes` arguments.
+//
+// Zero-copy and foreign -> Rust only, like `FfiConverterByRefBytes`, but the
+// buffer is writable: Rust's writes through the pointer land directly in the
+// caller's `Data`. The scope-bound `lower(_:_body:)` takes the `Data` `inout`
+// and runs the full FFI call inside `withUnsafeMutableBytes`, whose pointer is
+// only valid for the closure's duration.
+fileprivate enum FfiConverterByMutRefBytes {
+    static func lower<R>(_ value: inout Data, _ body: (ForeignBytes) throws -> R) rethrows -> R {
+        return try value.withUnsafeMutableBytes { rawBuf in
+            try body(ForeignBytes(mutableRawBufferPointer: rawBuf))
+        }
     }
 }
 
@@ -772,7 +794,9 @@ fileprivate struct UniffiCallbackInterfaceEventListener {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let event = event
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterTypeEventListener.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -796,7 +820,8 @@ fileprivate struct UniffiCallbackInterfaceEventListener {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterTypeEventListener.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -820,7 +845,9 @@ fileprivate struct UniffiCallbackInterfaceEventListener {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+            nonisolated(unsafe) let reason = reason
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterTypeEventListener.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -843,7 +870,8 @@ fileprivate struct UniffiCallbackInterfaceEventListener {
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            let makeCall = {
+
+            let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
                 guard let uniffiObj = try? FfiConverterTypeEventListener.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
@@ -930,7 +958,7 @@ public func FfiConverterTypeEventListener_lift(_ handle: UInt64) throws -> Event
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEventListener_lower(_ value: EventListener) -> UInt64 {
+@Sendable public func FfiConverterTypeEventListener_lower(_ value: EventListener) -> UInt64 {
     return FfiConverterTypeEventListener.lower(value)
 }
 
@@ -1064,7 +1092,7 @@ public func FfiConverterTypeEventSubscription_lift(_ handle: UInt64) throws -> E
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeEventSubscription_lower(_ value: EventSubscription) -> UInt64 {
+@Sendable public func FfiConverterTypeEventSubscription_lower(_ value: EventSubscription) -> UInt64 {
     return FfiConverterTypeEventSubscription.lower(value)
 }
 
@@ -1139,7 +1167,7 @@ public func FfiConverterTypeDaemon_lift(_ buf: RustBuffer) throws -> Daemon {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeDaemon_lower(_ value: Daemon) -> RustBuffer {
+@Sendable public func FfiConverterTypeDaemon_lower(_ value: Daemon) -> RustBuffer {
     return FfiConverterTypeDaemon.lower(value)
 }
 
@@ -1280,7 +1308,7 @@ public func FfiConverterTypeClientError_lift(_ buf: RustBuffer) throws -> Client
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeClientError_lower(_ value: ClientError) -> RustBuffer {
+@Sendable public func FfiConverterTypeClientError_lower(_ value: ClientError) -> RustBuffer {
     return FfiConverterTypeClientError.lower(value)
 }
 
@@ -2137,169 +2165,169 @@ private enum InitializationResult {
 // the code inside is only computed once.
 private let initializationResult: InitializationResult = {
     // Get the bindings contract version from our ComponentInterface
-    let bindings_contract_version = 30
+    let bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     let scaffolding_contract_version = ffi_dedupd_client_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_activity() != 49482) {
+    if (uniffi_dedupd_client_checksum_func_activity() != 36835) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_address_is_valid() != 56474) {
+    if (uniffi_dedupd_client_checksum_func_address_is_valid() != 51102) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_apps() != 29228) {
+    if (uniffi_dedupd_client_checksum_func_apps() != 17478) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_archive_model() != 54974) {
+    if (uniffi_dedupd_client_checksum_func_archive_model() != 4494) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_archive_plan() != 37678) {
+    if (uniffi_dedupd_client_checksum_func_archive_plan() != 32577) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_check_upstream() != 41903) {
+    if (uniffi_dedupd_client_checksum_func_check_upstream() != 33754) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_clear_downloads() != 29856) {
+    if (uniffi_dedupd_client_checksum_func_clear_downloads() != 46595) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_consent_give() != 13436) {
+    if (uniffi_dedupd_client_checksum_func_consent_give() != 65434) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_consent_request() != 3432) {
+    if (uniffi_dedupd_client_checksum_func_consent_request() != 55415) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_default_address() != 26255) {
+    if (uniffi_dedupd_client_checksum_func_default_address() != 35981) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_delete_model() != 46016) {
+    if (uniffi_dedupd_client_checksum_func_delete_model() != 41594) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_delete_plan() != 8952) {
+    if (uniffi_dedupd_client_checksum_func_delete_plan() != 7283) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_download() != 54731) {
+    if (uniffi_dedupd_client_checksum_func_download() != 51143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_download_action() != 44181) {
+    if (uniffi_dedupd_client_checksum_func_download_action() != 47751) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_downloads() != 21499) {
+    if (uniffi_dedupd_client_checksum_func_downloads() != 36261) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_enqueue() != 34291) {
+    if (uniffi_dedupd_client_checksum_func_enqueue() != 43679) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_enroll_override_key() != 11673) {
+    if (uniffi_dedupd_client_checksum_func_enroll_override_key() != 18922) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_error_message() != 37688) {
+    if (uniffi_dedupd_client_checksum_func_error_message() != 51694) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_favorites() != 11084) {
+    if (uniffi_dedupd_client_checksum_func_favorites() != 29955) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_forget() != 57046) {
+    if (uniffi_dedupd_client_checksum_func_forget() != 26799) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_gc_apply() != 38761) {
+    if (uniffi_dedupd_client_checksum_func_gc_apply() != 44562) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_gc_plan() != 48866) {
+    if (uniffi_dedupd_client_checksum_func_gc_plan() != 40159) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_hub_model() != 17234) {
+    if (uniffi_dedupd_client_checksum_func_hub_model() != 6479) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_locations() != 45136) {
+    if (uniffi_dedupd_client_checksum_func_locations() != 10494) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_log_tail() != 52259) {
+    if (uniffi_dedupd_client_checksum_func_log_tail() != 19988) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_model() != 10649) {
+    if (uniffi_dedupd_client_checksum_func_model() != 1048) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_model_move() != 37745) {
+    if (uniffi_dedupd_client_checksum_func_model_move() != 60876) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_models() != 9262) {
+    if (uniffi_dedupd_client_checksum_func_models() != 10921) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_override_key() != 5636) {
+    if (uniffi_dedupd_client_checksum_func_override_key() != 57802) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_pull() != 36863) {
+    if (uniffi_dedupd_client_checksum_func_pull() != 54885) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_restart() != 15719) {
+    if (uniffi_dedupd_client_checksum_func_restart() != 4304) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_restore_model() != 18248) {
+    if (uniffi_dedupd_client_checksum_func_restore_model() != 39695) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_restore_plan() != 3937) {
+    if (uniffi_dedupd_client_checksum_func_restore_plan() != 25718) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_scan() != 30215) {
+    if (uniffi_dedupd_client_checksum_func_scan() != 10886) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_scanner_engines() != 17648) {
+    if (uniffi_dedupd_client_checksum_func_scanner_engines() != 45500) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_scanner_update() != 24167) {
+    if (uniffi_dedupd_client_checksum_func_scanner_update() != 20436) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_search() != 36713) {
+    if (uniffi_dedupd_client_checksum_func_search() != 61177) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_set_archives() != 61184) {
+    if (uniffi_dedupd_client_checksum_func_set_archives() != 64351) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_set_favorite() != 44508) {
+    if (uniffi_dedupd_client_checksum_func_set_favorite() != 20752) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_set_stores() != 17675) {
+    if (uniffi_dedupd_client_checksum_func_set_stores() != 56809) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_settings() != 35284) {
+    if (uniffi_dedupd_client_checksum_func_settings() != 38177) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_start_store_check() != 41296) {
+    if (uniffi_dedupd_client_checksum_func_start_store_check() != 15425) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_status() != 16168) {
+    if (uniffi_dedupd_client_checksum_func_status() != 44513) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_store_check() != 54281) {
+    if (uniffi_dedupd_client_checksum_func_store_check() != 41265) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_sync_favorites() != 31055) {
+    if (uniffi_dedupd_client_checksum_func_sync_favorites() != 49160) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_unplace() != 18863) {
+    if (uniffi_dedupd_client_checksum_func_unplace() != 36463) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_update_settings() != 17596) {
+    if (uniffi_dedupd_client_checksum_func_update_settings() != 32472) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_subscribe() != 45705) {
+    if (uniffi_dedupd_client_checksum_func_subscribe() != 9815) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_method_eventlistener_on_event() != 441) {
+    if (uniffi_dedupd_client_checksum_method_eventlistener_on_event() != 21870) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_method_eventlistener_on_connection() != 4620) {
+    if (uniffi_dedupd_client_checksum_method_eventlistener_on_connection() != 27994) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_method_eventlistener_on_unreadable() != 53521) {
+    if (uniffi_dedupd_client_checksum_method_eventlistener_on_unreadable() != 59041) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_method_eventlistener_on_refused() != 46938) {
+    if (uniffi_dedupd_client_checksum_method_eventlistener_on_refused() != 2421) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_method_eventsubscription_cancel() != 57346) {
+    if (uniffi_dedupd_client_checksum_method_eventsubscription_cancel() != 9292) {
         return InitializationResult.apiChecksumMismatch
     }
 

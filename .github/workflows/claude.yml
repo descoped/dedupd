@@ -62,7 +62,7 @@ jobs:
         run: echo "REVIEW_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
 
       - name: Run Claude Code
-        uses: anthropics/claude-code-action@aa8a7738e48bf30a40ee499ce818bef081c5ab5e  # v1 (v1.0.257)
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1 (v1.0.298)
         with:
           # The model is named, not inherited. `Agent` is denied so the review
           # is one pass: a subagent still running when the main turn ends never
@@ -159,7 +159,7 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0
 
       - name: Run Claude Code
-        uses: anthropics/claude-code-action@aa8a7738e48bf30a40ee499ce818bef081c5ab5e  # v1 (v1.0.257)
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1 (v1.0.298)
         with:
           # No prompt: the action answers the mention. Besides the read-only
           # gh and git commands it may run the Rust gate and its parts, so a

@@ -103,7 +103,7 @@ struct DiscoverView: View {
         FilterMenu(
             title: "Order",
             selection: $discover.sort,
-            options: SearchSort.allCases.map { FilterOption(value: $0, title: $0.title) }
+            options: SearchSort.menuOrder.map { FilterOption(value: $0, title: $0.title) }
         )
         .help("The order Hugging Face lists the models in")
     }

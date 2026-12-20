@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.16.1",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "copy-images": "node scripts/copy-images.mjs",
     "dev": "pnpm run copy-images && pnpm run download && next dev --port 3000",
@@ -11,20 +11,20 @@
     "download": "node scripts/download-link.mjs"
   },
   "dependencies": {
-    "@krantho/config": "^1.1.3",
-    "@krantho/schema": "^1.1.3",
-    "@krantho/seo": "^1.1.3",
-    "@krantho/static": "^1.1.3",
-    "@krantho/ui-react": "^1.1.3",
+    "@krantho/config": "^1.1.5",
+    "@krantho/schema": "^1.1.5",
+    "@krantho/seo": "^1.1.5",
+    "@krantho/static": "^1.1.5",
+    "@krantho/ui-react": "^1.1.5",
     "@plausible-analytics/tracker": "^0.4.7",
-    "next": "^16.4.6",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
-    "typescript": "^7.0.2"
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
   }
 }
