@@ -21,13 +21,19 @@ struct JobActionButtons: View {
             if job.overridable {
                 // Only the app can agree to this, and only with the system's
                 // authentication at the end. The sheets are the main window's.
-                Button(job.anywayTitle, systemImage: "nosign") {
+                Button(job.anywayTitle, systemImage: "exclamationmark.triangle") {
                     windows.show()
                     override.begin(job)
                 }
-                .labelStyle(.titleAndIcon)
+                // The glyph only, like the other buttons of the row: a wide red
+                // label invites a click. The title is still the button's
+                // accessibility label and its tooltip names the whole way. Not
+                // the no-entry sign: that is the row's status mark.
                 .foregroundStyle(.red)
-                .help("Agree, with Touch ID or your password, to use this model although it was flagged as dangerous")
+                .help(
+                    "\(job.isActivation ? "Activate" : "Download") anyway: agree, with Touch ID or your password, "
+                        + "to use this model although it was flagged as dangerous"
+                )
                 .accessibilityIdentifier("anyway-\(job.id)")
             }
         }

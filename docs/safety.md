@@ -64,8 +64,9 @@ offered, because it would be refused the same way. Nothing is stored.
 
 ## Downloading it anyway
 
-The owner can choose to download such a model, in the app only. The job offers **Download Anyway…** (also in the
-job's right-click menu and in the menu bar panel). Three steps stand between a click and the download, and none of
+The owner can choose to download such a model, in the app only. The job in Downloads and Activity offers a red
+warning-triangle button (its tooltip says Download Anyway…; the job's right-click menu says it in words). The
+menu bar panel does not offer it. Three steps stand between a click and the download, and none of
 them can be passed by a key press:
 
 1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous".
