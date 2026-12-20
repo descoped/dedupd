@@ -339,3 +339,30 @@ fn no_flag_of_the_command_line_overrides_the_safety_check() {
         );
     }
 }
+
+#[test]
+fn docs_describes_the_commands_without_a_home_and_installs_only_where_asked() {
+    let t = Scratch::new();
+    // No home is made or opened by describing the program.
+    let fresh = t.home().join("never-made");
+    let out = Command::new(env!("CARGO_BIN_EXE_dedupd"))
+        .arg("--home")
+        .arg(&fresh)
+        .args(["docs", "archive"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{said}");
+    assert!(
+        said.contains("## dedupd archive") && said.contains("`--apply`"),
+        "{said}"
+    );
+    assert!(!fresh.exists(), "describing a command made a home");
+
+    let skills = t.home().join("skills");
+    let said = t.ok(&["docs", "--install", "--dir", skills.to_str().unwrap()]);
+    assert!(said.contains("SKILL.md"), "{said}");
+    let skill = std::fs::read_to_string(skills.join("dedupd/SKILL.md")).unwrap();
+    assert!(skill.starts_with("---\nname: dedupd\n"), "{skill}");
+    assert!(skills.join("dedupd/references/commands.md").is_file());
+}
