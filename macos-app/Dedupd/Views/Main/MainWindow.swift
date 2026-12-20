@@ -8,6 +8,7 @@ struct MainWindow: View {
     @Environment(Navigation.self) private var navigation
     @Environment(DaemonStore.self) private var daemon
     @Environment(LibraryStore.self) private var library
+    @Environment(OverrideStore.self) private var override
 
     var body: some View {
         NavigationSplitView {
@@ -35,6 +36,14 @@ struct MainWindow: View {
             if let plan = library.deleting {
                 DeleteSheet(plan: plan)
             }
+        }
+        // Agreeing to a model the safety check forbids, from a job's button.
+        .sheet(item: Binding(get: { override.flow }, set: { flow in
+            if flow == nil {
+                override.cancel()
+            }
+        })) { flow in
+            ConsentFlowSheet(flow: flow)
         }
         .modifier(MainWindowOpener())
     }

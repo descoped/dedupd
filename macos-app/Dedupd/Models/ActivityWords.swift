@@ -11,7 +11,14 @@ extension ActivityEntry {
         case .restore: "arrow.uturn.backward.circle"
         case .delete: "trash"
         case .scan: "exclamationmark.shield.fill"
+        case .override: "key.fill"
         }
+    }
+
+    /// What the row is about: the model, or for an entry that has none (the
+    /// key for agreeing to flagged models was enrolled or replaced), a name.
+    var subject: String {
+        repo.isEmpty ? "Key for agreeing to flagged models" : repo
     }
 
     /// What did not happen, in front of the reason: "Not activated in Ollama".
@@ -24,6 +31,7 @@ extension ActivityEntry {
         case .restore: "Not restored"
         case .delete: "Not deleted"
         case .scan: "Found by the virus scanner"
+        case .override: "Not agreed to"
         }
     }
 }

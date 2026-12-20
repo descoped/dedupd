@@ -40,4 +40,75 @@ final class DedupdSafetyUITests: XCTestCase {
         XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "Not downloaded")).firstMatch.exists)
         picture(window, "32-panel-refused-download")
     }
+
+    /// Presses the keys a hurried hand presses: Return twice, Space, Enter.
+    private func mash() {
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [])
+        app.typeKey(.enter, modifierFlags: [])
+    }
+
+    func testHurriedKeysOnTheFirstSheetCancelAndNeverGoOn() {
+        let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
+        let anyway = window.descendants(matching: .any)["anyway-9"].firstMatch
+        XCTAssertTrue(anyway.waitForExistence(timeout: 5), "a refused download offers the way")
+        anyway.click()
+        let ticking = app.descendants(matching: .any)["consent-understand"].firstMatch
+        XCTAssertTrue(ticking.waitForExistence(timeout: 5), "the first sheet opens")
+        XCTAssertFalse(app.descendants(matching: .any)["consent-continue"].firstMatch.isEnabled)
+        picture(window, "33-agree-first-sheet")
+        // The default button is Cancel: Return, Space and Enter never go on.
+        app.typeKey(.return, modifierFlags: [])
+        let closed = NSPredicate(format: "exists == false")
+        wait(for: [expectation(for: closed, evaluatedWith: ticking)], timeout: 8)
+        mash()
+        XCTAssertFalse(app.descendants(matching: .any)["consent-name"].firstMatch.exists, "no key press reached the second sheet")
+        XCTAssertTrue(anyway.waitForExistence(timeout: 5), "the download still waits")
+    }
+
+    func testAgreeingToAForbiddenModelTakesTwoSheetsTwoTypedLinesAndANonDefaultButton() {
+        let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
+        window.descendants(matching: .any)["anyway-9"].firstMatch.click()
+        let ticking = app.descendants(matching: .any)["consent-understand"].firstMatch
+        XCTAssertTrue(ticking.waitForExistence(timeout: 5), "the first sheet opens")
+        let next = app.descendants(matching: .any)["consent-continue"].firstMatch
+        ticking.click()
+        XCTAssertFalse(next.isEnabled, "it stays off for five seconds after the sheet opens")
+        let enabled = NSPredicate(format: "isEnabled == true")
+        wait(for: [expectation(for: enabled, evaluatedWith: next)], timeout: 15)
+        next.click()
+
+        // Second sheet: the name and a sentence, both typed. Return in a field submits nothing.
+        let name = app.descendants(matching: .any)["consent-name"].firstMatch
+        let phrase = app.descendants(matching: .any)["consent-phrase"].firstMatch
+        let confirm = app.descendants(matching: .any)["consent-confirm"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "the second sheet opens")
+        XCTAssertFalse(confirm.isEnabled)
+        name.click()
+        name.typeText("example/Tiny-Chat-GGUF")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(name.exists, "Return in the name field submits nothing")
+        sleep(6)
+        XCTAssertFalse(confirm.isEnabled, "the name alone is not enough")
+        phrase.click()
+        phrase.typeText("I accept the risk of contaminating this Mac")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(phrase.exists, "Return in the sentence field submits nothing")
+        wait(for: [expectation(for: enabled, evaluatedWith: confirm)], timeout: 15)
+        picture(window, "33-agree-name-sheet")
+        // Only a click on the button that is not the default one goes on.
+        confirm.click()
+        let closed = NSPredicate(format: "exists == false")
+        wait(for: [expectation(for: closed, evaluatedWith: name)], timeout: 8)
+    }
+
+    func testCancellingEitherSheetAgreesToNothing() {
+        let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
+        window.descendants(matching: .any)["anyway-9"].firstMatch.click()
+        let cancel = app.descendants(matching: .any)["consent-cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.click()
+        XCTAssertTrue(window.descendants(matching: .any)["anyway-9"].firstMatch.waitForExistence(timeout: 5), "still waiting")
+    }
 }

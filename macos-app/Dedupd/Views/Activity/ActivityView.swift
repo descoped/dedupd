@@ -98,7 +98,7 @@ struct ActivityRow: View {
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.repo)
+                Text(entry.subject)
                     .fontWeight(.medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -115,7 +115,7 @@ struct ActivityRow: View {
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.repo): \(entry.ok ? entry.text : "\(entry.failureTitle). \(entry.text)")")
+        .accessibilityLabel("\(entry.subject): \(entry.ok ? entry.text : "\(entry.failureTitle). \(entry.text)")")
         .accessibilityIdentifier("activity-\(entry.id)")
     }
 }

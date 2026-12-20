@@ -62,6 +62,8 @@ final class DaemonStore {
 
     @ObservationIgnored let client: any DaemonClient
     @ObservationIgnored let settings: AppSettings
+    /// Run each time a daemon is first heard from, after its status is read.
+    @ObservationIgnored var whenConnected: (@MainActor () async -> Void)?
     @ObservationIgnored private var follower: Task<Void, Never>?
     @ObservationIgnored private var following = ""
     @ObservationIgnored private var library: UInt64?
@@ -314,6 +316,7 @@ final class DaemonStore {
         await refreshApps()
         if mine == generation {
             revision += 1
+            await whenConnected?()
         }
     }
 

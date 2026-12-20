@@ -4,7 +4,7 @@
 //! through here: the daemon owns the store, the database and the downloads.
 
 use crate::answer::{Refused, answer, blocking, body, error, failure, internal, ok, refusal};
-use crate::{Call, Server, daemon, favorites, held, moves, plain};
+use crate::{Call, Server, consent, daemon, favorites, held, moves, plain};
 use axum::body::{Body, Bytes};
 use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
@@ -471,6 +471,20 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
         (&Method::GET, ["downloads", id]) => match id.parse().map(|id| server.queue.get(id)) {
             Ok(Ok(job)) => ok(job.detail()),
             _ => error(StatusCode::NOT_FOUND, format!("there is no download {id}")),
+        },
+        (&Method::GET, ["override", "key"]) => consent::key(server).await,
+        (&Method::PUT, ["override", "key"]) => match body(call) {
+            Ok(b) => consent::enroll(server, b).await,
+            Err(refused) => *refused,
+        },
+        (&Method::POST, ["downloads", id, "override", "request"]) => match id.parse() {
+            Ok(id) => consent::request(server, id).await,
+            Err(_) => error(StatusCode::BAD_REQUEST, "a download is named by its number"),
+        },
+        (&Method::POST, ["downloads", id, "override"]) => match (id.parse(), body(call)) {
+            (Ok(id), Ok(b)) => consent::give(server, id, b).await,
+            (Err(_), _) => error(StatusCode::BAD_REQUEST, "a download is named by its number"),
+            (_, Err(refused)) => *refused,
         },
         (&Method::POST, ["downloads", id, action]) => download_action(server, id, action).await,
 

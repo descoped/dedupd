@@ -6,6 +6,8 @@ struct JobActionButtons: View {
     let job: Job
 
     @Environment(DaemonStore.self) private var daemon
+    @Environment(OverrideStore.self) private var override
+    @Environment(WindowControl.self) private var windows
 
     var body: some View {
         HStack(spacing: 2) {
@@ -15,6 +17,18 @@ struct JobActionButtons: View {
                 }
                 .help(action.help(activation: job.isActivation))
                 .accessibilityIdentifier("\(action.name)-\(job.id)")
+            }
+            if job.overridable {
+                // Only the app can agree to this, and only with the system's
+                // authentication at the end. The sheets are the main window's.
+                Button(job.anywayTitle, systemImage: "nosign") {
+                    windows.show()
+                    override.begin(job)
+                }
+                .labelStyle(.titleAndIcon)
+                .foregroundStyle(.red)
+                .help("Agree, with Touch ID or your password, to use this model although it was flagged as dangerous")
+                .accessibilityIdentifier("anyway-\(job.id)")
             }
         }
         .buttonStyle(.borderless)

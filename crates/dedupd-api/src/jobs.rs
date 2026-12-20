@@ -276,6 +276,15 @@ pub struct Job {
     /// that was stopped before downloading waits for the owner.
     #[serde(default)]
     pub findings: Vec<crate::audit::Finding>,
+    /// The safety check stopped this job and the owner may agree to it in
+    /// the app (`consent`): it waits, has a forbidden finding and has not
+    /// been agreed to yet.
+    #[serde(default)]
+    pub overridable: bool,
+    /// The owner agreed, with the key in the Secure Enclave, that this job
+    /// goes on despite its findings.
+    #[serde(default)]
+    pub overridden: bool,
     /// What the owner can do to it now.
     pub actions: Vec<JobAction>,
     /// The three times are seconds since the epoch.

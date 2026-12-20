@@ -342,6 +342,7 @@ impl Queue {
             events: Vec::new(),
             fetches: false,
             findings: Vec::new(),
+            consent: None,
             outcome: None,
             created_at: at,
             updated_at: at,
@@ -461,6 +462,50 @@ impl Queue {
         Ok(())
     }
 
+    /// Let a job that the safety check stopped go on, because the owner
+    /// agreed to exactly its forbidden findings (`digest`, from
+    /// `consent::digest`) with a signature the caller has checked. A job
+    /// asked as a download is then stored and put into no app: the owner
+    /// activates it later, with a consent of its own. Refused when the job
+    /// is not waiting, is not stopped by the check, or has other findings
+    /// than the ones signed for.
+    pub fn consent(self: &Arc<Self>, id: i64, digest: &str) -> Result<()> {
+        let job = self.job(id)?;
+        {
+            let mut r = job.record();
+            if !r.overridable() {
+                return Err(QueueError::NotAllowed(format!(
+                    "download {id} is not waiting on the safety check"
+                ))
+                .into());
+            }
+            if crate::consent::digest(&r.findings) != digest {
+                return Err(QueueError::NotAllowed(format!(
+                    "download {id} has other findings than the ones that were signed for"
+                ))
+                .into());
+            }
+            if job.settling.load(Ordering::SeqCst) > 0 {
+                return Err(QueueError::NotAllowed(format!(
+                    "download {id} is being stopped; try again in a moment"
+                ))
+                .into());
+            }
+            r.consent = Some(digest.to_string());
+            if r.kind == JobKind::Download {
+                r.apps.clear();
+            }
+            r.state = JobState::Queued;
+            r.detail = None;
+            r.finished_at = None;
+            r.note("queued, with the owner's agreement to its findings");
+        }
+        self.save(&job);
+        self.changed();
+        self.start();
+        Ok(())
+    }
+
     /// Continue a paused job, or try again one that needed attention.
     pub fn resume(self: &Arc<Self>, id: i64) -> Result<()> {
         let job = self.job(id)?;
@@ -473,6 +518,7 @@ impl Queue {
             // The revision was pinned before it was looked at, so the same
             // look would stop it the same way.
             if r.state.allows(JobAction::Retry)
+                && r.consent.is_none()
                 && dedupd_api::audit::worst(&r.findings)
                     == Some(dedupd_api::audit::Level::Forbidden)
             {

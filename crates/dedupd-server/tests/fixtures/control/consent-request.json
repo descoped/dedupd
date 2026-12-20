@@ -1,0 +1,17 @@
+{
+  "action": "download",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "expires_at": 1700000120,
+  "findings": [
+    {
+      "amount": 64,
+      "file": "model.gguf",
+      "kind": "bytes_after_tensors",
+      "level": "forbidden",
+      "name": ""
+    }
+  ],
+  "id": "0123456789abcdef0123456789abcdef",
+  "message": "dedupd-override-v1\ndownload\n1\norg/Repo-GGUF\n0123456789abcdef0123456789abcdef01234567\ndigest\n1700000120\nnonce",
+  "repo": "org/Repo-GGUF"
+}

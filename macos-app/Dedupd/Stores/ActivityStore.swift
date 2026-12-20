@@ -49,7 +49,7 @@ final class ActivityStore {
         switch line {
         case let .job(id): running.first { $0.id == id }?.repo
         case .move: move?.repo
-        case let .entry(id): entries.first { $0.id == id }?.repo
+        case let .entry(id): entries.first { $0.id == id && !$0.repo.isEmpty }?.repo
         }
     }
 

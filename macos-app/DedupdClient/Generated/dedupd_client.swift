@@ -1598,6 +1598,33 @@ public func clearDownloads(daemon: Daemon)throws  -> UInt64  {
 })
 }
 /**
+ * Give the owner's signature of a [`ConsentRequest`]'s message. The
+ * daemon checks it against the enrolled key before the job goes on.
+ */
+public func consentGive(daemon: Daemon, id: Int64, given: ConsentGiven)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_consent_give(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterInt64.lower(id),
+        FfiConverterTypeConsentGiven_lower(given),uniffiCallStatus
+    )
+}
+}
+/**
+ * What the owner must sign to let download `id`, which the safety check
+ * stopped, go on. Fails with `Failed` when no key is enrolled or the job
+ * is not waiting on the check.
+ */
+public func consentRequest(daemon: Daemon, id: Int64)throws  -> ConsentRequest  {
+    return try  FfiConverterTypeConsentRequest_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_consent_request(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
  * The address to try when the user has not chosen one.
  */
 public func defaultAddress() -> String  {
@@ -1686,6 +1713,19 @@ public func enqueue(daemon: Daemon, model: String, apps: [ModelApp], include: [S
         FfiConverterSequenceString.lower(include),
         FfiConverterBool.lower(offline),
         FfiConverterTypeJobKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * Enroll the owner's public key, or replace the enrolled one with a key
+ * that the old one signed for (`EnrollKey::signature`).
+ */
+public func enrollOverrideKey(daemon: Daemon, key: EnrollKey)throws  -> OverrideKey  {
+    return try  FfiConverterTypeOverrideKey_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_enroll_override_key(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterTypeEnrollKey_lower(key),uniffiCallStatus
     )
 })
 }
@@ -1821,6 +1861,18 @@ public func models(daemon: Daemon)throws  -> [LibraryModel]  {
     return try  FfiConverterSequenceTypeLibraryModel.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_models(
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
+    )
+})
+}
+/**
+ * The key the daemon holds for checking the owner's agreement to a model
+ * the safety check forbids, if one is enrolled.
+ */
+public func overrideKey(daemon: Daemon)throws  -> OverrideKey  {
+    return try  FfiConverterTypeOverrideKey_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_override_key(
         FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
@@ -2086,6 +2138,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_dedupd_client_checksum_func_clear_downloads() != 29856) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_dedupd_client_checksum_func_consent_give() != 13436) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_consent_request() != 3432) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_dedupd_client_checksum_func_default_address() != 26255) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2105,6 +2163,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_enqueue() != 34291) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_enroll_override_key() != 11673) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_error_message() != 37688) {
@@ -2138,6 +2199,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_models() != 9262) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_override_key() != 5636) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_pull() != 36863) {

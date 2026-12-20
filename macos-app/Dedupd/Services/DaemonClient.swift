@@ -86,6 +86,17 @@ protocol DaemonClient: Sendable {
     func setStores(_ stores: [ArchiveEntry], at address: String) async throws -> DaemonSettings
     func logTail(lines: UInt32, at address: String) async throws -> LogTail
     func restart(at address: String) async throws
+
+    /// The key the daemon holds to check the owner's agreement to a model the
+    /// safety check forbids.
+    func overrideKey(at address: String) async throws -> OverrideKey
+    /// Enroll the owner's key, or replace the enrolled one (`signature` is the
+    /// old key's).
+    func enrollOverrideKey(_ key: EnrollKey, at address: String) async throws -> OverrideKey
+    /// What the owner would sign to let a stopped download go on.
+    func consentRequest(_ id: Int64, at address: String) async throws -> ConsentRequest
+    /// The owner's signature of that request.
+    func consentGive(_ id: Int64, _ given: ConsentGiven, at address: String) async throws
 }
 
 extension DaemonClient {
@@ -274,6 +285,22 @@ struct LiveDaemonClient: DaemonClient {
 
     func restart(at address: String) async throws {
         try await Self.blocking { try DedupdClient.restart(daemon: daemon(address)) }
+    }
+
+    func overrideKey(at address: String) async throws -> OverrideKey {
+        try await Self.blocking { try DedupdClient.overrideKey(daemon: daemon(address)) }
+    }
+
+    func enrollOverrideKey(_ key: EnrollKey, at address: String) async throws -> OverrideKey {
+        try await Self.blocking { try DedupdClient.enrollOverrideKey(daemon: daemon(address), key: key) }
+    }
+
+    func consentRequest(_ id: Int64, at address: String) async throws -> ConsentRequest {
+        try await Self.blocking { try DedupdClient.consentRequest(daemon: daemon(address), id: id) }
+    }
+
+    func consentGive(_ id: Int64, _ given: ConsentGiven, at address: String) async throws {
+        try await Self.blocking { try DedupdClient.consentGive(daemon: daemon(address), id: id, given: given) }
     }
 
     /// The Rust calls block until the daemon answers. They run on a dispatch

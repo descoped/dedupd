@@ -126,6 +126,31 @@ struct ContractTests {
         #expect(list.likes.syncedAt == nil)
     }
 
+    @Test("Agreeing to a refused download: the key, the request and the job that offers it")
+    func override() async throws {
+        let server = try await Self.daemon([
+            "GET /dedupd/v1/override/key": .init(body: Self.recorded("override-key-none")),
+            "PUT /dedupd/v1/override/key": .init(body: Self.recorded("override-key")),
+            "POST /dedupd/v1/downloads/1/override/request": .init(body: Self.recorded("consent-request")),
+            "POST /dedupd/v1/downloads/1/override": .init(body: Data(#"{"id":1}"#.utf8)),
+        ])
+        defer { server.stop() }
+        let daemon = Daemon(address: server.address, home: Self.noHome)
+        let none = try await Self.blocking { try DedupdClient.overrideKey(daemon: daemon) }
+        #expect(!none.enrolled && none.publicKey.isEmpty)
+        let enrolled = try await Self.blocking {
+            try DedupdClient.enrollOverrideKey(daemon: daemon, key: EnrollKey(publicKey: "04", signature: nil))
+        }
+        #expect(enrolled.enrolled && enrolled.publicKey.count == 130)
+        let request = try await Self.blocking { try DedupdClient.consentRequest(daemon: daemon, id: 1) }
+        #expect(request.action == "download")
+        #expect(request.findings.first?.kind == Kind.bytesAfterTensors)
+        #expect(request.message.hasPrefix("dedupd-override-v1\n"))
+        try await Self.blocking {
+            try DedupdClient.consentGive(daemon: daemon, id: 1, given: ConsentGiven(id: request.id, signature: "00"))
+        }
+    }
+
     @Test("Scan")
     func scan() async throws {
         let server = try await Self.daemon(["POST /dedupd/v1/scan": .init(body: Self.recorded("scan"))])

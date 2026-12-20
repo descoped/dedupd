@@ -1,0 +1,80 @@
+{
+  "events": [
+    {
+      "at": 1700000000,
+      "text": "queued"
+    },
+    {
+      "at": 1700000000,
+      "text": "resolving"
+    },
+    {
+      "at": 1700000000,
+      "text": "settled on main@0123456789ab, 2 files"
+    },
+    {
+      "at": 1700000000,
+      "text": "needs attention: Not downloaded: model.gguf has 64 bytes after its last tensor, which no loader reads. dedupd does not download a model with a problem like this unless you choose to, in the app."
+    }
+  ],
+  "files": [
+    {
+      "done": 0,
+      "git_oid": "pointer",
+      "path": "model.gguf",
+      "sha256": "a10b25d6fd011a94a199f2d82b4a8d3f03ac05c511b0a191746929c09f68a730",
+      "size": 300064,
+      "stage": "waiting"
+    },
+    {
+      "done": 0,
+      "git_oid": "0187f3b09d66cef7911083ad49f890f5a6589589",
+      "path": "sub/config.json",
+      "sha256": null,
+      "size": 8,
+      "stage": "waiting"
+    }
+  ],
+  "job": {
+    "actions": [
+      "cancel"
+    ],
+    "activated": [],
+    "apps": [
+      "bionic"
+    ],
+    "bytes_done": 0,
+    "bytes_total": 300072,
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "created_at": 1700000000,
+    "detail": "Not downloaded: model.gguf has 64 bytes after its last tensor, which no loader reads. dedupd does not download a model with a problem like this unless you choose to, in the app.",
+    "files_done": 0,
+    "files_total": 2,
+    "findings": [
+      {
+        "amount": 64,
+        "file": "model.gguf",
+        "kind": "bytes_after_tensors",
+        "level": "forbidden",
+        "name": ""
+      }
+    ],
+    "finished_at": null,
+    "id": 1,
+    "include": [],
+    "kind": "download",
+    "model": "org/Repo-GGUF",
+    "not_activated": [],
+    "notes": [],
+    "offline": false,
+    "overridable": true,
+    "overridden": false,
+    "quant": null,
+    "repo": "org/Repo-GGUF",
+    "revision": "main",
+    "speed": 0,
+    "state": "needs_attention",
+    "updated_at": 1700000000,
+    "wait_until": null
+  }
+}

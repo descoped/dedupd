@@ -47,6 +47,10 @@ actor FixtureDaemonClient: DaemonClient {
     /// The stores, the one in dedupd's home first.
     var stores = FixtureData.stores
     var library: UInt64 = 1
+    /// The owner's public key as the daemon would hold it, and the requests
+    /// it has made that nobody has signed yet.
+    var enrolledKey: String?
+    var consents: [String: ConsentRequest] = [:]
     private var listeners: [UUID: AsyncStream<DaemonSignal>.Continuation] = [:]
 
     init(scenario: FixtureScenario) {

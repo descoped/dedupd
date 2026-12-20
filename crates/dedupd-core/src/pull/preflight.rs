@@ -34,6 +34,19 @@ pub struct Forbidden {
 /// Judge the plan's files. `Ok` holds the findings that do not stop the
 /// pull; a forbidden one is the error [`Forbidden`], found by downcast.
 pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Result<Vec<Finding>> {
+    check_with(engine, req, plan, None).await
+}
+
+/// [`check`] for a job the owner has agreed to (`consent`): the digest of
+/// the forbidden findings that the owner's signature stood for. Those
+/// findings do not stop it; any others, new or different, still do, and the
+/// owner is asked again for them.
+pub async fn check_with(
+    engine: &Arc<Engine>,
+    req: &PullRequest,
+    plan: &Plan,
+    consent: Option<&str>,
+) -> Result<Vec<Finding>> {
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
     for entry in &plan.entries {
         let format = Format::of(&entry.path);
@@ -78,6 +91,9 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
         }
     }
     if worst(&findings) == Some(Level::Forbidden) {
+        if consent.is_some_and(|agreed| agreed == crate::consent::digest(&findings)) {
+            return Ok(findings);
+        }
         return Err(Forbidden { findings }.into());
     }
     Ok(findings)

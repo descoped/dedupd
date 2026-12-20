@@ -2145,7 +2145,7 @@ async fn control_api_answers_match_the_recorded_ones() {
                         "resets_in" => json!(100),
                         "window" => json!(2),
                         "started_at" | "created_at" | "updated_at" | "finished_at"
-                        | "fetched_at" | "checked_at" | "at"
+                        | "fetched_at" | "checked_at" | "at" | "enrolled_at"
                             if field.is_number() =>
                         {
                             json!(1_700_000_000)
@@ -2308,9 +2308,34 @@ async fn control_api_answers_match_the_recorded_ones() {
         "no token, nothing read"
     );
 
+    // A refused download, the owner's key and what the owner is asked to sign.
+    let refused = fixture_with_slack(64).await;
+    let stopped = download(&refused, json!({"model": REPO, "apps": ["bionic"]})).await;
+    let (_, key_before) = control(&refused, "GET", "override/key", None).await;
+    let (_, public) = owners_key(7);
+    let (_, key) = control(
+        &refused,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": public})),
+    )
+    .await;
+    let id = stopped["job"]["id"].as_i64().unwrap();
+    let (_, mut ask) = ask_to_agree(&refused, id).await;
+    // The request's id, its text and its time differ from run to run.
+    ask["id"] = json!("0123456789abcdef0123456789abcdef");
+    ask["message"] = json!(
+        "dedupd-override-v1\ndownload\n1\norg/Repo-GGUF\n0123456789abcdef0123456789abcdef01234567\ndigest\n1700000120\nnonce"
+    );
+    ask["expires_at"] = json!(1_700_000_120);
+
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/control");
     let update = std::env::var_os("DEDUPD_UPDATE_FIXTURES").is_some();
     for (name, body) in [
+        ("download-refused.json", stopped),
+        ("override-key-none.json", key_before),
+        ("override-key.json", key),
+        ("consent-request.json", ask),
         ("status.json", status),
         ("pull.json", pull),
         ("scan.json", scan),
@@ -2638,6 +2663,251 @@ async fn a_file_with_bytes_after_its_tensors_is_not_handed_out_by_either_front_e
         .unwrap();
     assert_eq!(small.status(), 200);
     assert!(!fx.server.engine.store.contains(&sha));
+}
+
+/// A key of the test's own, standing for the one in the Secure Enclave.
+fn owners_key(seed: u8) -> (p256::ecdsa::SigningKey, String) {
+    let signing = p256::ecdsa::SigningKey::from_bytes(&[seed; 32].into()).unwrap();
+    let public: String = signing
+        .verifying_key()
+        .to_sec1_point(false)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    (signing, public)
+}
+
+fn signed(key: &p256::ecdsa::SigningKey, message: &str) -> String {
+    use p256::ecdsa::signature::hazmat::PrehashSigner;
+    use sha2::Digest;
+    let sig: p256::ecdsa::Signature = key
+        .sign_prehash(&sha2::Sha256::digest(message.as_bytes()))
+        .unwrap();
+    sig.to_der()
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+async fn ask_to_agree(fx: &Fixture, id: i64) -> (u16, Value) {
+    control(
+        fx,
+        "POST",
+        &format!("downloads/{id}/override/request"),
+        None,
+    )
+    .await
+}
+
+async fn agree(fx: &Fixture, id: i64, request_id: &str, signature: String) -> (u16, Value) {
+    control(
+        fx,
+        "POST",
+        &format!("downloads/{id}/override"),
+        Some(json!({"id": request_id, "signature": signature})),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_owner_can_agree_to_a_forbidden_model_with_a_signature_and_it_is_only_stored() {
+    let fx = fixture_with_slack(64).await;
+    let job = download(&fx, json!({"model": REPO, "apps": ["bionic"]})).await;
+    let id = job["job"]["id"].as_i64().unwrap();
+    assert_eq!(job["job"]["state"], "needs_attention", "{job}");
+    assert_eq!(job["job"]["overridable"], true, "{job}");
+    let sha = sha256(&fx.weights);
+    assert!(!fx.server.engine.store.contains(&sha));
+
+    // No key is enrolled: nothing can be asked for yet.
+    let (code, said) = ask_to_agree(&fx, id).await;
+    assert_eq!(code, 409, "{said}");
+    let (_, key) = control(&fx, "GET", "override/key", None).await;
+    assert_eq!(key["enrolled"], false);
+
+    // The key is enrolled once; another cannot take its place unsigned.
+    let (owner, public) = owners_key(7);
+    let (code, key) = control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": public})),
+    )
+    .await;
+    assert_eq!(code, 200, "{key}");
+    assert_eq!(key["public_key"], public.as_str());
+    let (stranger, other_public) = owners_key(9);
+    let (code, _) = control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": other_public})),
+    )
+    .await;
+    assert_eq!(code, 403);
+    let (code, _) = control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": "00ff"})),
+    )
+    .await;
+    assert_eq!(code, 400);
+
+    // A request names the findings it is for.
+    let (code, request) = ask_to_agree(&fx, id).await;
+    assert_eq!(code, 200, "{request}");
+    assert_eq!(request["action"], "download");
+    assert_eq!(request["repo"], REPO);
+    assert_eq!(
+        request["findings"][0]["kind"], "bytes_after_tensors",
+        "{request}"
+    );
+    let message = request["message"].as_str().unwrap().to_string();
+    assert!(
+        message.contains(&format!("\n{id}\n{REPO}\n{COMMIT}\n")),
+        "{message}"
+    );
+    let request_id = request["id"].as_str().unwrap().to_string();
+
+    // Another key's signature is refused, and the request is spent.
+    let (code, said) = agree(&fx, id, &request_id, signed(&stranger, &message)).await;
+    assert_eq!(code, 403, "{said}");
+    let (code, _) = agree(&fx, id, &request_id, signed(&owner, &message)).await;
+    assert_eq!(code, 409, "a request is used once");
+    // A signature of other words than the request's is refused too.
+    let (_, again) = ask_to_agree(&fx, id).await;
+    let (code, _) = agree(
+        &fx,
+        id,
+        again["id"].as_str().unwrap(),
+        signed(&owner, "dedupd-override-v1\ndownload\n1"),
+    )
+    .await;
+    assert_eq!(code, 403);
+    // Still waiting, nothing stored.
+    let (_, still) = control(&fx, "GET", &format!("downloads/{id}"), None).await;
+    assert_eq!(still["job"]["state"], "needs_attention");
+    assert!(!fx.server.engine.store.contains(&sha));
+
+    // The owner's signature of the request lets it go on.
+    let (_, request) = ask_to_agree(&fx, id).await;
+    let message = request["message"].as_str().unwrap().to_string();
+    let (code, said) = agree(
+        &fx,
+        id,
+        request["id"].as_str().unwrap(),
+        signed(&owner, &message),
+    )
+    .await;
+    assert_eq!(code, 200, "{said}");
+    let mut job = Value::Null;
+    for _ in 0..500 {
+        let (_, now) = control(&fx, "GET", &format!("downloads/{id}"), None).await;
+        if matches!(
+            now["job"]["state"].as_str(),
+            Some("done" | "needs_attention")
+        ) {
+            job = now;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(job["job"]["state"], "done", "{job}");
+    assert_eq!(job["job"]["overridden"], true);
+    // Stored, and put into no app, although Bionic was asked for.
+    assert!(fx.server.engine.store.contains(&sha));
+    assert_eq!(job["job"]["activated"], json!([]), "{job}");
+    assert!(job["job"]["apps"].as_array().unwrap().is_empty(), "{job}");
+    // The history says what was agreed to.
+    let (_, activity) = control(&fx, "GET", "activity", None).await;
+    let entries = activity["entries"].as_array().unwrap();
+    assert!(
+        entries.iter().any(
+            |e| e["action"] == "override" && e.to_string().contains("despite the safety check")
+        ),
+        "{activity}"
+    );
+
+    // The key is replaced only with the old key's signature of the new one.
+    let words = format!(
+        "dedupd-override-key-v1\n{public}\n{}\n{other_public}",
+        key["enrolled_at"]
+    );
+    let (code, _) = control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": other_public, "signature": signed(&stranger, &words)})),
+    )
+    .await;
+    assert_eq!(code, 403);
+    let (code, _) = control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": other_public, "signature": signed(&owner, &words)})),
+    )
+    .await;
+    assert_eq!(code, 200);
+}
+
+#[tokio::test]
+async fn asking_again_for_a_job_replaces_its_open_request() {
+    let fx = fixture_with_slack(64).await;
+    let job = download(&fx, json!({"model": REPO, "apps": []})).await;
+    let id = job["job"]["id"].as_i64().unwrap();
+    let (owner, public) = owners_key(7);
+    control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": public})),
+    )
+    .await;
+    let (_, first) = ask_to_agree(&fx, id).await;
+    let (_, second) = ask_to_agree(&fx, id).await;
+    let message = first["message"].as_str().unwrap().to_string();
+    let (code, _) = agree(
+        &fx,
+        id,
+        first["id"].as_str().unwrap(),
+        signed(&owner, &message),
+    )
+    .await;
+    assert_eq!(code, 409, "the first request was replaced");
+    let message = second["message"].as_str().unwrap().to_string();
+    let (code, said) = agree(
+        &fx,
+        id,
+        second["id"].as_str().unwrap(),
+        signed(&owner, &message),
+    )
+    .await;
+    assert_eq!(code, 200, "{said}");
+}
+
+#[tokio::test]
+async fn a_job_the_check_did_not_stop_cannot_be_agreed_to() {
+    let fx = fixture().await;
+    let job = download(&fx, json!({"model": REPO, "apps": []})).await;
+    let id = job["job"]["id"].as_i64().unwrap();
+    assert_eq!(job["job"]["overridable"], false);
+    let (code, _) = ask_to_agree(&fx, id).await;
+    assert_eq!(code, 409);
+    let (code, _) = ask_to_agree(&fx, 9999).await;
+    assert_eq!(code, 404);
+    // Without the caller token, none of it is reachable.
+    let answer = fx
+        .http
+        .post(format!("{}/dedupd/v1/downloads/{id}/override", fx.base))
+        .json(&json!({"id": "x", "signature": "00"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), 401);
 }
 
 #[tokio::test]

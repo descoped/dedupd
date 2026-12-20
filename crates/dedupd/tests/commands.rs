@@ -220,3 +220,36 @@ fn the_agents_state_is_printed_as_the_type_the_app_reads() {
         state.program
     );
 }
+
+/// A model the safety check forbids can be agreed to in the app only: the
+/// command line has no flag, in any spelling, that downloads or activates
+/// one, so a script or an agent cannot do it either.
+#[test]
+fn no_flag_of_the_command_line_overrides_the_safety_check() {
+    let scratch = Scratch::new();
+    for (command, flag) in [
+        ("pull", "--force"),
+        ("pull", "--override"),
+        ("pull", "--anyway"),
+        ("pull", "--yes"),
+        ("pull", "--no-audit"),
+        ("activate", "--force"),
+        ("activate", "--override"),
+        ("activate", "--anyway"),
+    ] {
+        let (ok, said) = scratch.run(&[command, REPO, flag]);
+        assert!(!ok, "{command} {flag} was accepted: {said}");
+        assert!(
+            said.contains("unexpected argument"),
+            "{command} {flag}: {said}"
+        );
+    }
+    for command in ["pull", "activate"] {
+        let (_, help) = scratch.run(&[command, "--help"]);
+        let help = help.to_lowercase();
+        assert!(
+            !help.contains("override") && !help.contains("anyway") && !help.contains("danger"),
+            "{command} --help: {help}"
+        );
+    }
+}

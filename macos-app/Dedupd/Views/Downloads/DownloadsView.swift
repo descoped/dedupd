@@ -8,6 +8,7 @@ struct DownloadsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(DiscoverStore.self) private var discover
     @Environment(Navigation.self) private var navigation
+    @Environment(OverrideStore.self) private var override
     @State private var selection: Job.ID?
     @State private var showsInspector = true
 
@@ -96,7 +97,8 @@ struct DownloadsView: View {
                     .contextMenu(forSelectionType: Job.ID.self) { ids in
                         if let job = daemon.downloadJobs.first(where: { ids.contains($0.id) }) {
                             DownloadMenu(
-                                job: job, library: library, discover: discover, daemon: daemon, navigation: navigation
+                                job: job, library: library, discover: discover, daemon: daemon, navigation: navigation,
+                                override: override
                             )
                         }
                     }
