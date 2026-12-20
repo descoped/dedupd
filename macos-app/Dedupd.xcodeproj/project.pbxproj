@@ -54,6 +54,7 @@
 		5DDDEC1FBC4B306A2A565E3F /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA64D85B83770F9C0F812939 /* AppVersion.swift */; };
 		5E594AA2868B692FC397A630 /* ModelNameCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E3ACAD7232E7A84D06C3E30 /* ModelNameCell.swift */; };
 		61CAB7ED69B191237BF99980 /* UpdateWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61AC08B5AB42F6E30C670E1C /* UpdateWords.swift */; };
+		62C3805D48CF26BE93861875 /* FixtureShellCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8AFA29BB855AB3A621E61FB /* FixtureShellCommand.swift */; };
 		63FBAF92E7D003B900B68823 /* FixtureDaemonClient+Consent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65672CD9DA15E86DD39BA347 /* FixtureDaemonClient+Consent.swift */; };
 		682B3CF30E1E67B79F1F1E29 /* FixtureData+Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FCC9334DE97DD06B2B3D4ED /* FixtureData+Scanner.swift */; };
 		684A9EE094B41F9521FC46A4 /* StoreListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03778820CC2525243580AD1 /* StoreListTests.swift */; };
@@ -84,6 +85,7 @@
 		90F7EF74DAC1CF9BC0692399 /* UpdateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08CE119C401B8A09D209DE07 /* UpdateStore.swift */; };
 		93FE2EB92A99B490E4D11C33 /* FixtureData+Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA57E67C3E5A9313FDE93449 /* FixtureData+Storage.swift */; };
 		9725C0B50C1A7F2750ABBC6A /* FavoritesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17962CFB4BB33F7B409FDCE7 /* FavoritesView.swift */; };
+		9E4DE9D865035EFF3F91B812 /* FixtureAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C2C2A3ADF9721C364E464D /* FixtureAgent.swift */; };
 		9FEC238B4BAD8128E1EDCE15 /* LateAnswerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 109FB7C0915B034D076832DD /* LateAnswerTests.swift */; };
 		A06FF30B20EDB55CC2A37FBF /* ScannerEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D15978D818A7DD9AC99373 /* ScannerEngineTests.swift */; };
 		A0B0AFB37DF1534E16D19012 /* ContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 485343F149130DDDE1FFD3D4 /* ContractTests.swift */; };
@@ -193,6 +195,7 @@
 		2CE26561B1AB4DEEABBE74FC /* FixtureDaemonClient+Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FixtureDaemonClient+Scanner.swift"; sourceTree = "<group>"; };
 		2D6B711CBCF8A5AC737A4FE9 /* FavoriteWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteWords.swift; sourceTree = "<group>"; };
 		320335024E6B30ABE98E7F4F /* LoginItemStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemStore.swift; sourceTree = "<group>"; };
+		32C2C2A3ADF9721C364E464D /* FixtureAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureAgent.swift; sourceTree = "<group>"; };
 		33DD97D2DB9E0D43DD3D8315 /* ByteFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteFormat.swift; sourceTree = "<group>"; };
 		354DD48FD3422BE1E8494C9F /* RecordedProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedProfiles.swift; sourceTree = "<group>"; };
 		35CF616E098F45096DA140B4 /* LibraryFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryFiles.swift; sourceTree = "<group>"; };
@@ -295,6 +298,7 @@
 		E533CE30DADD3B746C72CADC /* DownloadInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadInspector.swift; sourceTree = "<group>"; };
 		E560DD0C5E378629EB17ABC0 /* FixtureDaemonClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureDaemonClient.swift; sourceTree = "<group>"; };
 		E87132FC4E828501384EE5C0 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		E8AFA29BB855AB3A621E61FB /* FixtureShellCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureShellCommand.swift; sourceTree = "<group>"; };
 		E985E2314963DFC649C30B6F /* Loaded.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Loaded.swift; sourceTree = "<group>"; };
 		EA64D85B83770F9C0F812939 /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		EB0042C688DFBF40CB54FA98 /* ToolbarItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarItems.swift; sourceTree = "<group>"; };
@@ -348,6 +352,7 @@
 			children = (
 				7BB09B7D1180085D2651917B /* AgentService.swift */,
 				EBAF6E2E67E61B1088FCFEBD /* DaemonClient.swift */,
+				32C2C2A3ADF9721C364E464D /* FixtureAgent.swift */,
 				E560DD0C5E378629EB17ABC0 /* FixtureDaemonClient.swift */,
 				65672CD9DA15E86DD39BA347 /* FixtureDaemonClient+Consent.swift */,
 				CD6B5C9F3DC5BC9092AB28FF /* FixtureDaemonClient+Library.swift */,
@@ -360,6 +365,7 @@
 				5FCC9334DE97DD06B2B3D4ED /* FixtureData+Scanner.swift */,
 				AA57E67C3E5A9313FDE93449 /* FixtureData+Storage.swift */,
 				9A7876623E8ED3978D1523B7 /* FixtureData+Stores.swift */,
+				E8AFA29BB855AB3A621E61FB /* FixtureShellCommand.swift */,
 				2B9115ACB999F6FA1F195833 /* Notifier.swift */,
 				362F1CADEDCBEA7966572EBF /* OverrideSigner.swift */,
 				354DD48FD3422BE1E8494C9F /* RecordedProfiles.swift */,
@@ -1016,6 +1022,7 @@
 				817D65150210971B5833E381 /* FavoritesStore.swift in Sources */,
 				9725C0B50C1A7F2750ABBC6A /* FavoritesView.swift in Sources */,
 				F9934B3FFC8DBAD673B49F77 /* FindingWords.swift in Sources */,
+				9E4DE9D865035EFF3F91B812 /* FixtureAgent.swift in Sources */,
 				63FBAF92E7D003B900B68823 /* FixtureDaemonClient+Consent.swift in Sources */,
 				ABBC90B4AA0B17EC68CBA8C5 /* FixtureDaemonClient+Library.swift in Sources */,
 				79D7A21FADD82A605FC11596 /* FixtureDaemonClient+Queue.swift in Sources */,
@@ -1028,6 +1035,7 @@
 				93FE2EB92A99B490E4D11C33 /* FixtureData+Storage.swift in Sources */,
 				420014E49115BE139BEA5DAC /* FixtureData+Stores.swift in Sources */,
 				41CE9B8500DE113519CE7C8C /* FixtureData.swift in Sources */,
+				62C3805D48CF26BE93861875 /* FixtureShellCommand.swift in Sources */,
 				EE9269FD69E73C2F50ED1B77 /* HazardStyle.swift in Sources */,
 				204FE5C602CED8B0093783A2 /* HighlightSettings.swift in Sources */,
 				714412DD39D39A91B850C30B /* HuggingFace.swift in Sources */,

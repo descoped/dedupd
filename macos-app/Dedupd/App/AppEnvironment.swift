@@ -150,7 +150,8 @@ final class AppEnvironment {
             feedOverride: options.updateFeed
         )
         let isInstalledCopy = isReal && control is BundledAgent && options.agentHome == nil && options.agentLabel == nil
-            && Bundle.main.bundleURL.deletingLastPathComponent().path == "/Applications"
+            && FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).map(\.path)
+            .contains(Bundle.main.bundleURL.deletingLastPathComponent().path)
         followsDaemon = isInstalledCopy
         // A canned daemon shows the section too, so a UI test can drive it.
         shellCommand = ShellCommandStore(control: shellControl, isOffered: isInstalledCopy || options.fixture != nil)
