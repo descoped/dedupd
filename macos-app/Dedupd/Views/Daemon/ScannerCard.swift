@@ -32,6 +32,7 @@ struct ScannerCard: View {
                 ProgressView().controlSize(.small)
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("scanner-card")
         .task(id: daemon.revision) { await scanner.reload() }
         .task(id: scanner.work?.running) { await scanner.reload() }
