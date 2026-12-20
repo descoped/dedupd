@@ -74,6 +74,12 @@ impl Home {
         self.root.join("activity.lock")
     }
 
+    /// The file that holds the caller token of the control API
+    /// (`dedupd_api::access`), written by the daemon each time it starts.
+    pub fn control_token_path(&self) -> PathBuf {
+        self.root.join(dedupd_api::access::FILE)
+    }
+
     /// What the virus scanner said about each stored file.
     pub fn scans_path(&self) -> PathBuf {
         self.root.join("scans.json")

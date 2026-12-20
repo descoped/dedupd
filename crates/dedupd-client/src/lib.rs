@@ -43,11 +43,52 @@ pub fn default_address() -> String {
     DEFAULT_ADDRESS.to_string()
 }
 
+/// A daemon to call: the address it listens on and the home folder it runs
+/// on. The control API asks for the token the daemon keeps in its home
+/// (`dedupd_api::access`), so a call needs both. Plain data: the token is
+/// read from the file for each call, never held, so a daemon that starts
+/// again with a new token is followed without a new `Daemon`.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Daemon {
+    /// `host:port` on this Mac itself.
+    pub address: String,
+    /// The folder the daemon runs on (`~/.dedupd`, or another with `--home`).
+    pub home: String,
+}
+
+impl Daemon {
+    /// The token in the home's token file, if there is a well-formed one.
+    /// A home with none is not an error here: a daemon of an older build
+    /// asks for no token, and one that does says so (`NotTrusted`).
+    pub(crate) fn token(&self) -> Option<String> {
+        let text = std::fs::read_to_string(
+            std::path::Path::new(&self.home).join(dedupd_api::access::FILE),
+        )
+        .ok()?;
+        dedupd_api::access::is_token(&text).then_some(text)
+    }
+
+    /// `request` with the token, when there is one.
+    pub(crate) fn sign<B>(&self, request: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
+        match self.token() {
+            Some(token) => request.header(dedupd_api::access::HEADER, token),
+            None => request,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum ClientError {
     /// Nothing answered at the address: the daemon is not running.
     #[error("the dedupd daemon is not running at {address}")]
     NotRunning { address: String },
+    /// The daemon answered, and does not take this caller: the token in its
+    /// home folder was not sent (the folder could not be read, or holds none)
+    /// or is not the one this daemon made.
+    #[error(
+        "the dedupd daemon at {address} did not accept this caller: it asks for the token in its home folder"
+    )]
+    NotTrusted { address: String },
     /// The daemon answered that the request failed.
     #[error("{message}")]
     Failed { message: String },
@@ -123,15 +164,21 @@ pub(crate) fn agent(timeout: Option<Duration>) -> ureq::Agent {
 }
 
 fn finish<T: DeserializeOwned>(
-    address: &str,
+    daemon: &Daemon,
     sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
 ) -> Result<T, ClientError> {
+    let address = daemon.address.as_str();
     let mut resp = sent.map_err(|e| failed(address, e))?;
     let status = resp.status().as_u16();
     let text = resp
         .body_mut()
         .read_to_string()
         .map_err(|e| failed(address, e))?;
+    if status == 401 {
+        return Err(ClientError::NotTrusted {
+            address: address.to_string(),
+        });
+    }
     if !(200..300).contains(&status) {
         let message = serde_json::from_str::<Failure>(&text)
             .map(|e| e.error)
@@ -148,38 +195,37 @@ fn parse<T: DeserializeOwned>(text: &str) -> Result<T, ClientError> {
 }
 
 /// The address of a control API call, for an address that is one.
-pub(crate) fn url(address: &str, path: &str) -> Result<String, ClientError> {
-    Ok(format!("http://{}/dedupd/v1/{path}", checked(address)?))
+pub(crate) fn url(daemon: &Daemon, path: &str) -> Result<String, ClientError> {
+    Ok(format!(
+        "http://{}/dedupd/v1/{path}",
+        checked(&daemon.address)?
+    ))
 }
 
 fn get<T: DeserializeOwned>(
-    address: &str,
+    daemon: &Daemon,
     path: &str,
     timeout: Duration,
 ) -> Result<T, ClientError> {
-    finish(
-        address,
-        agent(Some(timeout)).get(url(address, path)?).call(),
-    )
+    let request = daemon.sign(agent(Some(timeout)).get(url(daemon, path)?));
+    finish(daemon, request.call())
 }
 
 fn post<T: DeserializeOwned>(
-    address: &str,
+    daemon: &Daemon,
     path: &str,
     body: &impl Serialize,
     timeout: Duration,
 ) -> Result<T, ClientError> {
-    let sent = agent(Some(timeout))
-        .post(url(address, path)?)
-        .send_json(body);
-    finish(address, sent)
+    let request = daemon.sign(agent(Some(timeout)).post(url(daemon, path)?));
+    finish(daemon, request.send_json(body))
 }
 
 /// What the daemon holds and what it is doing. Fails with `NotRunning` when
 /// no daemon answers, which is also how to find out whether one is there.
 #[uniffi::export]
-pub fn status(address: String) -> Result<DaemonStatus, ClientError> {
-    get(&address, "status", Duration::from_secs(10))
+pub fn status(daemon: Daemon) -> Result<DaemonStatus, ClientError> {
+    get(&daemon, "status", Duration::from_secs(10))
 }
 
 fn pull_body(
@@ -205,7 +251,7 @@ fn pull_body(
 /// download or as an activation of a stored model.
 #[uniffi::export]
 pub fn pull(
-    address: String,
+    daemon: Daemon,
     model: String,
     apps: Vec<App>,
     include: Vec<String>,
@@ -213,48 +259,48 @@ pub fn pull(
     kind: JobKind,
 ) -> Result<PullResult, ClientError> {
     let body = pull_body(model, apps, include, offline, kind);
-    let sent = agent(None).post(url(&address, "pull")?).send_json(&body);
-    finish(&address, sent)
+    let request = daemon.sign(agent(None).post(url(&daemon, "pull")?));
+    finish(&daemon, request.send_json(&body))
 }
 
 /// Have the daemon look at the app folders now instead of waiting for its
 /// next pass.
 #[uniffi::export]
-pub fn scan(address: String) -> Result<ScanResult, ClientError> {
-    let sent = agent(None).post(url(&address, "scan")?).send_empty();
-    finish(&address, sent)
+pub fn scan(daemon: Daemon) -> Result<ScanResult, ClientError> {
+    let request = daemon.sign(agent(None).post(url(&daemon, "scan")?));
+    finish(&daemon, request.send_empty())
 }
 
 /// Every model the daemon knows.
 #[uniffi::export]
-pub fn models(address: String) -> Result<Vec<LibraryModel>, ClientError> {
-    get::<ModelList>(&address, "models", QUICK).map(|list| list.models)
+pub fn models(daemon: Daemon) -> Result<Vec<LibraryModel>, ClientError> {
+    get::<ModelList>(&daemon, "models", QUICK).map(|list| list.models)
 }
 
 /// Every app with its installed version and the formats dedupd can put
 /// into it, in the daemon's order, and the Mac they are on.
 #[uniffi::export]
-pub fn apps(address: String) -> Result<AppList, ClientError> {
-    get(&address, "apps", QUICK)
+pub fn apps(daemon: Daemon) -> Result<AppList, ClientError> {
+    get(&daemon, "apps", QUICK)
 }
 
 /// Everything about one model in the library: its revisions and files,
 /// where each app has them, and how it can be used.
 #[uniffi::export]
-pub fn model(address: String, repo: String) -> Result<ModelDetail, ClientError> {
-    get(&address, &format!("models/{}", encode_path(&repo)), QUICK)
+pub fn model(daemon: Daemon, repo: String) -> Result<ModelDetail, ClientError> {
+    get(&daemon, &format!("models/{}", encode_path(&repo)), QUICK)
 }
 
 /// The store, the archive and each app's folder, with what is in them.
 #[uniffi::export]
-pub fn locations(address: String) -> Result<Locations, ClientError> {
-    get(&address, "locations", QUICK)
+pub fn locations(daemon: Daemon) -> Result<Locations, ClientError> {
+    get(&daemon, "locations", QUICK)
 }
 
 /// Search the provider. The daemon asks, with its token and within the
 /// provider's limits, and marks what is already here.
 #[uniffi::export]
-pub fn search(address: String, query: SearchQuery) -> Result<SearchPage, ClientError> {
+pub fn search(daemon: Daemon, query: SearchQuery) -> Result<SearchPage, ClientError> {
     let mut parts = Vec::new();
     for (name, value) in [
         ("q", query.text.as_str()),
@@ -269,19 +315,15 @@ pub fn search(address: String, query: SearchQuery) -> Result<SearchPage, ClientE
             parts.push(format!("{name}={}", encode_component(value)));
         }
     }
-    get(
-        &address,
-        &format!("hub/search?{}", parts.join("&")),
-        PATIENT,
-    )
+    get(&daemon, &format!("hub/search?{}", parts.join("&")), PATIENT)
 }
 
 /// Everything the provider says about one model, before anything is
 /// downloaded: its files, the ways it can be used, and related models.
 #[uniffi::export]
-pub fn hub_model(address: String, repo: String) -> Result<HubModel, ClientError> {
+pub fn hub_model(daemon: Daemon, repo: String) -> Result<HubModel, ClientError> {
     get(
-        &address,
+        &daemon,
         &format!("hub/models/{}", encode_path(&repo)),
         PATIENT,
     )
@@ -290,33 +332,33 @@ pub fn hub_model(address: String, repo: String) -> Result<HubModel, ClientError>
 /// The download queue. The event stream delivers the same thing whenever
 /// it changes; this is for asking once.
 #[uniffi::export]
-pub fn downloads(address: String) -> Result<Downloads, ClientError> {
-    get(&address, "downloads", QUICK)
+pub fn downloads(daemon: Daemon) -> Result<Downloads, ClientError> {
+    get(&daemon, "downloads", QUICK)
 }
 
 /// What happened to the models in the apps, newest first: activations,
 /// deactivations, archives and restores, each with its result.
 #[uniffi::export]
-pub fn activity(address: String) -> Result<Vec<ActivityEntry>, ClientError> {
-    get::<ActivityList>(&address, "activity", QUICK).map(|list| list.entries)
+pub fn activity(daemon: Daemon) -> Result<Vec<ActivityEntry>, ClientError> {
+    get::<ActivityList>(&daemon, "activity", QUICK).map(|list| list.entries)
 }
 
 /// The favorite models, newest first, and how the likes on Hugging Face
 /// are brought in.
 #[uniffi::export]
-pub fn favorites(address: String) -> Result<Favorites, ClientError> {
-    get(&address, "favorites", QUICK)
+pub fn favorites(daemon: Daemon) -> Result<Favorites, ClientError> {
+    get(&daemon, "favorites", QUICK)
 }
 
 /// Mark `repo` (`org/repo`) as a favorite, or no longer.
 #[uniffi::export]
 pub fn set_favorite(
-    address: String,
+    daemon: Daemon,
     repo: String,
     favorite: bool,
 ) -> Result<Favorites, ClientError> {
     post(
-        &address,
+        &daemon,
         "favorites",
         &FavoriteBody { repo, favorite },
         QUICK,
@@ -325,14 +367,14 @@ pub fn set_favorite(
 
 /// Read the likes on Hugging Face now, and bring them in.
 #[uniffi::export]
-pub fn sync_favorites(address: String) -> Result<Favorites, ClientError> {
-    post(&address, "favorites/sync", &serde_json::json!({}), PATIENT)
+pub fn sync_favorites(daemon: Daemon) -> Result<Favorites, ClientError> {
+    post(&daemon, "favorites/sync", &serde_json::json!({}), PATIENT)
 }
 
 /// One job with its files and its history.
 #[uniffi::export]
-pub fn download(address: String, id: i64) -> Result<JobDetail, ClientError> {
-    get(&address, &format!("downloads/{id}"), QUICK)
+pub fn download(daemon: Daemon, id: i64) -> Result<JobDetail, ClientError> {
+    get(&daemon, &format!("downloads/{id}"), QUICK)
 }
 
 /// Queue `model` (`org/repo`, `org/repo:Q4_K_M` or `org/repo@revision`) to
@@ -342,7 +384,7 @@ pub fn download(address: String, id: i64) -> Result<JobDetail, ClientError> {
 /// is shown as a download or as an activation.
 #[uniffi::export]
 pub fn enqueue(
-    address: String,
+    daemon: Daemon,
     model: String,
     apps: Vec<App>,
     include: Vec<String>,
@@ -350,35 +392,35 @@ pub fn enqueue(
     kind: JobKind,
 ) -> Result<Enqueued, ClientError> {
     let body = pull_body(model, apps, include, offline, kind);
-    post(&address, "downloads", &body, QUICK)
+    post(&daemon, "downloads", &body, QUICK)
 }
 
 /// Act on a job. The job's `actions` say which ones its state allows; the
 /// daemon refuses the others.
 #[uniffi::export]
-pub fn download_action(address: String, id: i64, action: JobAction) -> Result<(), ClientError> {
+pub fn download_action(daemon: Daemon, id: i64, action: JobAction) -> Result<(), ClientError> {
     let path = format!("downloads/{id}/{}", action.as_str());
-    post::<JobRef>(&address, &path, &serde_json::json!({}), QUICK).map(|_| ())
+    post::<JobRef>(&daemon, &path, &serde_json::json!({}), QUICK).map(|_| ())
 }
 
 /// Drop the finished and cancelled jobs from the list. Returns how many
 /// there were.
 #[uniffi::export]
-pub fn clear_downloads(address: String) -> Result<u64, ClientError> {
-    post::<Cleared>(&address, "downloads/clear", &serde_json::json!({}), QUICK).map(|c| c.removed)
+pub fn clear_downloads(daemon: Daemon) -> Result<u64, ClientError> {
+    post::<Cleared>(&daemon, "downloads/clear", &serde_json::json!({}), QUICK).map(|c| c.removed)
 }
 
 /// Ask the provider whether it still has `repo` and whether `main` moved.
 #[uniffi::export]
-pub fn check_upstream(address: String, repo: String) -> Result<UpstreamCheck, ClientError> {
-    post(&address, "check", &RepoBody { repo }, PATIENT)
+pub fn check_upstream(daemon: Daemon, repo: String) -> Result<UpstreamCheck, ClientError> {
+    post(&daemon, "check", &RepoBody { repo }, PATIENT)
 }
 
 /// Drop `repo` from the library, so its files can be cleaned up.
 /// Refused while an app still has files of it.
 #[uniffi::export]
-pub fn forget(address: String, repo: String) -> Result<(), ClientError> {
-    post::<RepoBody>(&address, "forget", &RepoBody { repo }, QUICK).map(|_| ())
+pub fn forget(daemon: Daemon, repo: String) -> Result<(), ClientError> {
+    post::<RepoBody>(&daemon, "forget", &RepoBody { repo }, QUICK).map(|_| ())
 }
 
 /// What taking `repo` out of `app` would delete; with `apply`, delete it.
@@ -386,7 +428,7 @@ pub fn forget(address: String, repo: String) -> Result<(), ClientError> {
 /// The store keeps everything, so the model can be activated again.
 #[uniffi::export]
 pub fn unplace(
-    address: String,
+    daemon: Daemon,
     repo: String,
     app: App,
     apply: bool,
@@ -398,7 +440,7 @@ pub fn unplace(
         apply,
         paths,
     };
-    post(&address, "unplace", &body, PATIENT)
+    post(&daemon, "unplace", &body, PATIENT)
 }
 
 /// What archiving `repo` would do: which apps it is taken out of, and how
@@ -406,7 +448,7 @@ pub fn unplace(
 /// archive disk is not attached.
 #[uniffi::export]
 pub fn archive_plan(
-    address: String,
+    daemon: Daemon,
     repo: String,
     to: Option<String>,
 ) -> Result<ArchivePlan, ClientError> {
@@ -415,7 +457,7 @@ pub fn archive_plan(
         to,
         apply: false,
     };
-    post(&address, "archive", &body, PATIENT)
+    post(&daemon, "archive", &body, PATIENT)
 }
 
 /// Archive `repo` to the archive named `to` (without it, the backup
@@ -423,20 +465,20 @@ pub fn archive_plan(
 /// once the archive holds a good copy of every file. Returns at once; the
 /// event stream tells how it goes (`moving`).
 #[uniffi::export]
-pub fn archive_model(address: String, repo: String, to: Option<String>) -> Result<(), ClientError> {
+pub fn archive_model(daemon: Daemon, repo: String, to: Option<String>) -> Result<(), ClientError> {
     let body = MoveBody {
         repo,
         to,
         apply: true,
     };
-    post::<Started>(&address, "archive", &body, PATIENT).map(|_| ())
+    post::<Started>(&daemon, "archive", &body, PATIENT).map(|_| ())
 }
 
 /// What restoring `repo` into the store named `into` (without it, the
 /// primary store) would copy, and from where.
 #[uniffi::export]
 pub fn restore_plan(
-    address: String,
+    daemon: Daemon,
     repo: String,
     into: Option<String>,
 ) -> Result<RestorePlan, ClientError> {
@@ -445,7 +487,7 @@ pub fn restore_plan(
         to: into,
         apply: false,
     };
-    post(&address, "restore", &body, PATIENT)
+    post(&daemon, "restore", &body, PATIENT)
 }
 
 /// Copy `repo` into the store named `into` (without it, the primary
@@ -453,7 +495,7 @@ pub fn restore_plan(
 /// stream tells how it goes (`moving`). The model is put into no app.
 #[uniffi::export]
 pub fn restore_model(
-    address: String,
+    daemon: Daemon,
     repo: String,
     into: Option<String>,
 ) -> Result<(), ClientError> {
@@ -462,37 +504,37 @@ pub fn restore_model(
         to: into,
         apply: true,
     };
-    post::<Started>(&address, "restore", &body, PATIENT).map(|_| ())
+    post::<Started>(&daemon, "restore", &body, PATIENT).map(|_| ())
 }
 
 /// What deleting `repo` for good would remove: from the apps, the stores
 /// and the archives. Nothing is changed.
 #[uniffi::export]
-pub fn delete_plan(address: String, repo: String) -> Result<DeletePlan, ClientError> {
+pub fn delete_plan(daemon: Daemon, repo: String) -> Result<DeletePlan, ClientError> {
     let body = DeleteBody { repo, apply: false };
-    post(&address, "delete", &body, PATIENT)
+    post(&daemon, "delete", &body, PATIENT)
 }
 
 /// Delete `repo` for good. Returns at once; the event stream tells how it
 /// goes (`moving`).
 #[uniffi::export]
-pub fn delete_model(address: String, repo: String) -> Result<(), ClientError> {
+pub fn delete_model(daemon: Daemon, repo: String) -> Result<(), ClientError> {
     let body = DeleteBody { repo, apply: true };
-    post::<Started>(&address, "delete", &body, PATIENT).map(|_| ())
+    post::<Started>(&daemon, "delete", &body, PATIENT).map(|_| ())
 }
 
 /// The archive or restore that is running, or the last one; `None` when
 /// there has been none since the daemon started.
 #[uniffi::export]
-pub fn model_move(address: String) -> Result<Option<ModelMove>, ClientError> {
-    get(&address, "move", QUICK)
+pub fn model_move(daemon: Daemon) -> Result<Option<ModelMove>, ClientError> {
+    get(&daemon, "move", QUICK)
 }
 
 /// The stored files that could be removed. With `offload`, also the local
 /// copies of files that are on the archive disk and in no app.
 #[uniffi::export]
-pub fn gc_plan(address: String, offload: bool) -> Result<GcPlan, ClientError> {
-    get(&address, &format!("gc?offload={offload}"), PATIENT)
+pub fn gc_plan(daemon: Daemon, offload: bool) -> Result<GcPlan, ClientError> {
+    get(&daemon, &format!("gc?offload={offload}"), PATIENT)
 }
 
 /// Remove exactly the files named, by sha256, as far as they are still
@@ -500,44 +542,42 @@ pub fn gc_plan(address: String, offload: bool) -> Result<GcPlan, ClientError> {
 /// local copy.
 #[uniffi::export]
 pub fn gc_apply(
-    address: String,
+    daemon: Daemon,
     orphans: Vec<String>,
     offload: Vec<String>,
 ) -> Result<GcPlan, ClientError> {
-    post(&address, "gc", &GcBody { orphans, offload }, PATIENT)
+    post(&daemon, "gc", &GcBody { orphans, offload }, PATIENT)
 }
 
 /// Start a check of the whole store. It runs in the daemon, for as long
 /// as hashing everything takes.
 #[uniffi::export]
-pub fn start_store_check(address: String) -> Result<(), ClientError> {
-    post::<Started>(&address, "verify", &serde_json::json!({}), QUICK).map(|_| ())
+pub fn start_store_check(daemon: Daemon) -> Result<(), ClientError> {
+    post::<Started>(&daemon, "verify", &serde_json::json!({}), QUICK).map(|_| ())
 }
 
 /// The running check, or what the last one found.
 #[uniffi::export]
-pub fn store_check(address: String) -> Result<StoreCheck, ClientError> {
-    get(&address, "verify", QUICK)
+pub fn store_check(daemon: Daemon) -> Result<StoreCheck, ClientError> {
+    get(&daemon, "verify", QUICK)
 }
 
 /// The daemon's settings.
 #[uniffi::export]
-pub fn settings(address: String) -> Result<DaemonSettings, ClientError> {
-    get(&address, "config", QUICK)
+pub fn settings(daemon: Daemon) -> Result<DaemonSettings, ClientError> {
+    get(&daemon, "config", QUICK)
 }
 
 /// Change settings in the daemon's config file. The download limits apply
 /// at once; the answer says whether the rest needs a restart.
 #[uniffi::export]
 pub fn update_settings(
-    address: String,
+    daemon: Daemon,
     changes: Vec<SettingChange>,
 ) -> Result<DaemonSettings, ClientError> {
     let body: BTreeMap<_, _> = changes.into_iter().map(|c| (c.key, c.value)).collect();
-    let sent = agent(Some(QUICK))
-        .put(url(&address, "config")?)
-        .send_json(&body);
-    finish(&address, sent)
+    let request = daemon.sign(agent(Some(QUICK)).put(url(&daemon, "config")?));
+    finish(&daemon, request.send_json(&body))
 }
 
 /// Set the list of archives: every one, and the folder of the backup
@@ -545,15 +585,13 @@ pub fn update_settings(
 /// changed, when two have one name or one folder.
 #[uniffi::export]
 pub fn set_archives(
-    address: String,
+    daemon: Daemon,
     archives: Vec<ArchiveEntry>,
     backup: Option<String>,
 ) -> Result<DaemonSettings, ClientError> {
     let body = ArchivesBody { archives, backup };
-    let sent = agent(Some(QUICK))
-        .put(url(&address, "config/archives")?)
-        .send_json(&body);
-    finish(&address, sent)
+    let request = daemon.sign(agent(Some(QUICK)).put(url(&daemon, "config/archives")?));
+    finish(&daemon, request.send_json(&body))
 }
 
 /// Set the stores besides the one in dedupd's home. It takes effect at
@@ -561,24 +599,22 @@ pub fn set_archives(
 /// attached APFS disk of its own, or two have one name or one folder.
 #[uniffi::export]
 pub fn set_stores(
-    address: String,
+    daemon: Daemon,
     stores: Vec<ArchiveEntry>,
 ) -> Result<DaemonSettings, ClientError> {
     let body = StoresBody { stores };
-    let sent = agent(Some(QUICK))
-        .put(url(&address, "config/stores")?)
-        .send_json(&body);
-    finish(&address, sent)
+    let request = daemon.sign(agent(Some(QUICK)).put(url(&daemon, "config/stores")?));
+    finish(&daemon, request.send_json(&body))
 }
 
 /// The last `lines` lines of the daemon's log.
 #[uniffi::export]
-pub fn log_tail(address: String, lines: u32) -> Result<LogTail, ClientError> {
-    get(&address, &format!("log?lines={lines}"), QUICK)
+pub fn log_tail(daemon: Daemon, lines: u32) -> Result<LogTail, ClientError> {
+    get(&daemon, &format!("log?lines={lines}"), QUICK)
 }
 
 /// Have the daemon stop and start again, which makes it read its settings.
 #[uniffi::export]
-pub fn restart(address: String) -> Result<(), ClientError> {
-    post::<Started>(&address, "restart", &serde_json::json!({}), QUICK).map(|_| ())
+pub fn restart(daemon: Daemon) -> Result<(), ClientError> {
+    post::<Started>(&daemon, "restart", &serde_json::json!({}), QUICK).map(|_| ())
 }

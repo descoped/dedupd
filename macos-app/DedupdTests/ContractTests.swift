@@ -11,6 +11,9 @@ import Testing
 /// A change to the control API that the app cannot read fails here.
 @Suite("The app reads what the daemon sends")
 struct ContractTests {
+    /// A home that holds no token file, so a stand-in daemon is sent none.
+    static let noHome = "/nonexistent/dedupd-home"
+
     private final class Marker {}
 
     private static func recorded(_ name: String) throws -> Data {
@@ -42,7 +45,7 @@ struct ContractTests {
         let server = try await Self.daemon(["GET /dedupd/v1/status": .init(body: Self.recorded("status"))])
         defer { server.stop() }
 
-        let status = try await LiveDaemonClient().status(at: server.address)
+        let status = try await LiveDaemonClient.withoutToken.status(at: server.address)
 
         #expect(status.version == "0.0.0")
         #expect(status.home == "/Users/example/home")
@@ -71,10 +74,10 @@ struct ContractTests {
         defer { server.stop() }
 
         let request = PullRequest(model: "org/Repo-GGUF", apps: [.bionic], include: ["*.gguf"], offline: true)
-        let address = server.address
+        let daemon = Daemon(address: server.address, home: Self.noHome)
         let result = try await Self.blocking {
             try DedupdClient.pull(
-                address: address, model: request.model, apps: request.apps, include: request.include, offline: request.offline,
+                daemon: daemon, model: request.model, apps: request.apps, include: request.include, offline: request.offline,
                 kind: .activation
             )
         }
@@ -101,7 +104,7 @@ struct ContractTests {
         let server = try await Self.daemon(["GET /dedupd/v1/activity": .init(body: Self.recorded("activity"))])
         defer { server.stop() }
         let address = server.address
-        let entries = try await Self.blocking { try DedupdClient.activity(address: address) }
+        let entries = try await Self.blocking { try DedupdClient.activity(daemon: Daemon(address: address, home: Self.noHome)) }
 
         #expect(entries.map(\.action) == [.archive, .activate, .activate])
         #expect(entries.map(\.app) == [nil, .huggingFace, .bionic])
@@ -115,7 +118,7 @@ struct ContractTests {
         let server = try await Self.daemon(["GET /dedupd/v1/favorites": .init(body: Self.recorded("favorites"))])
         defer { server.stop() }
         let address = server.address
-        let list = try await Self.blocking { try DedupdClient.favorites(address: address) }
+        let list = try await Self.blocking { try DedupdClient.favorites(daemon: Daemon(address: address, home: Self.noHome)) }
 
         #expect(list.favorites.map(\.repo) == ["org/Repo-GGUF"])
         #expect(list.favorites.first?.source == .dedupd)
@@ -128,7 +131,7 @@ struct ContractTests {
         let server = try await Self.daemon(["POST /dedupd/v1/scan": .init(body: Self.recorded("scan"))])
         defer { server.stop() }
 
-        let result = try await LiveDaemonClient().scan(at: server.address)
+        let result = try await LiveDaemonClient.withoutToken.scan(at: server.address)
 
         #expect(result == ScanResult(
             forgotten: 0, adopted: 0, adoptedBytes: 0, recognised: 0, reclaimed: 0, reclaimedBytes: 0, archived: 0, errors: []
@@ -144,7 +147,7 @@ struct ContractTests {
             "POST /dedupd/v1/delete": .init(body: Self.recorded("delete")),
         ])
         defer { server.stop() }
-        let client = LiveDaemonClient()
+        let client = LiveDaemonClient.withoutToken
 
         let deletion = try await client.deletePlan("org/Repo-GGUF", at: server.address)
         #expect(deletion.deactivate.map(\.app) == [.bionic, .huggingFace])
@@ -171,13 +174,13 @@ struct ContractTests {
             try await client.archive("org/Repo-GGUF", at: server.address)
         }
 
-        let address = server.address
-        let back = try await Self.blocking { try DedupdClient.restorePlan(address: address, repo: "org/Repo-GGUF", into: nil) }
+        let daemon = Daemon(address: server.address, home: Self.noHome)
+        let back = try await Self.blocking { try DedupdClient.restorePlan(daemon: daemon, repo: "org/Repo-GGUF", into: nil) }
         #expect(back == RestorePlan(
             repo: "org/Repo-GGUF", archive: "/Users/example/trunk/dedupd", archives: ["trunk"], store: "Internal",
             files: 2, bytes: 300_008, free: 400_000_000_000, missing: 0
         ))
-        let move = try await Self.blocking { try DedupdClient.modelMove(address: address) }
+        let move = try await Self.blocking { try DedupdClient.modelMove(daemon: daemon) }
         #expect(move == ModelMove(
             kind: .archive, repo: "org/Repo-GGUF", archive: "trunk", running: false, startedAt: 1_700_000_000,
             finishedAt: 1_700_000_000, bytesTotal: 300_008, bytesDone: 300_008, files: 2, kept: 0, error: nil
@@ -192,7 +195,7 @@ struct ContractTests {
         await #expect(throws: ClientError.Failed(
             message: "not a model is not a model name; use org/repo, org/repo:Q4_K_M or org/repo@revision"
         )) {
-            _ = try await LiveDaemonClient().enqueue(PullRequest(model: "not a model", apps: []), at: server.address)
+            _ = try await LiveDaemonClient.withoutToken.enqueue(PullRequest(model: "not a model", apps: []), at: server.address)
         }
     }
 
@@ -202,7 +205,7 @@ struct ContractTests {
         defer { server.stop() }
 
         do {
-            _ = try await LiveDaemonClient().status(at: server.address)
+            _ = try await LiveDaemonClient.withoutToken.status(at: server.address)
             Issue.record("an empty object was read as a status")
         } catch let ClientError.Protocol(message) {
             #expect(message.contains("missing field"))
@@ -213,7 +216,14 @@ struct ContractTests {
     func nothingListening() async throws {
         // Port 1 on the loopback interface refuses connections at once.
         await #expect(throws: ClientError.NotRunning(address: "127.0.0.1:1")) {
-            try await LiveDaemonClient().status(at: "127.0.0.1:1")
+            try await LiveDaemonClient.withoutToken.status(at: "127.0.0.1:1")
         }
+    }
+}
+
+extension LiveDaemonClient {
+    /// A client for a stand-in daemon: no token file is read, so none is sent.
+    static var withoutToken: LiveDaemonClient {
+        LiveDaemonClient(home: ContractTests.noHome)
     }
 }

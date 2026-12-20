@@ -5,6 +5,7 @@
 //! nothing happens, holds one event at a time, and finds the daemon again
 //! by itself when it has been away.
 
+use crate::Daemon;
 use dedupd_api::daemon::DaemonEvent;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -40,6 +41,10 @@ pub trait EventListener: Send + Sync {
     /// another build of dedupd, with other types. `reason` says what did
     /// not fit. Told once until a line can be read again.
     fn on_unreadable(&self, reason: String);
+    /// The daemon answers, but does not take this caller: the token in its
+    /// home folder was not sent or is not its own. Told once until the
+    /// daemon takes the caller.
+    fn on_refused(&self);
 }
 
 /// A running subscription. It ends when `cancel` is called or the last
@@ -66,15 +71,15 @@ impl Drop for EventSubscription {
     }
 }
 
-/// Follow the daemon at `address`. Events go to `listener` until the
-/// returned subscription is cancelled.
+/// Follow `daemon`. Events go to `listener` until the returned
+/// subscription is cancelled.
 #[uniffi::export]
-pub fn subscribe(address: String, listener: Arc<dyn EventListener>) -> Arc<EventSubscription> {
-    subscribe_with(address, listener, SILENCE)
+pub fn subscribe(daemon: Daemon, listener: Arc<dyn EventListener>) -> Arc<EventSubscription> {
+    subscribe_with(daemon, listener, SILENCE)
 }
 
 fn subscribe_with(
-    address: String,
+    daemon: Daemon,
     listener: Arc<dyn EventListener>,
     silence: Duration,
 ) -> Arc<EventSubscription> {
@@ -83,7 +88,7 @@ fn subscribe_with(
     let spawned = std::thread::Builder::new()
         .name("dedupd-events".into())
         .stack_size(256 * 1024)
-        .spawn(move || follow(&address, heard.as_ref(), &flag, silence));
+        .spawn(move || follow(&daemon, heard.as_ref(), &flag, silence));
     if spawned.is_err() {
         // No thread could be started, so nothing will ever be told. Say
         // that much, so the listener does not wait as if connecting.
@@ -93,16 +98,28 @@ fn subscribe_with(
     Arc::new(EventSubscription { stopped })
 }
 
-fn follow(address: &str, listener: &dyn EventListener, stopped: &AtomicBool, silence: Duration) {
+fn follow(daemon: &Daemon, listener: &dyn EventListener, stopped: &AtomicBool, silence: Duration) {
     let done = || stopped.load(Ordering::Relaxed);
     // What the listener was told last; nothing yet, so that a daemon that
     // is away from the start is reported too.
     let mut connected: Option<bool> = None;
     // Whether the listener was told that the daemon's lines cannot be read.
     let mut unreadable = false;
+    // Whether the listener was told that the daemon does not take this caller.
+    let mut refused = false;
     let mut backoff = Duration::from_millis(250);
     while !done() {
-        if let Some(lines) = open(address, silence) {
+        let reached = open(daemon, silence);
+        if reached.is_none() {
+            refused = false;
+        }
+        if matches!(reached, Some(Reached::Refused)) && !refused {
+            refused = true;
+            connected = None;
+            listener.on_refused();
+        }
+        if let Some(Reached::Stream(lines)) = reached {
+            refused = false;
             let mut lines = BufReader::with_capacity(16 * 1024, lines);
             let mut line = String::new();
             loop {
@@ -141,7 +158,8 @@ fn follow(address: &str, listener: &dyn EventListener, stopped: &AtomicBool, sil
         if done() {
             return;
         }
-        if connected != Some(false) {
+        // A daemon that refuses was told as such; it is not away.
+        if connected != Some(false) && !refused {
             connected = Some(false);
             unreadable = false;
             listener.on_connection(false);
@@ -156,6 +174,14 @@ fn follow(address: &str, listener: &dyn EventListener, stopped: &AtomicBool, sil
     }
 }
 
+/// What a try at the event stream found.
+enum Reached {
+    /// The daemon sends its events.
+    Stream(Body),
+    /// The daemon answers 401: it does not take this caller.
+    Refused,
+}
+
 /// The event stream's body, when the daemon answers.
 ///
 /// The connection is made by hand, not through the HTTP client the other
@@ -163,8 +189,9 @@ fn follow(address: &str, listener: &dyn EventListener, stopped: &AtomicBool, sil
 /// needs a limit on each read (how long the daemon may be silent), which
 /// that client only has for a whole answer. The daemon is on this Mac and
 /// speaks plain HTTP/1.1.
-fn open(address: &str, silence: Duration) -> Option<Body> {
-    crate::url(address, "events").ok()?;
+fn open(daemon: &Daemon, silence: Duration) -> Option<Reached> {
+    crate::url(daemon, "events").ok()?;
+    let address = daemon.address.as_str();
     // Every address the name stands for is tried, as the other calls do:
     // a daemon may listen on only one of them.
     let stream = address
@@ -176,11 +203,17 @@ fn open(address: &str, silence: Duration) -> Option<Body> {
         .set_write_timeout(Some(Duration::from_secs(2)))
         .ok()?;
     let mut stream = BufReader::with_capacity(16 * 1024, stream);
-    write!(
-        stream.get_mut(),
-        "GET /dedupd/v1/events HTTP/1.1\r\nhost: {address}\r\naccept: application/x-ndjson\r\nconnection: close\r\n\r\n"
-    )
-    .ok()?;
+    // The token is hexadecimal (`access::is_token`), so it cannot end a
+    // header line.
+    let token = daemon
+        .token()
+        .map(|t| format!("{}: {t}\r\n", dedupd_api::access::HEADER))
+        .unwrap_or_default();
+    // In one write, so the daemon reads the whole head at once.
+    let request = format!(
+        "GET /dedupd/v1/events HTTP/1.1\r\nhost: {address}\r\n{token}accept: application/x-ndjson\r\nconnection: close\r\n\r\n"
+    );
+    stream.get_mut().write_all(request.as_bytes()).ok()?;
     let mut head = String::new();
     let mut chunked = false;
     let mut first = true;
@@ -197,8 +230,13 @@ fn open(address: &str, silence: Duration) -> Option<Body> {
         if first {
             // "HTTP/1.1 200 OK"
             let mut words = line.split(' ');
-            if !words.next()?.starts_with("HTTP/1.") || words.next()? != "200" {
+            if !words.next()?.starts_with("HTTP/1.") {
                 return None;
+            }
+            match words.next()? {
+                "200" => {}
+                "401" => return Some(Reached::Refused),
+                _ => return None,
             }
             first = false;
         } else if line.is_empty() {
@@ -209,12 +247,12 @@ fn open(address: &str, silence: Duration) -> Option<Body> {
             chunked = value.trim().eq_ignore_ascii_case("chunked");
         }
     }
-    Some(Body {
+    Some(Reached::Stream(Body {
         stream,
         chunked,
         left: 0,
         ended: false,
-    })
+    }))
 }
 
 /// The longest line of an answer's head that is read.
@@ -281,6 +319,7 @@ mod tests {
         events: Mutex<u32>,
         unreadable: Mutex<Vec<String>>,
         connections: Mutex<Vec<bool>>,
+        refused: Mutex<u32>,
     }
 
     impl EventListener for Heard {
@@ -292,6 +331,17 @@ mod tests {
         }
         fn on_unreadable(&self, reason: String) {
             self.unreadable.lock().unwrap().push(reason);
+        }
+        fn on_refused(&self) {
+            *self.refused.lock().unwrap() += 1;
+        }
+    }
+
+    /// A daemon at `address` whose home holds no token.
+    fn at(address: String) -> Daemon {
+        Daemon {
+            address,
+            home: "/nonexistent/dedupd-home".into(),
         }
     }
 
@@ -340,10 +390,56 @@ mod tests {
             drop(stream);
         });
         let heard = Arc::new(Heard::default());
-        let subscription = subscribe(address, heard.clone());
+        let subscription = subscribe(at(address), heard.clone());
         assert!(wait_until(|| *heard.events.lock().unwrap() == 1));
         assert_eq!(heard.connections.lock().unwrap().first(), Some(&true));
         subscription.cancel();
+    }
+
+    #[test]
+    fn a_daemon_that_refuses_the_caller_is_told_once_and_is_not_away() {
+        let address = stand_in(
+            "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            |_| {},
+        );
+        let heard = Arc::new(Heard::default());
+        let subscription = subscribe(at(address), heard.clone());
+        assert!(wait_until(|| *heard.refused.lock().unwrap() == 1));
+        // Later tries find nobody (the stand-in answered once): that is
+        // away, and told as such, not as a second refusal.
+        assert!(wait_until(|| *heard.connections.lock().unwrap() == [false]));
+        assert_eq!(*heard.refused.lock().unwrap(), 1);
+        subscription.cancel();
+    }
+
+    #[test]
+    fn the_stream_asks_with_the_token() {
+        let home = std::env::temp_dir().join(format!("dedupd-events-token-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let token = "ab".repeat(32);
+        std::fs::write(home.join("control-token"), &token).unwrap();
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let asked = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let n = stream.read(&mut request).unwrap();
+            String::from_utf8_lossy(&request[..n]).to_ascii_lowercase()
+        });
+        let heard = Arc::new(Heard::default());
+        let subscription = subscribe(
+            Daemon {
+                address,
+                home: home.to_string_lossy().into_owned(),
+            },
+            heard,
+        );
+        let request = asked.join().unwrap();
+        subscription.cancel();
+        assert!(
+            request.contains(&format!("x-dedupd-token: {token}\r\n")),
+            "{request}"
+        );
     }
 
     #[test]
@@ -359,7 +455,7 @@ mod tests {
             drop(stream);
         });
         let heard = Arc::new(Heard::default());
-        let subscription = subscribe_with(address, heard.clone(), Duration::from_millis(200));
+        let subscription = subscribe_with(at(address), heard.clone(), Duration::from_millis(200));
         assert!(wait_until(
             || *heard.connections.lock().unwrap() == [true, false]
         ));
@@ -385,7 +481,7 @@ mod tests {
             std::thread::sleep(Duration::from_secs(2));
         });
         let heard = Arc::new(Heard::default());
-        let subscription = subscribe(address, heard.clone());
+        let subscription = subscribe(at(address), heard.clone());
         // The connection is given up at the bound and the daemon is "away".
         assert!(wait_until(|| heard
             .connections
@@ -410,7 +506,7 @@ mod tests {
             std::thread::sleep(Duration::from_secs(2));
         });
         let heard = Arc::new(Heard::default());
-        let subscription = subscribe(address, heard.clone());
+        let subscription = subscribe(at(address), heard.clone());
         assert!(wait_until(
             || *heard.connections.lock().unwrap() == [false, true]
         ));
@@ -421,7 +517,7 @@ mod tests {
     #[test]
     fn an_address_that_is_not_one_is_never_connected_to() {
         let heard = Arc::new(Heard::default());
-        let subscription = subscribe("http://127.0.0.1:1/x".into(), heard.clone());
+        let subscription = subscribe(at("http://127.0.0.1:1/x".into()), heard.clone());
         assert!(wait_until(|| *heard.connections.lock().unwrap() == [false]));
         subscription.cancel();
     }
@@ -444,7 +540,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(300));
         });
         let heard = Arc::new(Heard::default());
-        let subscription = subscribe(address, heard.clone());
+        let subscription = subscribe(at(address), heard.clone());
         for _ in 0..100 {
             if !heard.unreadable.lock().unwrap().is_empty() {
                 break;

@@ -24,6 +24,9 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const OLLAMA_UA: &str = "ollama/0.40.16 (arm64 darwin) Go/go1.24.0";
 
+/// The header a caller of the control API sends.
+const TOKEN_HEADER: &str = "x-dedupd-token";
+
 struct Fixture {
     _dir: tempfile::TempDir,
     upstream: MockServer,
@@ -202,6 +205,14 @@ async fn fixture_built(
         config,
         template,
         manifest,
+    }
+}
+
+/// The daemon of the fixture as its own command line and the app address it.
+fn daemon_of(fx: &Fixture) -> dedupd_client::Daemon {
+    dedupd_client::Daemon {
+        address: fx.base.trim_start_matches("http://").to_string(),
+        home: fx.server.home.root().to_string_lossy().into_owned(),
     }
 }
 
@@ -940,6 +951,7 @@ async fn control_api_is_closed_to_web_pages() {
     let ok: Value = fx
         .http
         .get(&status)
+        .header(TOKEN_HEADER, fx.server.caller.value())
         .send()
         .await
         .unwrap()
@@ -948,8 +960,7 @@ async fn control_api_is_closed_to_web_pages() {
         .unwrap();
     assert_eq!(ok["store_files"], 0);
     // The client the command line and the app use speaks the same API.
-    let address = fx.base.trim_start_matches("http://").to_string();
-    let (a, b) = (address.clone(), address.clone());
+    let (a, b) = (daemon_of(&fx), daemon_of(&fx));
     let seen = tokio::task::spawn_blocking(move || dedupd_client::status(a))
         .await
         .unwrap()
@@ -972,9 +983,14 @@ async fn control_api_is_closed_to_web_pages() {
     assert_eq!((pulled.files, pulled.downloaded), (2, 2));
     assert_eq!(pulled.placed[0].app, App::Bionic);
     assert_eq!(pulled.placed[0].cloned, 2);
-    let nobody = tokio::task::spawn_blocking(|| dedupd_client::status("127.0.0.1:1".into()))
-        .await
-        .unwrap();
+    let nobody = tokio::task::spawn_blocking(|| {
+        dedupd_client::status(dedupd_client::Daemon {
+            address: "127.0.0.1:1".into(),
+            home: "/nonexistent/dedupd-home".into(),
+        })
+    })
+    .await
+    .unwrap();
     assert!(matches!(
         nobody,
         Err(dedupd_client::ClientError::NotRunning { .. })
@@ -983,6 +999,7 @@ async fn control_api_is_closed_to_web_pages() {
     let blocked = fx
         .http
         .get(&status)
+        .header(TOKEN_HEADER, fx.server.caller.value())
         .header("origin", "https://evil.example")
         .send()
         .await
@@ -993,11 +1010,133 @@ async fn control_api_is_closed_to_web_pages() {
     let blocked = fx
         .http
         .get(&search)
+        .header(TOKEN_HEADER, fx.server.caller.value())
         .header("origin", "https://evil.example")
         .send()
         .await
         .unwrap();
     assert_eq!(blocked.status(), 403);
+}
+
+#[tokio::test]
+async fn the_control_api_asks_for_the_token_in_the_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = fixture().await;
+    let file = fx.server.home.control_token_path();
+    // The file is the owner's alone, and holds the token the server wants.
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        fx.server.caller.value()
+    );
+
+    // Every kind of control route refuses a caller without it, or with
+    // another, before it does anything.
+    let wrong = "0".repeat(64);
+    for path in ["status", "config", "events", "hub/search?q=repo", "models"] {
+        let url = format!("{}/dedupd/v1/{path}", fx.base);
+        for sent in [None, Some(""), Some(wrong.as_str()), Some("short")] {
+            let mut req = fx.http.get(&url);
+            if let Some(token) = sent {
+                req = req.header(TOKEN_HEADER, token);
+            }
+            let answer = req.send().await.unwrap();
+            assert_eq!(answer.status(), 401, "{path} with {sent:?}");
+            let text = answer.text().await.unwrap();
+            assert!(!text.contains(fx.server.caller.value()), "{text}");
+        }
+    }
+    // A change of settings is refused too, and changes nothing.
+    let before = fx.server.home.config_path().exists();
+    let put = fx
+        .http
+        .put(format!("{}/dedupd/v1/config", fx.base))
+        .json(&json!({ "hf_endpoint": "http://127.0.0.1:9" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put.status(), 401);
+    assert_eq!(fx.server.home.config_path().exists(), before);
+
+    // The token is not taken from Authorization, which is the owner's
+    // Hugging Face token on other routes.
+    let answer = fx
+        .http
+        .get(format!("{}/dedupd/v1/status", fx.base))
+        .bearer_auth(fx.server.caller.value())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), 401);
+
+    // The right one is taken.
+    let answer = fx
+        .http
+        .get(format!("{}/dedupd/v1/status", fx.base))
+        .header(TOKEN_HEADER, fx.server.caller.value())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), 200);
+
+    // The client reads the file itself, and says a refusal in its own word.
+    let right = daemon_of(&fx);
+    let status = tokio::task::spawn_blocking(move || dedupd_client::status(right))
+        .await
+        .unwrap();
+    assert!(status.is_ok(), "{status:?}");
+    let elsewhere = dedupd_client::Daemon {
+        home: "/nonexistent/dedupd-home".into(),
+        ..daemon_of(&fx)
+    };
+    let refused = tokio::task::spawn_blocking(move || dedupd_client::status(elsewhere))
+        .await
+        .unwrap();
+    assert!(
+        matches!(refused, Err(dedupd_client::ClientError::NotTrusted { .. })),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_routes_of_the_apps_ask_for_no_token() {
+    let fx = fixture().await;
+    for path in ["/v2", "/api/whoami-v2"] {
+        let answer = fx
+            .http
+            .get(format!("{}{path}", fx.base))
+            .send()
+            .await
+            .unwrap();
+        assert_ne!(answer.status(), 401, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn each_start_of_the_daemon_has_a_token_of_its_own() {
+    let fx = fixture().await;
+    let first = fx.server.caller.value().to_string();
+    // A second server on the same home, as after a restart.
+    let again = Server::new(
+        fx.server.engine.clone(),
+        fx.server.config.clone(),
+        fx.server.home.clone(),
+    )
+    .unwrap();
+    assert_ne!(again.caller.value(), first);
+    assert_eq!(
+        std::fs::read_to_string(fx.server.home.control_token_path()).unwrap(),
+        again.caller.value()
+    );
+    // What was left of writing it is gone.
+    let left: Vec<_> = std::fs::read_dir(fx.server.home.root())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(dedupd_api::access::is_token(&first));
 }
 
 #[tokio::test]
@@ -1168,7 +1307,8 @@ async fn control(fx: &Fixture, verb: &str, path: &str, body: Option<Value>) -> (
         "GET" => fx.http.get(url),
         "PUT" => fx.http.put(url),
         _ => fx.http.post(url),
-    };
+    }
+    .header(TOKEN_HEADER, fx.server.caller.value());
     let req = match body {
         Some(body) => req.json(&body),
         None => req,
@@ -1345,6 +1485,7 @@ async fn the_event_stream_follows_a_download() {
     let resp = fx
         .http
         .get(format!("{}/dedupd/v1/events", fx.base))
+        .header(TOKEN_HEADER, fx.server.caller.value())
         .send()
         .await
         .unwrap();
@@ -1400,6 +1541,7 @@ async fn library_number(fx: &Fixture) -> u64 {
     let resp = fx
         .http
         .get(format!("{}/dedupd/v1/events", fx.base))
+        .header(TOKEN_HEADER, fx.server.caller.value())
         .send()
         .await
         .unwrap();
@@ -1517,7 +1659,7 @@ async fn every_order_the_app_can_ask_for_reaches_the_provider_as_its_own() {
     use dedupd_api::hub::{SearchQuery, SearchSort};
     let fx = fixture().await;
     mount_search(&fx).await;
-    let address = fx.base.trim_start_matches("http://").to_string();
+    let address = daemon_of(&fx);
     let mut asked_for = Vec::new();
     for sort in SearchSort::ALL {
         let (a, text) = (address.clone(), format!("order {}", sort.word()));
@@ -1679,11 +1821,12 @@ async fn the_client_reads_everything_the_daemon_sends() {
         fn on_unreadable(&self, reason: String) {
             self.unreadable.lock().unwrap().push(reason);
         }
+        fn on_refused(&self) {}
     }
 
     let fx = fixture().await;
     mount_search(&fx).await;
-    let address = fx.base.trim_start_matches("http://").to_string();
+    let address = daemon_of(&fx);
     let seen = Arc::new(Seen::default());
     let subscription = client::events::subscribe(address.clone(), seen.clone());
 
@@ -1860,6 +2003,7 @@ async fn a_model_is_archived_and_restored_through_the_daemon() {
         fn on_unreadable(&self, reason: String) {
             panic!("the daemon's own line could not be read: {reason}");
         }
+        fn on_refused(&self) {}
     }
 
     // Without an archive disk the daemon says so and starts nothing.
@@ -1892,7 +2036,7 @@ async fn a_model_is_archived_and_restored_through_the_daemon() {
 
     let fx = fixture_with_archive().await;
     download(&fx, json!({"model": REPO, "apps": ["bionic", "hf"]})).await;
-    let address = fx.base.trim_start_matches("http://").to_string();
+    let address = daemon_of(&fx);
     let seen = Arc::new(Seen::default());
     let subscription = client::events::subscribe(address.clone(), seen.clone());
     let sha = sha256(&fx.weights);
@@ -2033,6 +2177,7 @@ async fn control_api_answers_match_the_recorded_ones() {
         let resp = fx
             .http
             .get(format!("{}/dedupd/v1/events", fx.base))
+            .header(TOKEN_HEADER, fx.server.caller.value())
             .send()
             .await
             .unwrap();
@@ -2313,6 +2458,7 @@ async fn a_body_that_is_too_long_is_said_to_be_that() {
     let answer = fx
         .http
         .post(format!("{}/dedupd/v1/downloads", fx.base))
+        .header(TOKEN_HEADER, fx.server.caller.value())
         .body(long)
         .send()
         .await

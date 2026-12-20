@@ -120,7 +120,7 @@ private struct SidebarStatus: View {
         switch daemon.connection {
         case .running: .green
         case .notRunning: .red
-        case .otherBuild: .orange
+        case .otherBuild, .refused: .orange
         case .connecting: .secondary
         }
     }

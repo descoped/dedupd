@@ -157,6 +157,13 @@ All other functions operate with the archives' disks detached.
 - **Local only.** The daemon binds to `127.0.0.1` and `localhost` and uses plain HTTP. It answers no request from a
   web page: one that carries an `Origin` header, or that addresses the daemon by another name than a loopback one,
   is refused on every route.
+- **The control API asks for a token.** The daemon makes a random token each time it starts and writes it to
+  `control-token` in its home folder, readable by its owner alone. Every route under `/dedupd/v1`, which the app and
+  the command line use to change settings, remove files and use the Hugging Face token, answers 401 without it. A
+  program that cannot read the owner's files, such as another user's process or a sandboxed app, cannot call it. The
+  token is sent in the `x-dedupd-token` header and is not the Hugging Face token. The Hugging Face and Ollama routes
+  the apps use ask for none. A program that runs as the owner can read the file, so this keeps out other users'
+  programs and sandboxed apps, and does not protect against malware that already runs as the owner.
 - **Credentials.** A Hugging Face token is sent to Hugging Face only, never to the hosts the files are downloaded
   from. dedupd only reads with it: the models, and the account's likes for the favorites. A client that asks the
   daemon for a model without a token of its own (Ollama, for a gated model) is served with dedupd's token; any other

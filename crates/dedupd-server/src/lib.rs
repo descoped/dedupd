@@ -2,6 +2,7 @@
 //! registry API on one port, answered from the store and the archive, with
 //! everything else passed through to Hugging Face.
 
+pub mod access;
 mod answer;
 mod control;
 pub mod daemon;
@@ -13,6 +14,7 @@ mod moves;
 mod proxy;
 mod registry;
 
+use anyhow::Context;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -87,6 +89,8 @@ pub struct Server {
     unlooked: Mutex<HashMap<String, Instant>>,
     /// Seconds since the epoch when this daemon started.
     pub started_at: i64,
+    /// What a caller of `/dedupd/v1` must send; made when the daemon starts.
+    pub caller: access::CallerToken,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
     pub shutdown: CancellationToken,
     /// Set when the daemon was asked to start again after stopping.
@@ -110,11 +114,14 @@ impl Server {
         // archive disk.
         engine.store.clear_leftovers();
         dedupd_core::ollama_mlx::clear_leftovers(&engine.dirs);
+        let caller = access::CallerToken::issue(&home)
+            .context("making the token that callers of the control API send")?;
         let queue = Queue::open(engine.clone())?;
         let server = Arc::new(Self {
             engine,
             config,
             home,
+            caller,
             refs: Default::default(),
             assemblies: Default::default(),
             queue,
@@ -512,6 +519,18 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
     }
 
     let segments: Vec<&str> = call.path.split('/').filter(|s| !s.is_empty()).collect();
+    // The control API changes settings, removes files and uses the owner's
+    // token on the provider, so it is for callers that can read the token
+    // file in dedupd's home. The Hub and registry routes are for the apps,
+    // which cannot send one.
+    if matches!(segments.as_slice(), ["dedupd", "v1", ..])
+        && !server.caller.accepts(call.header(CALLER_HEADER))
+    {
+        return plain(
+            StatusCode::UNAUTHORIZED,
+            "the control API asks for the token in dedupd's home folder; none was sent, or it is not this daemon's",
+        );
+    }
     // The path becomes an address on the provider, where `..` would climb
     // to another one, sent with dedupd's token. No client writes one.
     if segments.iter().any(|s| is_dot_segment(s)) {
@@ -539,6 +558,10 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
         _ => proxy::pass_through_as_client(&server, &call).await,
     }
 }
+
+/// The header that carries a caller's token.
+const CALLER_HEADER: header::HeaderName =
+    header::HeaderName::from_static(dedupd_api::access::HEADER);
 
 /// The longest request body that is read. Every body is read whole before
 /// it is passed on, so an upload larger than this cannot go through dedupd.

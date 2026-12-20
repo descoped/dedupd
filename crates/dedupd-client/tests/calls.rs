@@ -1,8 +1,16 @@
 //! What a call says when the other end is not a healthy daemon.
 
-use dedupd_client::ClientError;
+use dedupd_client::{ClientError, Daemon};
 use std::io::{Read, Write};
 use std::time::Duration;
+
+/// A daemon at `address` whose home holds no token.
+fn at(address: impl Into<String>) -> Daemon {
+    Daemon {
+        address: address.into(),
+        home: "/nonexistent/dedupd-home".into(),
+    }
+}
 
 /// Something that listens and answers one request with `answer`, after
 /// `wait`.
@@ -51,7 +59,7 @@ fn an_address_is_host_and_port_and_nothing_else() {
         assert!(!dedupd_client::address_is_valid(bad.into()), "{bad}");
         // Nothing is asked: the call says the address is wrong, not that
         // the daemon is not running.
-        match dedupd_client::status(bad.into()) {
+        match dedupd_client::status(at(bad)) {
             Err(ClientError::BadAddress { address }) => assert_eq!(address, bad),
             other => panic!("{bad}: {other:?}"),
         }
@@ -63,7 +71,7 @@ fn nothing_listening_is_a_daemon_that_is_not_running() {
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = free.local_addr().unwrap().to_string();
     drop(free);
-    let said = dedupd_client::status(address).unwrap_err();
+    let said = dedupd_client::status(at(address)).unwrap_err();
     assert!(matches!(said, ClientError::NotRunning { .. }), "{said:?}");
 }
 
@@ -71,7 +79,7 @@ fn nothing_listening_is_a_daemon_that_is_not_running() {
 fn an_error_answer_that_is_not_json_is_told_as_it_came() {
     let answer =
         b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 9\r\nconnection: close\r\n\r\nno daemon";
-    let said = dedupd_client::status(listener(answer, Duration::ZERO)).unwrap_err();
+    let said = dedupd_client::status(at(listener(answer, Duration::ZERO))).unwrap_err();
     match said {
         ClientError::Failed { message } => assert_eq!(message, "no daemon"),
         other => panic!("{other:?}"),
@@ -80,8 +88,8 @@ fn an_error_answer_that_is_not_json_is_told_as_it_came() {
 
 #[test]
 fn an_answer_that_is_not_http_is_not_a_daemon_that_is_away() {
-    let said =
-        dedupd_client::status(listener(b"SSH-2.0-OpenSSH_9.9\r\n", Duration::ZERO)).unwrap_err();
+    let said = dedupd_client::status(at(listener(b"SSH-2.0-OpenSSH_9.9\r\n", Duration::ZERO)))
+        .unwrap_err();
     assert!(matches!(said, ClientError::Protocol { .. }), "{said:?}");
 }
 

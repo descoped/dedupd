@@ -14,6 +14,9 @@ enum DaemonSignal: Sendable, Equatable {
     /// The daemon answers in a form this app cannot read: it is another
     /// build. The reason says what did not fit.
     case unreadable(String)
+    /// The daemon answers, and does not take this app: the token in its
+    /// home folder was not read or is not the one it made.
+    case refused
 }
 
 /// The daemon's control API as the app uses it. The live implementation calls
@@ -103,8 +106,25 @@ extension DaemonClient {
 
 /// Calls the daemon through the Rust client linked into the app.
 struct LiveDaemonClient: DaemonClient {
+    /// The folder the daemon runs on. Its token file in there is what the
+    /// daemon asks every call for; the Rust client reads it for each call.
+    let home: String
+
+    /// The folder of the daemon the app installs, when no other is named.
+    static var standardHome: String {
+        NSHomeDirectory() + "/.dedupd"
+    }
+
+    init(home: String = LiveDaemonClient.standardHome) {
+        self.home = home
+    }
+
+    private func daemon(_ address: String) -> Daemon {
+        Daemon(address: address, home: home)
+    }
+
     func status(at address: String) async throws -> DaemonStatus {
-        try await Self.blocking { try DedupdClient.status(address: address) }
+        try await Self.blocking { try DedupdClient.status(daemon: daemon(address)) }
     }
 
     /// One thread in the Rust client sleeps in a read and wakes for each
@@ -112,46 +132,46 @@ struct LiveDaemonClient: DaemonClient {
     /// event replaces the one still waiting, because each carries the whole
     /// state; a connection made or lost is never dropped (`SignalMailbox`).
     func events(at address: String) -> AsyncStream<DaemonSignal> {
-        let following = Following(address: address)
+        let following = Following(daemon: daemon(address))
         return AsyncStream(unfolding: { await following.mailbox.next() })
     }
 
     func scan(at address: String) async throws -> ScanResult {
-        try await Self.blocking { try DedupdClient.scan(address: address) }
+        try await Self.blocking { try DedupdClient.scan(daemon: daemon(address)) }
     }
 
     func apps(at address: String) async throws -> AppList {
-        try await Self.blocking { try DedupdClient.apps(address: address) }
+        try await Self.blocking { try DedupdClient.apps(daemon: daemon(address)) }
     }
 
     func models(at address: String) async throws -> [LibraryModel] {
-        try await Self.blocking { try DedupdClient.models(address: address) }
+        try await Self.blocking { try DedupdClient.models(daemon: daemon(address)) }
     }
 
     func model(_ repo: String, at address: String) async throws -> ModelDetail {
-        try await Self.blocking { try DedupdClient.model(address: address, repo: repo) }
+        try await Self.blocking { try DedupdClient.model(daemon: daemon(address), repo: repo) }
     }
 
     func locations(at address: String) async throws -> Locations {
-        try await Self.blocking { try DedupdClient.locations(address: address) }
+        try await Self.blocking { try DedupdClient.locations(daemon: daemon(address)) }
     }
 
     func search(_ query: SearchQuery, at address: String) async throws -> SearchPage {
-        try await Self.blocking { try DedupdClient.search(address: address, query: query) }
+        try await Self.blocking { try DedupdClient.search(daemon: daemon(address), query: query) }
     }
 
     func hubModel(_ repo: String, at address: String) async throws -> HubModel {
-        try await Self.blocking { try DedupdClient.hubModel(address: address, repo: repo) }
+        try await Self.blocking { try DedupdClient.hubModel(daemon: daemon(address), repo: repo) }
     }
 
     func download(_ id: Int64, at address: String) async throws -> JobDetail {
-        try await Self.blocking { try DedupdClient.download(address: address, id: id) }
+        try await Self.blocking { try DedupdClient.download(daemon: daemon(address), id: id) }
     }
 
     func enqueue(_ request: PullRequest, at address: String) async throws -> Enqueued {
         try await Self.blocking {
             try DedupdClient.enqueue(
-                address: address,
+                daemon: daemon(address),
                 model: request.model,
                 apps: request.apps,
                 include: request.include,
@@ -162,98 +182,98 @@ struct LiveDaemonClient: DaemonClient {
     }
 
     func activity(at address: String) async throws -> [ActivityEntry] {
-        try await Self.blocking { try DedupdClient.activity(address: address) }
+        try await Self.blocking { try DedupdClient.activity(daemon: daemon(address)) }
     }
 
     func favorites(at address: String) async throws -> Favorites {
-        try await Self.blocking { try DedupdClient.favorites(address: address) }
+        try await Self.blocking { try DedupdClient.favorites(daemon: daemon(address)) }
     }
 
     func setFavorite(_ repo: String, _ favorite: Bool, at address: String) async throws -> Favorites {
-        try await Self.blocking { try DedupdClient.setFavorite(address: address, repo: repo, favorite: favorite) }
+        try await Self.blocking { try DedupdClient.setFavorite(daemon: daemon(address), repo: repo, favorite: favorite) }
     }
 
     func syncFavorites(at address: String) async throws -> Favorites {
-        try await Self.blocking { try DedupdClient.syncFavorites(address: address) }
+        try await Self.blocking { try DedupdClient.syncFavorites(daemon: daemon(address)) }
     }
 
     func downloadAction(_ action: JobAction, id: Int64, at address: String) async throws {
-        try await Self.blocking { try DedupdClient.downloadAction(address: address, id: id, action: action) }
+        try await Self.blocking { try DedupdClient.downloadAction(daemon: daemon(address), id: id, action: action) }
     }
 
     func clearDownloads(at address: String) async throws -> UInt64 {
-        try await Self.blocking { try DedupdClient.clearDownloads(address: address) }
+        try await Self.blocking { try DedupdClient.clearDownloads(daemon: daemon(address)) }
     }
 
     func checkUpstream(_ repo: String, at address: String) async throws -> UpstreamCheck {
-        try await Self.blocking { try DedupdClient.checkUpstream(address: address, repo: repo) }
+        try await Self.blocking { try DedupdClient.checkUpstream(daemon: daemon(address), repo: repo) }
     }
 
     func deletePlan(_ repo: String, at address: String) async throws -> DeletePlan {
-        try await Self.blocking { try DedupdClient.deletePlan(address: address, repo: repo) }
+        try await Self.blocking { try DedupdClient.deletePlan(daemon: daemon(address), repo: repo) }
     }
 
     func delete(_ repo: String, at address: String) async throws {
-        try await Self.blocking { try DedupdClient.deleteModel(address: address, repo: repo) }
+        try await Self.blocking { try DedupdClient.deleteModel(daemon: daemon(address), repo: repo) }
     }
 
     func unplace(_ repo: String, app: ModelApp, paths: [String]?, apply: Bool, at address: String) async throws
         -> UnplacePlan {
         try await Self.blocking {
-            try DedupdClient.unplace(address: address, repo: repo, app: app, apply: apply, paths: paths)
+            try DedupdClient.unplace(daemon: daemon(address), repo: repo, app: app, apply: apply, paths: paths)
         }
     }
 
     func archivePlan(_ repo: String, to archive: String?, at address: String) async throws -> ArchivePlan {
-        try await Self.blocking { try DedupdClient.archivePlan(address: address, repo: repo, to: archive) }
+        try await Self.blocking { try DedupdClient.archivePlan(daemon: daemon(address), repo: repo, to: archive) }
     }
 
     func archive(_ repo: String, to archive: String?, at address: String) async throws {
-        try await Self.blocking { try DedupdClient.archiveModel(address: address, repo: repo, to: archive) }
+        try await Self.blocking { try DedupdClient.archiveModel(daemon: daemon(address), repo: repo, to: archive) }
     }
 
     func restore(_ repo: String, into store: String?, at address: String) async throws {
-        try await Self.blocking { try DedupdClient.restoreModel(address: address, repo: repo, into: store) }
+        try await Self.blocking { try DedupdClient.restoreModel(daemon: daemon(address), repo: repo, into: store) }
     }
 
     func gcPlan(offload: Bool, at address: String) async throws -> GcPlan {
-        try await Self.blocking { try DedupdClient.gcPlan(address: address, offload: offload) }
+        try await Self.blocking { try DedupdClient.gcPlan(daemon: daemon(address), offload: offload) }
     }
 
     func gcApply(orphans: [String], offload: [String], at address: String) async throws -> GcPlan {
-        try await Self.blocking { try DedupdClient.gcApply(address: address, orphans: orphans, offload: offload) }
+        try await Self.blocking { try DedupdClient.gcApply(daemon: daemon(address), orphans: orphans, offload: offload) }
     }
 
     func startStoreCheck(at address: String) async throws {
-        try await Self.blocking { try DedupdClient.startStoreCheck(address: address) }
+        try await Self.blocking { try DedupdClient.startStoreCheck(daemon: daemon(address)) }
     }
 
     func storeCheck(at address: String) async throws -> StoreCheck {
-        try await Self.blocking { try DedupdClient.storeCheck(address: address) }
+        try await Self.blocking { try DedupdClient.storeCheck(daemon: daemon(address)) }
     }
 
     func settings(at address: String) async throws -> DaemonSettings {
-        try await Self.blocking { try DedupdClient.settings(address: address) }
+        try await Self.blocking { try DedupdClient.settings(daemon: daemon(address)) }
     }
 
     func updateSettings(_ changes: [SettingChange], at address: String) async throws -> DaemonSettings {
-        try await Self.blocking { try DedupdClient.updateSettings(address: address, changes: changes) }
+        try await Self.blocking { try DedupdClient.updateSettings(daemon: daemon(address), changes: changes) }
     }
 
     func setArchives(_ archives: [ArchiveEntry], backup: String?, at address: String) async throws -> DaemonSettings {
-        try await Self.blocking { try DedupdClient.setArchives(address: address, archives: archives, backup: backup) }
+        try await Self.blocking { try DedupdClient.setArchives(daemon: daemon(address), archives: archives, backup: backup) }
     }
 
     func setStores(_ stores: [ArchiveEntry], at address: String) async throws -> DaemonSettings {
-        try await Self.blocking { try DedupdClient.setStores(address: address, stores: stores) }
+        try await Self.blocking { try DedupdClient.setStores(daemon: daemon(address), stores: stores) }
     }
 
     func logTail(lines: UInt32, at address: String) async throws -> LogTail {
-        try await Self.blocking { try DedupdClient.logTail(address: address, lines: lines) }
+        try await Self.blocking { try DedupdClient.logTail(daemon: daemon(address), lines: lines) }
     }
 
     func restart(at address: String) async throws {
-        try await Self.blocking { try DedupdClient.restart(address: address) }
+        try await Self.blocking { try DedupdClient.restart(daemon: daemon(address)) }
     }
 
     /// The Rust calls block until the daemon answers. They run on a dispatch
@@ -348,8 +368,8 @@ private final class Following: Sendable {
     let mailbox = SignalMailbox()
     private let subscription: EventSubscription
 
-    init(address: String) {
-        subscription = DedupdClient.subscribe(address: address, listener: SignalListener(mailbox))
+    init(daemon: Daemon) {
+        subscription = DedupdClient.subscribe(daemon: daemon, listener: SignalListener(mailbox))
     }
 
     deinit {
@@ -376,6 +396,10 @@ private final class SignalListener: EventListener {
 
     func onUnreadable(reason: String) {
         mailbox.put(.unreadable(reason))
+    }
+
+    func onRefused() {
+        mailbox.put(.refused)
     }
 }
 

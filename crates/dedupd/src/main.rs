@@ -315,14 +315,23 @@ struct Own {
     jobs: bool,
 }
 
-/// The address of the daemon that runs on this home, when one answers
-/// there. Such a daemon does the downloading and the removing: it keeps
-/// its queue and a move apart, and tells whoever follows it.
-pub(crate) fn daemon_here(o: &Opened) -> Option<String> {
-    let address = o.config.listen().to_string();
-    dedupd_client::status(address.clone())
+/// The daemon this command line would talk to: the address in the config,
+/// and this home, whose token file the calls send the token from.
+pub(crate) fn daemon_at(o: &Opened) -> dedupd_client::Daemon {
+    dedupd_client::Daemon {
+        address: o.config.listen().to_string(),
+        home: o.home.root().to_string_lossy().into_owned(),
+    }
+}
+
+/// The daemon that runs on this home, when one answers there and takes
+/// this caller. Such a daemon does the downloading and the removing: it
+/// keeps its queue and a move apart, and tells whoever follows it.
+pub(crate) fn daemon_here(o: &Opened) -> Option<dedupd_client::Daemon> {
+    let daemon = daemon_at(o);
+    dedupd_client::status(daemon.clone())
         .is_ok_and(|s| same_folder(Path::new(&s.home), o.home.root()))
-        .then_some(address)
+        .then_some(daemon)
 }
 
 async fn cmd_pull(
@@ -336,26 +345,25 @@ async fn cmd_pull(
     let req = PullRequest::from_spec(&model.model, model.include, model.apps, offline, jobs)?;
     // When the daemon is running on this store it does the work, so one
     // process downloads and the daemon's own requests share the result.
-    let address = o.config.listen().to_string();
+    let daemon = daemon_at(o);
     let home = o.home.root().to_path_buf();
     let via_daemon = {
-        let address = address.clone();
-        tokio::task::spawn_blocking(move || dedupd_client::status(address))
+        let daemon = daemon.clone();
+        tokio::task::spawn_blocking(move || dedupd_client::status(daemon))
             .await?
             .is_ok_and(|s| same_folder(Path::new(&s.home), &home))
     };
 
     let progress = Arc::new(Progress::default());
     let ticker = {
-        let (progress, address) = (progress.clone(), address.clone());
+        let (progress, daemon) = (progress.clone(), daemon.clone());
         tokio::spawn(async move {
             let started = Instant::now();
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 let (done, total) = if via_daemon {
-                    let address = address.clone();
-                    match tokio::task::spawn_blocking(move || dedupd_client::status(address)).await
-                    {
+                    let daemon = daemon.clone();
+                    match tokio::task::spawn_blocking(move || dedupd_client::status(daemon)).await {
                         Ok(Ok(s)) => (s.downloading_done, s.downloading_total),
                         _ => continue,
                     }
@@ -393,7 +401,7 @@ async fn cmd_pull(
             JobKind::Download
         };
         tokio::task::spawn_blocking(move || {
-            dedupd_client::pull(address, model, apps, include, offline, kind)
+            dedupd_client::pull(daemon, model, apps, include, offline, kind)
         })
         .await?
         .map_err(anyhow::Error::from)
