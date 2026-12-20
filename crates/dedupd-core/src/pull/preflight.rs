@@ -47,7 +47,7 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
     Ok(check_with(engine, req, plan, None).await?.findings)
 }
 
-/// How long a scan waits for newer signatures when its own are a day old.
+/// How long a scan waits for newer signatures when its own are a day old. A start of `clamd` (`scan::START_WAIT`) may come on top.
 const SIGNATURES_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
 /// [`check`] for a job the owner has agreed to (`consent`): the digest of
@@ -104,8 +104,13 @@ pub async fn check_with(
         }
         if scanned && let Some((stored, sha)) = copy {
             if scan_files == 0 {
-                // The first file to scan: today's signatures, if they can be had.
-                engine.engines.refresh_before_scan(SIGNATURES_WAIT).await;
+                // The first file to scan, which is in the look after the
+                // download: today's signatures, if they can be had, and only
+                // for the engines dedupd runs itself (not when scanning is
+                // off or the owner's own clamd is asked).
+                if let Some(own) = engine.scanner.own_engines() {
+                    own.refresh_before_scan(SIGNATURES_WAIT).await;
+                }
             }
             scan_files += 1;
             // The virus scanner, if the owner has one, on what is stored.

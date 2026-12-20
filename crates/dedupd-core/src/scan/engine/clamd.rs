@@ -448,10 +448,20 @@ impl Engines {
     /// a task of its own, so a scan that stops waiting, or is dropped, leaves
     /// it to finish. Nothing is done before the owner has set the scanner up.
     pub async fn refresh_before_scan(self: &Arc<Self>, wait: Duration) {
-        if !self.usable() {
+        // Looks at files and runs `clamd --version`: off the runtime.
+        let me = self.clone();
+        let Ok((usable, due)) = tokio::task::spawn_blocking(move || {
+            let usable = me.usable();
+            (usable, usable && me.refresh_due())
+        })
+        .await
+        else {
+            return;
+        };
+        if !usable {
             return;
         }
-        if self.refresh_due() && self.begin().is_ok() {
+        if due && self.begin().is_ok() {
             let me = self.clone();
             tokio::spawn(async move {
                 let result = me.fetch_signatures().await;

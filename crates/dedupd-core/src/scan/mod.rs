@@ -71,6 +71,12 @@ pub trait Scanner: Send + Sync {
     }
     /// What it says about the file at `path`.
     fn scan(&self, path: &Path) -> Result<Verdict, ScanError>;
+    /// The engines of dedupd's own, when this scanner runs them: only then
+    /// does dedupd fetch signatures for it. A scanner that is off, or the
+    /// owner's own `clamd` (`clamd_socket`), has none: nothing is set up.
+    fn own_engines(&self) -> Option<Arc<engine::Engines>> {
+        None
+    }
 }
 
 /// How long a scan waits for an engine that has to start.

@@ -214,6 +214,10 @@ impl Scanner for ClamAv {
         NAME
     }
 
+    fn own_engines(&self) -> Option<Arc<Engines>> {
+        self.engines.clone().filter(|_| self.named.is_none())
+    }
+
     fn info(&self) -> ScannerInfo {
         let mut last = self
             .last
@@ -286,6 +290,22 @@ impl Scanner for ClamAv {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_scanner_without_a_named_socket_has_engines_of_dedupds_own() {
+        let engines = Arc::new(Engines::searching(std::env::temp_dir().join("x"), vec![]));
+        assert!(
+            ClamAv::new(None, Some(engines.clone()))
+                .own_engines()
+                .is_some()
+        );
+        let named = ClamAv::new(Some("/tmp/owners.sock".into()), Some(engines));
+        assert!(
+            named.own_engines().is_none(),
+            "the owner's clamd: nothing is set up"
+        );
+        assert!(crate::scan::Off.own_engines().is_none(), "switched off");
+    }
+
     use super::*;
 
     #[test]
