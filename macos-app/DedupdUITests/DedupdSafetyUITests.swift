@@ -110,10 +110,9 @@ final class DedupdSafetyUITests: XCTestCase {
         row.click()
         let section = window.descendants(matching: .any)["safety-section"].firstMatch
         XCTAssertTrue(section.waitForExistence(timeout: 5), "the inspector has a safety check section")
-        XCTAssertTrue(
-            window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "Before the download: 4 files judged by name and header, 1 finding."))
-                .firstMatch.exists
-        )
+        let said = "Before the download: 4 files judged by name and header, 1 finding."
+        let line = window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", said)).firstMatch
+        XCTAssertTrue(line.exists)
         picture(window, "35-safety-check-section")
     }
 
