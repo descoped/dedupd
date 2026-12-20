@@ -114,6 +114,7 @@
 		EAD27C28064E8BE49E35CA42 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7FAC14D4C02E857832C7C5 /* TestSupport.swift */; };
 		EC0BE57C4C776D930CED029A /* FavoriteWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D6B711CBCF8A5AC737A4FE9 /* FavoriteWords.swift */; };
 		ED9AF86BE96964139DCB6453 /* ArchiveStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BCED76434D6586E71734E3C /* ArchiveStoreTests.swift */; };
+		EE9269FD69E73C2F50ED1B77 /* HazardStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8E208268D2AC757589BE44F /* HazardStyle.swift */; };
 		F1508E722706B53F49BE59CD /* RecordedProfiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 354DD48FD3422BE1E8494C9F /* RecordedProfiles.swift */; };
 		F1A0A530A5ED18815107DFF2 /* Pane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB84174DFBEEA057166A63F /* Pane.swift */; };
 		F2C38F6D2ACFA981278CF44D /* Notifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9115ACB999F6FA1F195833 /* Notifier.swift */; };
@@ -275,6 +276,7 @@
 		F3D5FC6ED10147AAC2AC8B02 /* AppSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsTests.swift; sourceTree = "<group>"; };
 		F58F11DB905633AE1ADDEECA /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		F661C4969178BC33AF9D0BD5 /* OverrideStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverrideStore.swift; sourceTree = "<group>"; };
+		F8E208268D2AC757589BE44F /* HazardStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HazardStyle.swift; sourceTree = "<group>"; };
 		F950F5B39A63FE6371F68BBB /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -392,6 +394,7 @@
 				A5FC13091A57DBF7E735CD1F /* Card.swift */,
 				5712CF03BE880ADB14EB6BB6 /* ConsentSheets.swift */,
 				66FBDEA17DFDCA47A673A141 /* FavoriteButton.swift */,
+				F8E208268D2AC757589BE44F /* HazardStyle.swift */,
 				1208EFD8BF6081CF269D2987 /* JobActionButtons.swift */,
 				0415DB8D418C290021CCCE1D /* LoginItemToggle.swift */,
 				6CAB11BA8741019DCC82B9F1 /* ModelHeader.swift */,
@@ -973,6 +976,7 @@
 				93FE2EB92A99B490E4D11C33 /* FixtureData+Storage.swift in Sources */,
 				420014E49115BE139BEA5DAC /* FixtureData+Stores.swift in Sources */,
 				41CE9B8500DE113519CE7C8C /* FixtureData.swift in Sources */,
+				EE9269FD69E73C2F50ED1B77 /* HazardStyle.swift in Sources */,
 				204FE5C602CED8B0093783A2 /* HighlightSettings.swift in Sources */,
 				714412DD39D39A91B850C30B /* HuggingFace.swift in Sources */,
 				3571BA981B2D901F201D9D3D /* JobActionButtons.swift in Sources */,

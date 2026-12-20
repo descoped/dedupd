@@ -56,7 +56,8 @@ them can be passed by a key press:
 2. A second sheet asks for the model's name to be typed exactly.
 3. The system asks for Touch ID or the login password. This is not `sudo` and needs no administrator rights.
 
-No button on the sheets is the default one, Return does nothing there, and the buttons that go on stay off for
+The sheets are drawn as a hazard notice (barrier stripes, a radiation sign behind the text) and repeat that the model
+may contaminate the Mac. No button on the sheets is the default one, Return does nothing there, and the buttons that go on stay off for
 three seconds after a sheet opens and until the box is ticked or the name is typed. The button that goes on is not
 where the previous sheet's Cancel was.
 

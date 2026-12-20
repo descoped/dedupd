@@ -45,8 +45,7 @@ private struct ConsentWorking: View {
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("consent-cancel")
         }
-        .padding(24)
-        .frame(width: 420)
+        .hazardFrame(width: 420)
     }
 }
 
@@ -61,7 +60,7 @@ private struct ConsentReviewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("This model was flagged as dangerous", systemImage: "nosign")
+            Label("DANGER: this model was flagged as dangerous", systemImage: "nosign")
                 .font(.title3.bold())
                 .foregroundStyle(.red)
             Text(verbatim: job.repo)
@@ -75,6 +74,7 @@ private struct ConsentReviewSheet: View {
                     }
                 }
             }
+            HazardWarnings(lines: ContaminationWarnings.first)
             Text(verbatim: job.consentEffect)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -96,8 +96,7 @@ private struct ConsentReviewSheet: View {
             }
         }
         .buttonStyle(.bordered)
-        .padding(24)
-        .frame(width: 520)
+        .hazardFrame(width: 560)
         .task {
             try? await Task.sleep(for: ConsentRules.wait)
             waited = true
@@ -117,6 +116,7 @@ private struct ConsentNameSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Type the model's name to go on", systemImage: "keyboard")
                 .font(.title3.bold())
+            HazardWarnings(lines: ContaminationWarnings.last)
             Text(verbatim: job.repo)
                 .font(.system(.body, design: .monospaced))
                 .textSelection(.enabled)
@@ -142,8 +142,7 @@ private struct ConsentNameSheet: View {
             }
         }
         .buttonStyle(.bordered)
-        .padding(24)
-        .frame(width: 520)
+        .hazardFrame(width: 560)
         .task {
             try? await Task.sleep(for: ConsentRules.wait)
             waited = true

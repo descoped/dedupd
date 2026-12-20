@@ -61,6 +61,7 @@ final class DedupdSafetyUITests: XCTestCase {
         let next = app.descendants(matching: .any)["consent-continue"].firstMatch
         XCTAssertTrue(next.exists)
         XCTAssertFalse(next.isEnabled, "it is off until the box is ticked")
+        picture(window, "33-agree-first-sheet")
         mash()
         XCTAssertTrue(ticking.exists, "no key press left the first sheet")
         XCTAssertFalse(app.descendants(matching: .any)["consent-name"].firstMatch.exists)
