@@ -113,7 +113,8 @@ A new token at each start means that a program which takes the daemon's port whi
 most, a token that no daemon accepts. The token protects against other users' programs and against apps that cannot
 read the owner's home folder. A program that runs as the owner can read the file and call the API; dedupd does not
 defend against that. The routes that other apps use (the Hugging Face API and the Ollama registry on the same port)
-ask for no token, since those apps cannot send one.
+ask for no token, since those apps cannot send one. `localhost` as the daemon's address is held and asked as `127.0.0.1`,
+because the name may resolve to `[::1]` first, where another user's program could listen.
 
 If the app shows that the daemon does not take it, stop the daemon and start it again on the Daemon screen. A trial
 against a daemon on another home folder needs that home named (`-daemonHome`; `just app-live` takes it as its second

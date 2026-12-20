@@ -3,20 +3,15 @@
 
 use dedupd_client::{ClientError, Daemon};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
 
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-fn home_with(file: Option<&str>) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "dedupd-client-access-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+/// A home folder, with a token file when `file` is given. It is removed
+/// when the value is dropped.
+fn home_with(file: Option<&str>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
     if let Some(text) = file {
-        std::fs::write(dir.join("control-token"), text).unwrap();
+        std::fs::write(dir.path().join("control-token"), text).unwrap();
     }
     dir
 }
@@ -38,11 +33,11 @@ fn stand_in(answer: &'static str) -> (String, std::thread::JoinHandle<String>) {
 
 const EMPTY: &str = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
 
-fn ask(home: &Path, answer: &'static str) -> (Result<(), ClientError>, String) {
+fn ask(home: &tempfile::TempDir, answer: &'static str) -> (Result<(), ClientError>, String) {
     let (address, seen) = stand_in(answer);
     let daemon = Daemon {
         address,
-        home: home.to_string_lossy().into_owned(),
+        home: home.path().to_string_lossy().into_owned(),
     };
     let result = dedupd_client::status(daemon).map(|_| ());
     (result, seen.join().unwrap())
@@ -86,4 +81,28 @@ fn a_refusal_is_told_as_one_and_does_not_carry_the_token() {
     assert!(matches!(said, ClientError::NotTrusted { .. }), "{said:?}");
     let words = dedupd_client::error_message(said);
     assert!(!words.contains(TOKEN), "{words}");
+}
+
+#[test]
+fn localhost_is_asked_at_the_ipv4_address_only() {
+    // The stand-in listens on 127.0.0.1. A call to `localhost:port` must
+    // reach it and must not go to `[::1]`, where another user's program
+    // could be listening and would be sent the token.
+    let (address, seen) = stand_in(EMPTY);
+    let port = address.rsplit_once(':').unwrap().1;
+    let home = home_with(Some(TOKEN));
+    let daemon = Daemon {
+        address: format!("localhost:{port}"),
+        home: home.path().to_string_lossy().into_owned(),
+    };
+    dedupd_client::status(daemon).unwrap_err(); // `{}` is not a status
+    let request = seen.join().unwrap();
+    assert!(
+        request.contains(&format!("x-dedupd-token: {TOKEN}")),
+        "{request}"
+    );
+    assert!(
+        request.contains(&format!("host: 127.0.0.1:{port}")),
+        "{request}"
+    );
 }

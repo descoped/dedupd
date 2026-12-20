@@ -467,6 +467,51 @@ pub(crate) fn json(status: StatusCode, value: &serde_json::Value) -> Response {
 
 async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
     let (parts, body) = req.into_parts();
+    let host = parts
+        .headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or(server.config.listen())
+        .to_string();
+
+    // These checks come before the body is read, so a caller that is turned
+    // away does not make the daemon buffer up to `BODY_LIMIT`.
+    //
+    // A web page must not be able to use the daemon, on any route. Browsers
+    // send Origin on cross-site requests, and no real client does. A page
+    // that points its own name at this Mac sends none, but it names itself
+    // in Host; real clients address the daemon by a loopback name.
+    if parts.headers.contains_key(header::ORIGIN) {
+        return plain(StatusCode::FORBIDDEN, "dedupd is not for web pages");
+    }
+    if !addressed_to_us(&host, server.config.listen()) {
+        return plain(
+            StatusCode::MISDIRECTED_REQUEST,
+            "dedupd answers only under its own address",
+        );
+    }
+    // The control API changes settings, removes files and uses the owner's
+    // token on the provider, so it is for callers that can read the token
+    // file in dedupd's home. The Hub and registry routes are for the apps,
+    // which cannot send one.
+    let is_control = parts
+        .uri
+        .path()
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .take(2)
+        .eq(["dedupd", "v1"]);
+    let sent = parts
+        .headers
+        .get(CALLER_HEADER)
+        .and_then(|v| v.to_str().ok());
+    if is_control && !server.caller.accepts(sent) {
+        return plain(
+            StatusCode::UNAUTHORIZED,
+            "the control API asks for the token in dedupd's home folder; none was sent, or it is not this daemon's",
+        );
+    }
+
     let body = match axum::body::to_bytes(body, BODY_LIMIT).await {
         Ok(b) => b,
         Err(e) => {
@@ -489,12 +534,6 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
             };
         }
     };
-    let host = parts
-        .headers
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or(server.config.listen())
-        .to_string();
     let call = Call {
         method: parts.method,
         path: parts.uri.path().to_string(),
@@ -504,33 +543,7 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
         body,
     };
 
-    // A web page must not be able to use the daemon, on any route. Browsers
-    // send Origin on cross-site requests, and no real client does. A page
-    // that points its own name at this Mac sends none, but it names itself
-    // in Host; real clients address the daemon by a loopback name.
-    if call.header(header::ORIGIN).is_some() {
-        return plain(StatusCode::FORBIDDEN, "dedupd is not for web pages");
-    }
-    if !addressed_to_us(&host, server.config.listen()) {
-        return plain(
-            StatusCode::MISDIRECTED_REQUEST,
-            "dedupd answers only under its own address",
-        );
-    }
-
     let segments: Vec<&str> = call.path.split('/').filter(|s| !s.is_empty()).collect();
-    // The control API changes settings, removes files and uses the owner's
-    // token on the provider, so it is for callers that can read the token
-    // file in dedupd's home. The Hub and registry routes are for the apps,
-    // which cannot send one.
-    if matches!(segments.as_slice(), ["dedupd", "v1", ..])
-        && !server.caller.accepts(call.header(CALLER_HEADER))
-    {
-        return plain(
-            StatusCode::UNAUTHORIZED,
-            "the control API asks for the token in dedupd's home folder; none was sent, or it is not this daemon's",
-        );
-    }
     // The path becomes an address on the provider, where `..` would climb
     // to another one, sent with dedupd's token. No client writes one.
     if segments.iter().any(|s| is_dot_segment(s)) {

@@ -162,7 +162,8 @@ final class DaemonStore {
     /// sentence: it makes a new token each time it starts.
     static let refusedWords =
         "It asks for a token in its home folder, and this app could not read it or it is not the daemon's own. "
-        + "Stop the daemon and start it again on the Daemon screen: it then makes a new one. Your models are untouched."
+        + "Stop the daemon and start it again on the Daemon screen: it then makes a new one. If the app was started for "
+        + "a daemon on another home folder, name that folder with -daemonHome. Your models are untouched."
 
     /// One line on the daemon's state, for headers and for VoiceOver.
     var summary: String {

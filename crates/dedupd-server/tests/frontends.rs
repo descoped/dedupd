@@ -2452,6 +2452,24 @@ async fn a_path_or_a_name_that_climbs_reaches_nothing_on_the_provider() {
 }
 
 #[tokio::test]
+async fn a_caller_without_the_token_is_turned_away_before_its_body_is_read() {
+    let fx = fixture().await;
+    // Past the limit: if the body were read first, this would be a 413.
+    let long = vec![b'a'; 16 * 1024 * 1024 + 1];
+    let answer = fx
+        .http
+        .post(format!("{}/dedupd/v1/downloads", fx.base))
+        .body(long)
+        .send()
+        .await;
+    // The daemon may close the connection before the body is sent; that is
+    // as good a refusal. If it answers, it is 401.
+    if let Ok(answer) = answer {
+        assert_eq!(answer.status(), 401);
+    }
+}
+
+#[tokio::test]
 async fn a_body_that_is_too_long_is_said_to_be_that() {
     let fx = fixture().await;
     let long = vec![b'a'; 16 * 1024 * 1024 + 1];

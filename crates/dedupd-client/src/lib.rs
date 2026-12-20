@@ -198,7 +198,7 @@ fn parse<T: DeserializeOwned>(text: &str) -> Result<T, ClientError> {
 pub(crate) fn url(daemon: &Daemon, path: &str) -> Result<String, ClientError> {
     Ok(format!(
         "http://{}/dedupd/v1/{path}",
-        checked(&daemon.address)?
+        dedupd_api::url::socket_address(checked(&daemon.address)?)
     ))
 }
 

@@ -14,6 +14,18 @@ pub fn is_loopback(address: &str) -> bool {
         .is_some_and(|port| port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok())
 }
 
+/// The address to connect to, and to listen on: `localhost:port` is
+/// `127.0.0.1:port`. The name may resolve to `[::1]` first, where another
+/// user's program may be listening; the control API's token must go only to
+/// the daemon, which always holds the IPv4 address (`[::1]` only when the
+/// owner names it).
+pub fn socket_address(address: &str) -> String {
+    match address.strip_prefix("localhost:") {
+        Some(port) => format!("127.0.0.1:{port}"),
+        None => address.to_string(),
+    }
+}
+
 /// The bytes that are never encoded (RFC 3986's unreserved characters).
 fn unreserved(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~')
@@ -75,6 +87,13 @@ pub fn decode_query(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn localhost_is_the_ipv4_address() {
+        assert_eq!(super::socket_address("localhost:8642"), "127.0.0.1:8642");
+        assert_eq!(super::socket_address("127.0.0.1:8642"), "127.0.0.1:8642");
+        assert_eq!(super::socket_address("[::1]:8642"), "[::1]:8642");
+    }
+
     use super::*;
 
     #[test]

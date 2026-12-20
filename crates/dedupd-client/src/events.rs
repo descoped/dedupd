@@ -191,7 +191,8 @@ enum Reached {
 /// speaks plain HTTP/1.1.
 fn open(daemon: &Daemon, silence: Duration) -> Option<Reached> {
     crate::url(daemon, "events").ok()?;
-    let address = daemon.address.as_str();
+    let address = dedupd_api::url::socket_address(&daemon.address);
+    let address = address.as_str();
     // Every address the name stands for is tried, as the other calls do:
     // a daemon may listen on only one of them.
     let stream = address
@@ -414,10 +415,9 @@ mod tests {
 
     #[test]
     fn the_stream_asks_with_the_token() {
-        let home = std::env::temp_dir().join(format!("dedupd-events-token-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
+        let home = tempfile::tempdir().unwrap();
         let token = "ab".repeat(32);
-        std::fs::write(home.join("control-token"), &token).unwrap();
+        std::fs::write(home.path().join("control-token"), &token).unwrap();
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = server.local_addr().unwrap().to_string();
         let asked = std::thread::spawn(move || {
@@ -430,7 +430,7 @@ mod tests {
         let subscription = subscribe(
             Daemon {
                 address,
-                home: home.to_string_lossy().into_owned(),
+                home: home.path().to_string_lossy().into_owned(),
             },
             heard,
         );

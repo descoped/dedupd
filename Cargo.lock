@@ -512,6 +512,7 @@ dependencies = [
  "dedupd-api",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "uniffi",
  "ureq",
