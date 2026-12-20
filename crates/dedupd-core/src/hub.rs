@@ -1,6 +1,8 @@
 //! Read-only client for the Hugging Face Hub API: just enough to learn what a
 //! repository revision contains.
 
+pub mod security;
+
 use crate::fetch::Expect;
 use crate::governor::{self, Class, Governor};
 use dedupd_api::library::ModelMeta;

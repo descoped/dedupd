@@ -3285,6 +3285,13 @@ public struct Job: Equatable, Hashable {
      */
     public var findings: [Finding]
     /**
+     * What the look at the files before the download covered (names,
+     * headers, Hugging Face's own scan), and what the look after the
+     * weights were stored did (the virus scanner too). `None` until it ran.
+     */
+    public var checkedBefore: SafetyCheck?
+    public var checkedAfter: SafetyCheck?
+    /**
      * The safety check stopped this job and the owner may agree to it in
      * the app (`consent`): it waits, has a forbidden finding and has not
      * been agreed to yet.
@@ -3340,6 +3347,11 @@ public struct Job: Equatable, Hashable {
          * that was stopped before downloading waits for the owner.
          */findings: [Finding], 
         /**
+         * What the look at the files before the download covered (names,
+         * headers, Hugging Face's own scan), and what the look after the
+         * weights were stored did (the virus scanner too). `None` until it ran.
+         */checkedBefore: SafetyCheck?, checkedAfter: SafetyCheck?, 
+        /**
          * The safety check stopped this job and the owner may agree to it in
          * the app (`consent`): it waits, has a forbidden finding and has not
          * been agreed to yet.
@@ -3376,6 +3388,8 @@ public struct Job: Equatable, Hashable {
         self.notActivated = notActivated
         self.notes = notes
         self.findings = findings
+        self.checkedBefore = checkedBefore
+        self.checkedAfter = checkedAfter
         self.overridable = overridable
         self.overridden = overridden
         self.actions = actions
@@ -3422,6 +3436,8 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
                 notActivated: FfiConverterSequenceTypeNotActivated.read(from: &buf), 
                 notes: FfiConverterSequenceString.read(from: &buf), 
                 findings: FfiConverterSequenceTypeFinding.read(from: &buf), 
+                checkedBefore: FfiConverterOptionTypeSafetyCheck.read(from: &buf), 
+                checkedAfter: FfiConverterOptionTypeSafetyCheck.read(from: &buf), 
                 overridable: FfiConverterBool.read(from: &buf), 
                 overridden: FfiConverterBool.read(from: &buf), 
                 actions: FfiConverterSequenceTypeJobAction.read(from: &buf), 
@@ -3454,6 +3470,8 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
         FfiConverterSequenceTypeNotActivated.write(value.notActivated, into: &buf)
         FfiConverterSequenceString.write(value.notes, into: &buf)
         FfiConverterSequenceTypeFinding.write(value.findings, into: &buf)
+        FfiConverterOptionTypeSafetyCheck.write(value.checkedBefore, into: &buf)
+        FfiConverterOptionTypeSafetyCheck.write(value.checkedAfter, into: &buf)
         FfiConverterBool.write(value.overridable, into: &buf)
         FfiConverterBool.write(value.overridden, into: &buf)
         FfiConverterSequenceTypeJobAction.write(value.actions, into: &buf)
@@ -5718,6 +5736,128 @@ public func FfiConverterTypeRevisionFile_lower(_ value: RevisionFile) -> RustBuf
 
 
 /**
+ * One look at a download's files, before or after the weights were
+ * fetched: what was looked at and what was asked of others.
+ */
+public struct SafetyCheck: Equatable, Hashable {
+    /**
+     * Seconds since 1970.
+     */
+    public var at: Int64
+    /**
+     * The files of the download whose names and headers were judged.
+     */
+    public var files: UInt32
+    /**
+     * How many findings the look came to, of any level.
+     */
+    public var findings: UInt32
+    /**
+     * Files sent to the virus scanner (stored code, scripts, pickle,
+     * archives, programs). Never GGUF or safetensors weights.
+     */
+    public var scanFiles: UInt32
+    /**
+     * The virus scanner as it was then.
+     */
+    public var scanner: ScannerState
+    /**
+     * The date of its signatures when it said.
+     */
+    public var signaturesAt: Int64?
+    /**
+     * What Hugging Face's own scan said.
+     */
+    public var hub: HubScan
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Seconds since 1970.
+         */at: Int64, 
+        /**
+         * The files of the download whose names and headers were judged.
+         */files: UInt32, 
+        /**
+         * How many findings the look came to, of any level.
+         */findings: UInt32, 
+        /**
+         * Files sent to the virus scanner (stored code, scripts, pickle,
+         * archives, programs). Never GGUF or safetensors weights.
+         */scanFiles: UInt32, 
+        /**
+         * The virus scanner as it was then.
+         */scanner: ScannerState, 
+        /**
+         * The date of its signatures when it said.
+         */signaturesAt: Int64?, 
+        /**
+         * What Hugging Face's own scan said.
+         */hub: HubScan) {
+        self.at = at
+        self.files = files
+        self.findings = findings
+        self.scanFiles = scanFiles
+        self.scanner = scanner
+        self.signaturesAt = signaturesAt
+        self.hub = hub
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SafetyCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSafetyCheck: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SafetyCheck {
+        return
+            try SafetyCheck(
+                at: FfiConverterInt64.read(from: &buf), 
+                files: FfiConverterUInt32.read(from: &buf), 
+                findings: FfiConverterUInt32.read(from: &buf), 
+                scanFiles: FfiConverterUInt32.read(from: &buf), 
+                scanner: FfiConverterTypeScannerState.read(from: &buf), 
+                signaturesAt: FfiConverterOptionInt64.read(from: &buf), 
+                hub: FfiConverterTypeHubScan.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SafetyCheck, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.at, into: &buf)
+        FfiConverterUInt32.write(value.files, into: &buf)
+        FfiConverterUInt32.write(value.findings, into: &buf)
+        FfiConverterUInt32.write(value.scanFiles, into: &buf)
+        FfiConverterTypeScannerState.write(value.scanner, into: &buf)
+        FfiConverterOptionInt64.write(value.signaturesAt, into: &buf)
+        FfiConverterTypeHubScan.write(value.hub, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSafetyCheck_lift(_ buf: RustBuffer) throws -> SafetyCheck {
+    return try FfiConverterTypeSafetyCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSafetyCheck_lower(_ value: SafetyCheck) -> RustBuffer {
+    return FfiConverterTypeSafetyCheck.lower(value)
+}
+
+
+/**
  * What one pass over the app folders did.
  */
 public struct ScanResult: Equatable, Hashable {
@@ -7544,6 +7684,115 @@ public func FfiConverterTypeFitState_lower(_ value: FitState) -> RustBuffer {
 
 
 /**
+ * What Hugging Face's own scan says of the files of a download.
+ */
+
+public enum HubScan: Equatable, Hashable, CaseIterable {
+    
+    /**
+     * Not asked (offline), the answer could not be had or carries no scan
+     * status. Nothing is said.
+     */
+    case notAsked
+    /**
+     * The Hub has not finished scanning this revision.
+     */
+    case notScanned
+    /**
+     * The Hub was asked and its answer could not be had or read (a failed
+     * request, or an entry whose file could not be told). Said, so that a
+     * missing signal is not mistaken for a good one.
+     */
+    case unavailable
+    /**
+     * The Hub finished and lists no issue with these files. This is the
+     * Hub's statement, not dedupd's.
+     */
+    case clean
+    /**
+     * The Hub lists issues with files of this download; they are findings.
+     */
+    case flagged
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension HubScan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHubScan: FfiConverterRustBuffer {
+    typealias SwiftType = HubScan
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HubScan {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notAsked
+        
+        case 2: return .notScanned
+        
+        case 3: return .unavailable
+        
+        case 4: return .clean
+        
+        case 5: return .flagged
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HubScan, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notAsked:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .notScanned:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unavailable:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .clean:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .flagged:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHubScan_lift(_ buf: RustBuffer) throws -> HubScan {
+    return try FfiConverterTypeHubScan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHubScan_lower(_ value: HubScan) -> RustBuffer {
+    return FfiConverterTypeHubScan.lower(value)
+}
+
+
+
+/**
  * What can be done to a job.
  */
 
@@ -7962,6 +8211,21 @@ public enum Kind: Equatable, Hashable, CaseIterable {
      * `amount` is the file's size. A scan that failed says nothing.
      */
     case scanSkipped
+    /**
+     * Hugging Face's own scanners list the file as holding a virus. The
+     * finding's `name` is empty: the Hub's answer is not parsed further.
+     */
+    case hubMalware
+    /**
+     * Hugging Face's own scanners list the file as unsafe or dangerous
+     * (for instance, a pickle that imports something harmful).
+     */
+    case hubUnsafe
+    /**
+     * Hugging Face lists the file among its files with issues, without
+     * calling it unsafe.
+     */
+    case hubFlagged
 
 
 
@@ -8014,6 +8278,12 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         case 15: return .knownMalware
         
         case 16: return .scanSkipped
+        
+        case 17: return .hubMalware
+        
+        case 18: return .hubUnsafe
+        
+        case 19: return .hubFlagged
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8085,6 +8355,18 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         
         case .scanSkipped:
             writeInt(&buf, Int32(16))
+        
+        
+        case .hubMalware:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .hubUnsafe:
+            writeInt(&buf, Int32(18))
+        
+        
+        case .hubFlagged:
+            writeInt(&buf, Int32(19))
         
         }
     }
@@ -9478,6 +9760,30 @@ fileprivate struct FfiConverterOptionTypeModelMove: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeModelMove.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSafetyCheck: FfiConverterRustBuffer {
+    typealias SwiftType = SafetyCheck?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSafetyCheck.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSafetyCheck.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

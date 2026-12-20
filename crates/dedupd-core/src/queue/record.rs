@@ -57,6 +57,12 @@ pub struct JobRecord {
     /// What the audit of the files found. Older builds kept none.
     #[serde(default)]
     pub findings: Vec<dedupd_api::audit::Finding>,
+    /// What the look before the weights were fetched covered, and what
+    /// the look after they were stored did: the job states both.
+    #[serde(default)]
+    pub checked_before: Option<dedupd_api::audit::SafetyCheck>,
+    #[serde(default)]
+    pub checked_after: Option<dedupd_api::audit::SafetyCheck>,
     /// The owner agreed, with a signature, that the job goes on despite
     /// its forbidden findings: the digest (`consent::digest`) of the
     /// findings that were signed for. Findings other than those still stop
@@ -201,6 +207,8 @@ impl JobRecord {
             not_activated: self.not_activated(),
             notes: self.notes(),
             findings: self.findings.clone(),
+            checked_before: self.checked_before.clone(),
+            checked_after: self.checked_after.clone(),
             overridable: self.overridable(),
             overridden: self.consent.is_some(),
             actions: self.actions(),

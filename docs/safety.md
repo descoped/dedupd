@@ -40,6 +40,22 @@ A finding has a level:
 - The Ollama registry API on the local port: a layer that fails the check, and a manifest whose template layer
   fails it, are answered with HTTP 403 and the reason.
 
+## Looks before and after the download, and Hugging Face's own scan
+
+The files are looked at twice. The first look is before any weights are fetched (names, headers, chat templates).
+The second is after the files are stored and before any app gets the model, when the virus scanner, if the owner has
+one, can see the code files. The job keeps what each look covered and the app shows both in the **Safety check**
+section of a download: the stage, how many files were judged, how many findings, and what was asked of others.
+
+dedupd also asks Hugging Face for its own scan result of the revision (`securityRepoStatus`, one more request to the
+Hub, not made offline) and respects it: a file of this download that Hugging Face lists with a virus or as unsafe is a
+forbidden finding, and a file it lists with an issue of another kind is a caution. A file Hugging Face lists that this
+download does not fetch is ignored. The answer is read defensively, because its shape is not documented. What is
+said of it is only what it said: "Hugging Face's own scan lists no issue with these files" is Hugging Face's word,
+an unfinished scan is told as unfinished, and a Hub that was not asked or gave no scan status is not mentioned.
+Nothing says that a model is safe, and a missing signal is never taken as a good one. This reading is tested against
+made-up answers; it has not been tried against an answer for a model that Hugging Face has flagged.
+
 ## What happens to a model that fails
 
 The job stops before any weights are fetched and waits as **Needs attention**, with the reason in words. The app

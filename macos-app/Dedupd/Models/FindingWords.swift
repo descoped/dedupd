@@ -52,6 +52,12 @@ extension Finding {
             "The virus scanner on this Mac knows \(file) as malware (\(name))."
         case .scanSkipped:
             "\(file) was not scanned: it is larger than the virus scanner takes."
+        case .hubMalware:
+            "Hugging Face's own scan lists \(file) as holding a virus."
+        case .hubUnsafe:
+            "Hugging Face's own scan lists \(file) as unsafe."
+        case .hubFlagged:
+            "Hugging Face lists \(file) among its files with issues."
         }
     }
 }
@@ -63,4 +69,55 @@ extension [Finding] {
     }
 
     var hasForbidden: Bool { contains { $0.isForbidden } }
+}
+
+/// Which of the two looks at a download's files a check was.
+enum CheckStage {
+    case before
+    case after
+}
+
+extension SafetyCheck {
+    /// What the look covered, in one sentence.
+    func headline(_ stage: CheckStage) -> String {
+        let when = stage == .before ? "Before the download" : "After the download"
+        let count = files == 1 ? "1 file" : "\(files) files"
+        let found = switch findings {
+        case 0: "no findings"
+        case 1: "1 finding"
+        default: "\(findings) findings"
+        }
+        return "\(when): \(count) judged by name and header, \(found)."
+    }
+
+    /// What was asked of others, as facts. Nothing is said about a scanner
+    /// that is not there, and "no issue" is always Hugging Face's word.
+    func asked(_ stage: CheckStage) -> [String] {
+        var lines: [String] = []
+        switch hub {
+        case .notAsked: break
+        case .unavailable: lines.append("Hugging Face's own scan result could not be had or read.")
+        case .notScanned: lines.append("Hugging Face has not finished scanning this revision.")
+        case .clean: lines.append("Hugging Face's own scan lists no issue with these files.")
+        case .flagged: lines.append("Hugging Face's own scan lists issues with files of this download.")
+        }
+        switch scanner {
+        case .off, .absent:
+            break
+        case .ready, .stale:
+            let signatures = signaturesAt.map { " (signatures of \(TimeFormat.full(TimeFormat.date(epoch: $0))))" } ?? ""
+            if scanFiles > 0 {
+                let count = scanFiles == 1 ? "1 file that can hold code" : "\(scanFiles) files that can hold code"
+                lines.append("The virus scanner on this Mac looked at \(count)\(signatures).")
+            } else if stage == .before {
+                lines.append("Nothing was stored yet for the virus scanner on this Mac to look at.")
+            } else {
+                lines.append("No file of this download can hold code, so none went to the virus scanner on this Mac.")
+            }
+            if scanner == .stale {
+                lines.append("Its signatures are more than a week old.")
+            }
+        }
+        return lines
+    }
 }

@@ -72,6 +72,15 @@ pub enum Kind {
     /// there, because it is larger than the scanner takes. The finding's
     /// `amount` is the file's size. A scan that failed says nothing.
     ScanSkipped,
+    /// Hugging Face's own scanners list the file as holding a virus. The
+    /// finding's `name` is empty: the Hub's answer is not parsed further.
+    HubMalware,
+    /// Hugging Face's own scanners list the file as unsafe or dangerous
+    /// (for instance, a pickle that imports something harmful).
+    HubUnsafe,
+    /// Hugging Face lists the file among its files with issues, without
+    /// calling it unsafe.
+    HubFlagged,
 }
 
 /// One finding about one file of a model.
@@ -89,6 +98,50 @@ pub struct Finding {
     /// for the findings that have none.
     #[serde(default)]
     pub name: String,
+}
+
+/// What Hugging Face's own scan says of the files of a download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum HubScan {
+    /// Not asked (offline), the answer could not be had or carries no scan
+    /// status. Nothing is said.
+    #[default]
+    NotAsked,
+    /// The Hub has not finished scanning this revision.
+    NotScanned,
+    /// The Hub was asked and its answer could not be had or read (a failed
+    /// request, or an entry whose file could not be told). Said, so that a
+    /// missing signal is not mistaken for a good one.
+    Unavailable,
+    /// The Hub finished and lists no issue with these files. This is the
+    /// Hub's statement, not dedupd's.
+    Clean,
+    /// The Hub lists issues with files of this download; they are findings.
+    Flagged,
+}
+
+/// One look at a download's files, before or after the weights were
+/// fetched: what was looked at and what was asked of others.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct SafetyCheck {
+    /// Seconds since 1970.
+    pub at: i64,
+    /// The files of the download whose names and headers were judged.
+    pub files: u32,
+    /// How many findings the look came to, of any level.
+    pub findings: u32,
+    /// Files sent to the virus scanner (stored code, scripts, pickle,
+    /// archives, programs). Never GGUF or safetensors weights.
+    pub scan_files: u32,
+    /// The virus scanner as it was then.
+    pub scanner: ScannerState,
+    /// The date of its signatures when it said.
+    pub signatures_at: Option<i64>,
+    /// What Hugging Face's own scan said.
+    pub hub: HubScan,
 }
 
 /// Whether a virus scanner is there to ask.

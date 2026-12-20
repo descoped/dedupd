@@ -65,6 +65,10 @@ extension FixtureDaemonClient {
         // The real daemon queues the job again and it runs to its end; the
         // canned one goes straight there. A download is stored and put into
         // no app, whatever apps were asked for; an activation keeps its apps.
+        jobs[index].checkedAfter = FixtureData.check(
+            PullRequest(model: jobs[index].model, apps: jobs[index].apps, offline: jobs[index].offline),
+            jobs[index].findings
+        )
         jobs[index].overridable = false
         jobs[index].overridden = true
         jobs[index].state = .done

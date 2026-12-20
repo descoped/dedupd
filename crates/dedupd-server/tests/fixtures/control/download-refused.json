@@ -45,6 +45,16 @@
     ],
     "bytes_done": 0,
     "bytes_total": 300072,
+    "checked_after": null,
+    "checked_before": {
+      "at": 1700000000,
+      "files": 2,
+      "findings": 1,
+      "hub": "unavailable",
+      "scan_files": 0,
+      "scanner": "off",
+      "signatures_at": null
+    },
     "commit": "0123456789abcdef0123456789abcdef01234567",
     "created_at": 1700000000,
     "detail": "Not downloaded: model.gguf has 64 bytes after its last tensor, which no loader reads. dedupd does not download a model with a problem like this unless you choose to, in the app.",
