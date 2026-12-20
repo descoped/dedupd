@@ -111,6 +111,10 @@ pub enum HubScan {
     NotAsked,
     /// The Hub has not finished scanning this revision.
     NotScanned,
+    /// The Hub was asked and its answer could not be had or read (a failed
+    /// request, or an entry whose file could not be told). Said, so that a
+    /// missing signal is not mistaken for a good one.
+    Unavailable,
     /// The Hub finished and lists no issue with these files. This is the
     /// Hub's statement, not dedupd's.
     Clean,

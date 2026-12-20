@@ -2821,7 +2821,7 @@ async fn the_owner_can_agree_to_a_forbidden_model_with_a_signature_and_it_is_onl
     // the stored files.
     assert_eq!(job["job"]["checked_before"]["files"], 2, "{job}");
     assert_eq!(job["job"]["checked_after"]["files"], 2, "{job}");
-    assert_eq!(job["job"]["checked_after"]["hub"], "not_asked", "{job}");
+    assert_eq!(job["job"]["checked_after"]["hub"], "unavailable", "{job}");
     // Stored, and put into no app, although Bionic was asked for.
     assert!(fx.server.engine.store.contains(&sha));
     assert_eq!(job["job"]["activated"], json!([]), "{job}");

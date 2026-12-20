@@ -226,7 +226,7 @@ extension FixtureData {
     static func check(_ request: PullRequest, _ findings: [Finding]) -> SafetyCheck {
         SafetyCheck(
             at: 1_794_003_000, files: 4, findings: UInt32(findings.count), scanFiles: 0, scanner: .absent,
-            signaturesAt: nil, hub: request.offline ? .notAsked : (findings.hasForbidden ? .notAsked : .clean)
+            signaturesAt: nil, hub: request.offline ? .notAsked : .clean
         )
     }
 

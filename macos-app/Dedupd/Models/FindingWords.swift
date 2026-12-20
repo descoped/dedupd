@@ -96,6 +96,7 @@ extension SafetyCheck {
         var lines: [String] = []
         switch hub {
         case .notAsked: break
+        case .unavailable: lines.append("Hugging Face's own scan result could not be had or read.")
         case .notScanned: lines.append("Hugging Face has not finished scanning this revision.")
         case .clean: lines.append("Hugging Face's own scan lists no issue with these files.")
         case .flagged: lines.append("Hugging Face's own scan lists issues with files of this download.")

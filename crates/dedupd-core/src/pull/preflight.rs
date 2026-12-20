@@ -70,7 +70,7 @@ pub async fn check_with(
             .hub
             .security_signals(&req.repo, &plan.snap.commit, &names)
             .await
-            .unwrap_or_else(|_| crate::hub::security::Signals::not_asked())
+            .unwrap_or_else(|_| crate::hub::security::Signals::unavailable())
     };
     let hub = signals.scan;
     findings.extend(signals.findings);

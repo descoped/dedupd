@@ -178,7 +178,11 @@ impl Queue {
     fn keep_check(&self, job: &Job, look: Look, check: dedupd_api::audit::SafetyCheck) {
         let mut r = job.record();
         match look {
-            Look::Before => r.checked_before = Some(check),
+            Look::Before => {
+                // A new run: the look after the last one is out of date.
+                r.checked_before = Some(check);
+                r.checked_after = None;
+            }
             Look::After => r.checked_after = Some(check),
         }
     }

@@ -410,3 +410,14 @@ async fn common_hub_clean() -> Hub {
     hub_scan(&hub, json!({"scansDone": true, "filesWithIssues": []})).await;
     hub
 }
+
+#[tokio::test]
+async fn a_hub_that_cannot_be_asked_for_its_scan_is_told_as_unavailable() {
+    // The fake Hub has no answer for the revision with a scan status: 404.
+    let hub = hub(&[("model.gguf", common::gguf(4096))]).await;
+    let (_dir, e) = scratch(&hub);
+    let req = request(&["*.gguf"]);
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    let checked = preflight::check_with(&e, &req, &plan, None).await.unwrap();
+    assert_eq!(checked.check.hub, dedupd_api::audit::HubScan::Unavailable);
+}

@@ -50,7 +50,7 @@
       "at": 1700000000,
       "files": 2,
       "findings": 1,
-      "hub": "not_asked",
+      "hub": "unavailable",
       "scan_files": 0,
       "scanner": "off",
       "signatures_at": null

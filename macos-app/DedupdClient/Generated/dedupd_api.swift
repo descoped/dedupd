@@ -7699,6 +7699,12 @@ public enum HubScan: Equatable, Hashable, CaseIterable {
      */
     case notScanned
     /**
+     * The Hub was asked and its answer could not be had or read (a failed
+     * request, or an entry whose file could not be told). Said, so that a
+     * missing signal is not mistaken for a good one.
+     */
+    case unavailable
+    /**
      * The Hub finished and lists no issue with these files. This is the
      * Hub's statement, not dedupd's.
      */
@@ -7732,9 +7738,11 @@ public struct FfiConverterTypeHubScan: FfiConverterRustBuffer {
         
         case 2: return .notScanned
         
-        case 3: return .clean
+        case 3: return .unavailable
         
-        case 4: return .flagged
+        case 4: return .clean
+        
+        case 5: return .flagged
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -7752,12 +7760,16 @@ public struct FfiConverterTypeHubScan: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .clean:
+        case .unavailable:
             writeInt(&buf, Int32(3))
         
         
-        case .flagged:
+        case .clean:
             writeInt(&buf, Int32(4))
+        
+        
+        case .flagged:
+            writeInt(&buf, Int32(5))
         
         }
     }

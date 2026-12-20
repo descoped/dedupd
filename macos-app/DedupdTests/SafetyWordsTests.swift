@@ -33,6 +33,7 @@ struct SafetyWordsTests {
         #expect(check(hub: .clean).asked(.after) == ["Hugging Face's own scan lists no issue with these files."])
         #expect(check(hub: .notScanned).asked(.after) == ["Hugging Face has not finished scanning this revision."])
         #expect(check(hub: .flagged).asked(.after).first?.contains("lists issues") == true)
+        #expect(check(hub: .unavailable).asked(.after) == ["Hugging Face's own scan result could not be had or read."])
     }
 
     @Test("The virus scanner's part depends on what was stored when it looked")

@@ -23,10 +23,18 @@ pub struct Signals {
 }
 
 impl Signals {
-    /// The Hub was not asked, or could not be.
+    /// The Hub was not asked (offline), or its answer carried no scan status.
     pub fn not_asked() -> Self {
         Self {
             scan: HubScan::NotAsked,
+            findings: Vec::new(),
+        }
+    }
+
+    /// The Hub was asked and its answer could not be had or read.
+    pub fn unavailable() -> Self {
+        Self {
+            scan: HubScan::Unavailable,
             findings: Vec::new(),
         }
     }
@@ -69,8 +77,15 @@ pub fn read(info: &Value, files: &[&str]) -> Signals {
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
     let mut findings = Vec::new();
+    // Entries whose file could not be told, and entries not read at all: what
+    // they say is unknown, so a scan without findings cannot be called clean.
+    let mut unread = entries.len() > MOST_ENTRIES;
     for entry in entries.iter().take(MOST_ENTRIES) {
         let (file, words) = describe(entry);
+        if file.is_empty() {
+            unread = true;
+            continue;
+        }
         // Only the files this download is about.
         if !files.contains(&file.as_str()) {
             continue;
@@ -81,6 +96,8 @@ pub fn read(info: &Value, files: &[&str]) -> Signals {
     findings.dedup_by(|a, b| a.file == b.file && a.kind == b.kind && a.name == b.name);
     let scan = if !findings.is_empty() {
         HubScan::Flagged
+    } else if unread {
+        HubScan::Unavailable
     } else if done == Some(true) {
         HubScan::Clean
     } else {
@@ -96,14 +113,32 @@ fn describe(entry: &Value) -> (String, String) {
     match entry {
         Value::String(path) => (path.clone(), String::new()),
         Value::Object(fields) => {
-            let file = ["path", "rfilename", "name", "file"]
-                .iter()
-                .find_map(|k| fields.get(*k).and_then(Value::as_str))
-                .unwrap_or_default()
-                .to_owned();
+            let file = [
+                "path",
+                "rfilename",
+                "filename",
+                "file_path",
+                "filePath",
+                "name",
+                "file",
+            ]
+            .iter()
+            .find_map(|k| fields.get(*k).and_then(Value::as_str))
+            .unwrap_or_default()
+            .to_owned();
             let mut words = String::new();
             for (key, value) in fields {
-                if !["path", "rfilename", "name", "file"].contains(&key.as_str()) {
+                if ![
+                    "path",
+                    "rfilename",
+                    "filename",
+                    "file_path",
+                    "filePath",
+                    "name",
+                    "file",
+                ]
+                .contains(&key.as_str())
+                {
                     flatten(key, value, 0, &mut words);
                 }
             }
@@ -127,13 +162,15 @@ fn flatten(key: &str, value: &Value, depth: usize, out: &mut String) {
         }
         Value::Bool(true) => out.push_str(key),
         Value::Bool(false) if key.eq_ignore_ascii_case("safe") => out.push_str("unsafe"),
-        Value::Array(items) => {
+        // An empty list or object is a field with nothing in it: its name
+        // says nothing (`virusNames: []` is no virus).
+        Value::Array(items) if !items.is_empty() => {
             out.push_str(key);
             for item in items.iter().take(50) {
                 flatten(key, item, depth + 1, out);
             }
         }
-        Value::Object(fields) => {
+        Value::Object(fields) if !fields.is_empty() => {
             out.push_str(key);
             for (k, v) in fields {
                 flatten(k, v, depth + 1, out);
@@ -242,7 +279,8 @@ mod tests {
     fn what_cannot_be_read_is_ignored_not_trusted() {
         let info = json!({"securityRepoStatus": {"scansDone": true, "filesWithIssues": [1, null, [], {"x": 1}]}});
         let s = read(&info, FILES);
-        assert_eq!((s.scan, s.findings.len()), (HubScan::Clean, 0));
+        // Not clean: what the entries say is not known.
+        assert_eq!((s.scan, s.findings.len()), (HubScan::Unavailable, 0));
         assert_eq!(
             read(&json!({"securityRepoStatus": 7}), FILES).scan,
             HubScan::NotAsked
