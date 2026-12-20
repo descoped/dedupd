@@ -57,8 +57,13 @@ pub struct Config {
     /// `"off"` stops dedupd from asking a virus scanner; anything else (and
     /// the default, `"auto"`) asks the one that answers.
     pub virus_scanner: Option<String>,
-    /// The socket of ClamAV's `clamd`, when it is not in a usual place.
+    /// The socket of a `clamd` the owner runs. dedupd then only asks that
+    /// one and does not start, stop or update anything of ClamAV.
     pub clamd_socket: Option<PathBuf>,
+    /// The folder that holds ClamAV's `clamd` and `freshclam`, when they are
+    /// not in a usual place (Homebrew, MacPorts). dedupd runs them with
+    /// settings and signatures of its own, in its home folder.
+    pub clamav_dir: Option<PathBuf>,
 }
 
 /// One archive in `config.toml` (`[[archives]]`).
@@ -221,6 +226,11 @@ impl Config {
 
     pub fn clamd_socket(&self) -> Option<PathBuf> {
         self.clamd_socket.clone()
+    }
+
+    /// Where to look for ClamAV's programs before the usual places.
+    pub fn clamav_dirs(&self) -> Vec<PathBuf> {
+        self.clamav_dir.iter().cloned().collect()
     }
 
     /// `HF_ENDPOINT` is set for the login session only when asked for.

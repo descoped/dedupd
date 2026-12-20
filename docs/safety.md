@@ -99,11 +99,28 @@ Not built: the sign on rows in the Library, Discover and Favorites (only the job
 
 ## The virus scanner
 
-dedupd does not include a virus scanner and does not start or update one. When ClamAV's `clamd` runs on this Mac
-(`brew install clamav`, then `brew services start clamav`; ClamAV's own `freshclam` keeps its signatures up to
-date), dedupd asks it about the files that can hold code: scripts and other code files, pickle weights, archives
-and programs. GGUF and safetensors weights are data and are not sent. Nothing leaves the Mac: the file goes to the
-scanner on its local socket.
+dedupd does not include a virus scanner and installs none. When ClamAV is on this Mac (`brew install clamav`;
+MacPorts and Cisco's own package are looked for too), dedupd can use it to check downloaded code. The owner sets it
+up with one action, in the app (Daemon screen, **Virus scanner**, Set Up) or with `dedupd scanner update`; until
+then no file is scanned and nothing is said about scanning.
+
+- dedupd finds `clamd` and `freshclam` in the usual places, or in the folder `clamav_dir` of `config.toml` names. It
+  runs a program only when it is a plain file of the owner's or the system's that no one else can write to, and
+  when ClamAV says it is version 1.4 or newer. dedupd was tried with 1.5.
+- The set-up writes dedupd's own `clamd.conf` and `freshclam.conf` into `<home>/scanners/clamav` and fetches the
+  signatures (about 115 MB) into that folder with the owner's `freshclam`, from ClamAV's mirror,
+  `database.clamav.net`. The owner's own ClamAV settings, signatures and services (`brew services`) are never read,
+  changed or used, and nothing else is written outside dedupd's folder. The two copies of the signatures take
+  disk space twice.
+- `clamd` runs as a sidecar of the daemon, from the owner's program with dedupd's settings. It starts when a file
+  is to be scanned and stops after ten minutes without work, because ClamAV keeps all its signatures in memory
+  (about 1.7 GB while it runs). It listens on a Unix socket inside dedupd's folder, not on a port. The daemon
+  fetches newer signatures about once a day after the set-up, and Update Signatures does it at once. When the
+  daemon stops, so does `clamd`. Updating ClamAV itself is the owner's, with Homebrew.
+
+What is sent to the scanner is the files that can hold code: scripts and other code files, pickle weights, archives
+and programs. GGUF and safetensors weights are data and are not sent. The file goes to the scanner on its local
+socket, and a copy is made in dedupd's `tmp` folder for the length of the scan.
 
 - A file can only be scanned once it is stored, so the scan comes after the download and before the model is put
   into any app. A file the scanner knows as malware is a forbidden finding. The job stops as **Needs attention**
@@ -116,14 +133,18 @@ scanner on its local socket.
   newer signatures, calls it clean (a signature that was withdrawn). To clear one by hand, remove its entry from
   `scans.json`; the file is scanned again the next time it is looked at.
 - A scan that fails says nothing about the file and is tried again after 15 minutes. A file that is too large
-  for the scanner is not offered again for a week.
-- A file larger than the scanner takes is a caution ("was not scanned"), never a "clean".
-- With no scanner, nothing is said about scanning. The Daemon screen shows "None found", and no file is ever shown
-  as scanned or clean without a scanner and the date of its signatures. When the signatures are more than a week
-  old the screen says so.
-- Setting `virus_scanner = "off"` in `config.toml` stops dedupd from asking.
+  for the scanner (about 4 GB) is not offered again for a week, and is a caution ("was not scanned"), never a "clean".
+- With no scanner, nothing is said about scanning. The Daemon screen says none is installed, and no file is ever
+  shown as scanned or clean without a scanner and the date of its signatures. When the signatures are more than a
+  week old the screen says so.
+- Setting `virus_scanner = "off"` in `config.toml` stops dedupd from asking. `clamd_socket` names the socket of a
+  `clamd` the owner runs; it is then asked and never started, stopped or updated by dedupd, and nothing is set up.
 
-The ClamAV client is tested against a stand-in that speaks `clamd`'s protocol; it has not yet been tried against a real `clamd`.
+The finding, the set-up, the start and the stop are tested with stand-in programs, and with a real ClamAV 1.5.5
+end to end: signatures from the mirror, a start, a file with the standard antivirus test string found, a clean file
+passed, a stop. That run used Cisco's package from a scratch folder, not Homebrew's build; a Homebrew install and
+other versions are untried. The set-up has not been run from a release build of the app. No other scanner is
+supported yet.
 
 Signature scanning finds known malware. It does not find a new one, and it does not find anything in weights. It is
 one more check beside the others on this page, and Hugging Face runs its own scans on its side.

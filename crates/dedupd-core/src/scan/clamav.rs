@@ -1,20 +1,26 @@
 //! ClamAV, through the socket of its `clamd` daemon.
 //!
-//! `clamd` keeps ClamAV's signatures in memory and answers on a Unix
-//! socket; `freshclam`, which the owner runs, keeps the signatures new.
-//! dedupd only talks to the socket: `PING` to see that it answers, `VERSION`
-//! for the date of the signatures, and `INSTREAM` to send one file in
-//! chunks. Every command is null-terminated (`z`), and a reply is read to
-//! its end or to a small limit, whatever the other side sends.
+//! The `clamd` is the owner's ClamAV run with settings and signatures of
+//! dedupd's own (`scan::engine`, in a folder of dedupd's home), which dedupd
+//! starts, stops and keeps up to date once the owner has set it up; or, when
+//! the owner names a socket in `config.toml` (`clamd_socket`), the `clamd`
+//! on that socket, which dedupd only talks to. A `clamd` that happens to be
+//! running on the Mac is not looked for and not used.
+//!
+//! dedupd talks to the socket: `PING` to see that it answers, `VERSION` for
+//! the date of the signatures, and `INSTREAM` to send one file in chunks.
+//! Every command is null-terminated (`z`), and a reply is read to its end
+//! or to a small limit, whatever the other side sends.
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use dedupd_api::audit::{ScannerInfo, ScannerState};
 
+use super::engine::Engines;
 use super::{ScanError, Scanner, Verdict};
 
 /// Signatures older than this are shown as stale.
@@ -31,33 +37,52 @@ const REPLY_MAX: u64 = 64 * 1024;
 const NAME: &str = "ClamAV";
 
 pub struct ClamAv {
-    socket: Option<PathBuf>,
+    /// A socket the owner named.
+    named: Option<PathBuf>,
+    engines: Option<Arc<Engines>>,
     last: Mutex<Option<(Instant, ScannerInfo)>>,
+    /// When the engine last failed to start; no start is tried again for a
+    /// minute, so a pass over many files does not wait for each.
+    start_failed: Mutex<Option<Instant>>,
 }
 
 impl ClamAv {
-    /// `socket` is the one the owner named; without it the usual places
-    /// are tried.
-    pub fn new(socket: Option<PathBuf>) -> Self {
+    /// `named` is the socket the owner named, if any; `engines` is where
+    /// dedupd's own ClamAV lives. A named socket wins.
+    pub fn new(named: Option<PathBuf>, engines: Option<Arc<Engines>>) -> Self {
         Self {
-            socket,
+            named,
+            engines,
             last: Mutex::new(None),
+            start_failed: Mutex::new(None),
+        }
+    }
+
+    /// The engine of dedupd's own, when it is installed and no socket is
+    /// named.
+    fn own(&self) -> Option<&Arc<Engines>> {
+        self.engines
+            .as_ref()
+            .filter(|e| self.named.is_none() && e.usable())
+    }
+
+    /// The socket to ask, if there is one to ask.
+    fn socket(&self) -> Option<PathBuf> {
+        match (&self.named, self.own()) {
+            (Some(path), _) => Some(path.clone()),
+            (None, Some(engines)) => Some(engines.layout().socket()),
+            (None, None) => None,
         }
     }
 
     fn connect(&self, reply_within: Duration) -> io::Result<UnixStream> {
-        let mut last = io::Error::new(io::ErrorKind::NotFound, "no clamd socket");
-        for path in candidates(self.socket.as_deref()) {
-            match UnixStream::connect(&path) {
-                Ok(stream) => {
-                    stream.set_read_timeout(Some(reply_within))?;
-                    stream.set_write_timeout(Some(Duration::from_secs(60)))?;
-                    return Ok(stream);
-                }
-                Err(e) => last = e,
-            }
-        }
-        Err(last)
+        let path = self
+            .socket()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no scanner is installed"))?;
+        let stream = UnixStream::connect(&path)?;
+        stream.set_read_timeout(Some(reply_within))?;
+        stream.set_write_timeout(Some(Duration::from_secs(60)))?;
+        Ok(stream)
     }
 
     fn ask(&self, command: &str) -> io::Result<String> {
@@ -69,74 +94,48 @@ impl ClamAv {
     }
 
     fn look_now(&self) -> ScannerInfo {
-        let absent = ScannerInfo {
+        let info = |state, signatures_at| ScannerInfo {
             name: NAME.to_string(),
-            state: ScannerState::Absent,
-            signatures_at: None,
+            state,
+            signatures_at,
         };
-        match self.ask("PING") {
-            Ok(pong) if pong == "PONG" => {}
-            _ => return absent,
+        let answers = self.socket().is_some() && matches!(self.ask("PING").as_deref(), Ok("PONG"));
+        if !answers {
+            // Dedupd's own engine, installed and with signatures, starts
+            // when a file is to be scanned.
+            if let Some(engines) = self.own()
+                && let Some(at) = engines.signatures_at()
+            {
+                return info(ScannerState::Idle, Some(at));
+            }
+            return info(ScannerState::Absent, None);
         }
         let at = self.ask("VERSION").ok().as_deref().and_then(signatures_at);
         let stale = at.is_some_and(|at| now() - at > STALE_AFTER);
-        ScannerInfo {
-            name: NAME.to_string(),
-            state: if stale {
+        info(
+            if stale {
                 ScannerState::Stale
             } else {
                 ScannerState::Ready
             },
-            signatures_at: at,
-        }
+            at,
+        )
     }
+}
+
+/// One command to a `clamd` socket, and its reply. Blocking.
+pub(super) fn command(socket: &Path, command: &str, within: Duration) -> io::Result<String> {
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(within))?;
+    stream.set_write_timeout(Some(within))?;
+    stream.write_all(format!("z{command}\0").as_bytes())?;
+    read_reply(&mut stream)
 }
 
 fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
-}
-
-/// The sockets to try: the owner's alone when one is named, otherwise the
-/// ones `clamd.conf` names and the places the usual installs use.
-fn candidates(configured: Option<&Path>) -> Vec<PathBuf> {
-    // A socket the owner named is the only one tried.
-    if let Some(path) = configured {
-        return vec![path.to_path_buf()];
-    }
-    let mut list: Vec<PathBuf> = Vec::new();
-    for conf in [
-        "/opt/homebrew/etc/clamav/clamd.conf",
-        "/usr/local/etc/clamav/clamd.conf",
-        "/etc/clamav/clamd.conf",
-    ] {
-        if let Ok(text) = std::fs::read_to_string(conf)
-            && let Some(socket) = local_socket(&text)
-        {
-            list.push(socket);
-        }
-    }
-    for path in [
-        "/opt/homebrew/var/run/clamav/clamd.sock",
-        "/usr/local/var/run/clamav/clamd.sock",
-        "/var/run/clamav/clamd.ctl",
-        "/run/clamav/clamd.ctl",
-        "/tmp/clamd.socket",
-    ] {
-        list.push(PathBuf::from(path));
-    }
-    list
-}
-
-/// The `LocalSocket` line of a `clamd.conf`.
-fn local_socket(conf: &str) -> Option<PathBuf> {
-    conf.lines().find_map(|line| {
-        let line = line.trim();
-        let rest = line.strip_prefix("LocalSocket")?;
-        let path = rest.strip_prefix(char::is_whitespace)?.trim();
-        (!path.is_empty() && !line.starts_with('#')).then(|| PathBuf::from(path))
-    })
 }
 
 /// A reply, without its end mark, read to at most [`REPLY_MAX`] bytes.
@@ -181,7 +180,7 @@ fn signatures_at(version: &str) -> Option<i64> {
 }
 
 /// Days since 1970-01-01 of a date in the proleptic Gregorian calendar.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub(super) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -230,7 +229,36 @@ impl Scanner for ClamAv {
         info
     }
 
+    fn prepare(&self, wait: Duration) -> ScannerInfo {
+        // What the engine does now is asked of it, not of the cached status.
+        if let Some(engines) = self.own()
+            && !engines.answers()
+        {
+            let mut failed = self
+                .start_failed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if failed.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
+                *failed = match engines.ensure_running(wait) {
+                    Ok(()) => None,
+                    Err(e) => {
+                        eprintln!("dedupd: starting {NAME}: {e:#}");
+                        Some(Instant::now())
+                    }
+                };
+            }
+        }
+        *self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        self.info()
+    }
+
     fn scan(&self, path: &Path) -> Result<Verdict, ScanError> {
+        if let Some(engines) = self.own() {
+            engines.touch();
+        }
         let failed = |e: io::Error| ScanError::Failed(e.to_string());
         let mut file = std::fs::File::open(path).map_err(failed)?;
         let mut stream = self.connect(SCAN_WITHIN).map_err(failed)?;
@@ -306,15 +334,6 @@ mod tests {
         }
     }
     impl Eq for ScanError {}
-    #[test]
-    fn the_socket_is_read_from_a_clamd_conf() {
-        let conf =
-            "# LocalSocket /no\nUser clamav\nLocalSocket /opt/x/clamd.sock\nTCPSocket 3310\n";
-        assert_eq!(local_socket(conf), Some(PathBuf::from("/opt/x/clamd.sock")));
-        assert_eq!(local_socket("LocalSocketGroup staff"), None);
-        assert_eq!(local_socket("#LocalSocket /a"), None);
-    }
-
     #[test]
     fn a_reply_is_cut_at_its_end_mark_and_at_a_limit() {
         let mut r = &b"PONG\0junk"[..];

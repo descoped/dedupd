@@ -86,6 +86,12 @@ protocol DaemonClient: Sendable {
     func setStores(_ stores: [ArchiveEntry], at address: String) async throws -> DaemonSettings
     func logTail(lines: UInt32, at address: String) async throws -> LogTail
     func restart(at address: String) async throws
+    /// The virus scanner: found on this Mac or not, set up or not, and what
+    /// is being done to it. Looks for ClamAV again.
+    func scannerEngines(at address: String) async throws -> ScannerEngines
+    /// Start fetching signatures (the first time sets the scanner up); it
+    /// runs in the daemon.
+    func scannerUpdate(engine: String, at address: String) async throws
 
     /// The key the daemon holds to check the owner's agreement to a model the
     /// safety check forbids.
@@ -285,6 +291,14 @@ struct LiveDaemonClient: DaemonClient {
 
     func restart(at address: String) async throws {
         try await Self.blocking { try DedupdClient.restart(daemon: daemon(address)) }
+    }
+
+    func scannerEngines(at address: String) async throws -> ScannerEngines {
+        try await Self.blocking { try DedupdClient.scannerEngines(daemon: daemon(address)) }
+    }
+
+    func scannerUpdate(engine: String, at address: String) async throws {
+        try await Self.blocking { try DedupdClient.scannerUpdate(daemon: daemon(address), engine: engine) }
     }
 
     func overrideKey(at address: String) async throws -> OverrideKey {

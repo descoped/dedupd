@@ -259,13 +259,17 @@ extension ScannerInfo {
         case .off:
             return "Switched off in config.toml."
         case .absent:
-            return "None found. Install ClamAV (brew install clamav) and start its clamd to have downloaded code checked."
+            return "None set up. ClamAV, once you have installed it, can have downloaded code checked (see below)."
+        case .idle:
+            let name = name.isEmpty ? "A scanner" : name
+            guard let at = signaturesAt else { return "\(name) is installed and starts when a file needs it." }
+            return "\(name) starts when a file needs it; its signatures are from \(TimeFormat.full(TimeFormat.date(epoch: at)))."
         case .ready, .stale:
             let name = name.isEmpty ? "A scanner" : name
             guard let at = signaturesAt else { return "\(name) answers." }
             let date = TimeFormat.full(TimeFormat.date(epoch: at))
             return state == .stale
-                ? "\(name) answers, but its signatures are from \(date), more than a week old. Run freshclam."
+                ? "\(name) answers, but its signatures are from \(date), more than a week old. Update them below."
                 : "\(name) answers; its signatures are from \(date)."
         }
     }

@@ -15,6 +15,10 @@ enum FixtureScenario: String, CaseIterable, Sendable {
     /// The running daemon with a download that the audit refused before it
     /// fetched any weights.
     case refusedDownload
+    /// The running daemon in the middle of fetching signatures for ClamAV.
+    case fetchingSignatures
+    /// The running daemon on a Mac with no ClamAV.
+    case noClamAV
     /// No daemon answers.
     case notRunning
 }
@@ -47,6 +51,11 @@ actor FixtureDaemonClient: DaemonClient {
     /// The stores, the one in dedupd's home first.
     var stores = FixtureData.stores
     var library: UInt64 = 1
+    /// ClamAV: on this Mac or not, the date of the signatures dedupd fetched
+    /// for it (none before the set-up), and what is being done to it.
+    var scannerFound = true
+    var scannerSignatures: Int64?
+    var scannerWorkNow: EngineWork?
     /// The owner's public key as the daemon would hold it, and the requests
     /// it has made that nobody has signed yet.
     var enrolledKey: String?
@@ -55,6 +64,10 @@ actor FixtureDaemonClient: DaemonClient {
 
     init(scenario: FixtureScenario) {
         self.scenario = scenario
+        scannerFound = scenario != .noClamAV
+        if scenario == .fetchingSignatures {
+            scannerWorkNow = EngineWork(engine: "clamav", running: true, failed: nil)
+        }
         jobs = switch scenario {
         case .downloading: FixtureData.jobs
         case .stoppedActivation: [FixtureData.stoppedActivation]
@@ -137,7 +150,9 @@ actor FixtureDaemonClient: DaemonClient {
     }
 
     private func event() -> DaemonEvent {
-        DaemonEvent(seq: seq, library: library, checking: false, moving: moving, downloads: downloads())
+        DaemonEvent(
+            seq: seq, library: library, checking: false, moving: moving, scanner: scannerWorkNow, downloads: downloads()
+        )
     }
 
     private func downloads() -> Downloads {
@@ -173,7 +188,8 @@ actor FixtureDaemonClient: DaemonClient {
     func status(at address: String) async throws -> DaemonStatus {
         try await answering(address)
         return FixtureData.status(
-            jobs: jobs, library: models, cleaned: cleaned, offloaded: offloaded, archives: archives, stores: stores
+            jobs: jobs, library: models, cleaned: cleaned, offloaded: offloaded, archives: archives, stores: stores,
+            scanner: scannerInfo
         )
     }
 

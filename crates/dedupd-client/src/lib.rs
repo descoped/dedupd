@@ -25,6 +25,7 @@ use dedupd_api::moves::{
     ArchivePlan, DeleteBody, DeletePlan, GcBody, GcPlan, ModelMove, MoveBody, RestorePlan,
     UnplaceBody, UnplacePlan,
 };
+use dedupd_api::scanner::{EngineBody, ScannerEngines};
 use dedupd_api::url::{encode_component, encode_path};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -647,6 +648,22 @@ pub fn consent_request(daemon: Daemon, id: i64) -> Result<ConsentRequest, Client
 #[uniffi::export]
 pub fn consent_give(daemon: Daemon, id: i64, given: ConsentGiven) -> Result<(), ClientError> {
     post::<JobRef>(&daemon, &format!("downloads/{id}/override"), &given, QUICK).map(|_| ())
+}
+
+/// The virus scanner: whether ClamAV is on this Mac, whether dedupd has set
+/// it up, and whether signatures are being fetched. Looks for the programs
+/// again, so what the owner just installed shows.
+#[uniffi::export]
+pub fn scanner_engines(daemon: Daemon) -> Result<ScannerEngines, ClientError> {
+    get(&daemon, "scanner", QUICK)
+}
+
+/// Start fetching signatures for the scanner (`clamav`) with the owner's
+/// `freshclam`. The first time this sets it up. It runs in the background;
+/// the event stream and `scanner_engines` tell when it ends.
+#[uniffi::export]
+pub fn scanner_update(daemon: Daemon, engine: String) -> Result<(), ClientError> {
+    post::<Started>(&daemon, "scanner/update", &EngineBody { engine }, QUICK).map(|_| ())
 }
 
 /// Have the daemon stop and start again, which makes it read its settings.

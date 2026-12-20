@@ -504,6 +504,16 @@ RustBuffer uniffi_dedupd_client_fn_func_restore_plan(RustBuffer daemon, RustBuff
 RustBuffer uniffi_dedupd_client_fn_func_scan(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SCANNER_ENGINES
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SCANNER_ENGINES
+RustBuffer uniffi_dedupd_client_fn_func_scanner_engines(RustBuffer daemon, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SCANNER_UPDATE
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SCANNER_UPDATE
+void uniffi_dedupd_client_fn_func_scanner_update(RustBuffer daemon, RustBuffer engine, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SEARCH
 RustBuffer uniffi_dedupd_client_fn_func_search(RustBuffer daemon, RustBuffer query, RustCallStatus *_Nonnull out_status
@@ -1025,6 +1035,18 @@ uint16_t uniffi_dedupd_client_checksum_func_restore_plan(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_SCAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_SCAN
 uint16_t uniffi_dedupd_client_checksum_func_scan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_SCANNER_ENGINES
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_SCANNER_ENGINES
+uint16_t uniffi_dedupd_client_checksum_func_scanner_engines(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_SCANNER_UPDATE
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_SCANNER_UPDATE
+uint16_t uniffi_dedupd_client_checksum_func_scanner_update(void
     
 );
 #endif

@@ -382,6 +382,9 @@ pub struct DaemonEvent {
     pub checking: bool,
     /// The archive or restore of one model that is running, or the last one.
     pub moving: Option<ModelMove>,
+    /// The install, update or removal of a scanning engine that runs, or the
+    /// last one.
+    pub scanner: Option<crate::scanner::EngineWork>,
     pub downloads: Downloads,
 }
 

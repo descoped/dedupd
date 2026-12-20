@@ -1,20 +1,26 @@
-//! A virus scanner on this Mac, as one more source of findings.
+//! A virus scanner, as one more source of findings.
 //!
-//! dedupd does not bring a scanner and does not run one. When the owner has
-//! installed one (ClamAV, whose `clamd` is a daemon of its own) and it
-//! answers on its socket, the files that can hold code are sent to it after
-//! they are stored and before the model is put into any app; a file it
-//! knows as malware is a forbidden finding, like any other. The scanner's
-//! signatures change after a download, so each result is kept with the date
-//! of the signatures that made it, and a daemon pass scans again what an
-//! older set of signatures called clean. With no scanner, nothing is said
-//! about scanning: no result is ever "clean" without a scanner and a date.
+//! The scanner is an engine dedupd carries for itself (`engine`): the owner
+//! installs it from the app or the command line into a folder of dedupd's
+//! home, and dedupd runs it as a sidecar of the daemon and keeps its
+//! signatures new. Nothing is installed on the Mac outside that folder, and
+//! a scanner installed by other means is neither looked for nor used (a
+//! `clamd` the owner names in `config.toml` is the one exception: it is
+//! asked, never started or updated). The files that can hold code are sent
+//! to it after they are stored and before the model is put into any app; a
+//! file it knows as malware is a forbidden finding, like any other. The
+//! scanner's signatures change after a download, so each result is kept
+//! with the date of the signatures that made it, and a daemon pass scans
+//! again what an older set of signatures called clean. With no scanner,
+//! nothing is said about scanning: no result is ever "clean" without a
+//! scanner and a date.
 //!
 //! Only files that can hold code are sent: the names `audit::listing` calls
 //! code, pickle weights, archives and programs. GGUF and safetensors
 //! weights are data, and a scanner has no signatures for them.
 
 pub mod clamav;
+pub mod engine;
 mod records;
 
 use std::path::Path;
@@ -31,7 +37,7 @@ pub use records::{Outcome, Record, Records};
 
 /// Files larger than this are not sent to a scanner (reading them takes
 /// longer than a person waits, and no scanner has a limit this high).
-pub const MAX_FILE: u64 = 4 << 30;
+pub const MAX_FILE: u64 = 4000 << 20;
 
 /// What a scanner said about one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,9 +63,18 @@ pub trait Scanner: Send + Sync {
     fn name(&self) -> &str;
     /// Whether it answers now, and how old its signatures are.
     fn info(&self) -> ScannerInfo;
+    /// Bring the scanner up if it can be and is not, waiting at most `wait`,
+    /// and say how it stands. For a scanner that is always up, `info`.
+    /// Blocking.
+    fn prepare(&self, _wait: std::time::Duration) -> ScannerInfo {
+        self.info()
+    }
     /// What it says about the file at `path`.
     fn scan(&self, path: &Path) -> Result<Verdict, ScanError>;
 }
+
+/// How long a scan waits for an engine that has to start.
+pub const START_WAIT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// No scanner: switched off in `config.toml`.
 pub struct Off;
@@ -81,9 +96,15 @@ impl Scanner for Off {
 }
 
 /// The scanner `config` asks for.
-pub fn from_config(config: &crate::config::Config) -> Arc<dyn Scanner> {
+pub fn from_config(
+    config: &crate::config::Config,
+    engines: &Arc<engine::Engines>,
+) -> Arc<dyn Scanner> {
     if config.scanner_enabled() {
-        Arc::new(clamav::ClamAv::new(config.clamd_socket()))
+        Arc::new(clamav::ClamAv::new(
+            config.clamd_socket(),
+            Some(engines.clone()),
+        ))
     } else {
         Arc::new(Off)
     }
@@ -171,13 +192,18 @@ pub fn look(
             .collect::<Vec<_>>()
     };
     let info = scanner.info();
-    if !matches!(info.state, ScannerState::Ready | ScannerState::Stale) {
+    if !usable(info.state) {
         return held_finding();
     }
     if let Some(record) = earlier
         && still_good(record, &info)
     {
         return finding(file, &record.outcome, size).into_iter().collect();
+    }
+    // An engine that is not running is started now that a file needs it.
+    let info = scanner.prepare(START_WAIT);
+    if !matches!(info.state, ScannerState::Ready | ScannerState::Stale) {
+        return held_finding();
     }
     let outcome = if size > MAX_FILE {
         Outcome::Skipped
@@ -257,7 +283,7 @@ pub const PASS_BYTES: u64 = 2 << 30;
 pub fn rescan(scanner: &dyn Scanner, db: &std::sync::Mutex<Db>, store: &Store) -> Result<Pass> {
     let info = scanner.info();
     let mut pass = Pass::default();
-    if !matches!(info.state, ScannerState::Ready | ScannerState::Stale) {
+    if !usable(info.state) {
         return Ok(pass);
     }
     let home = store.home();
@@ -311,6 +337,15 @@ pub fn rescan(scanner: &dyn Scanner, db: &std::sync::Mutex<Db>, store: &Store) -
         eprintln!("dedupd: tidying the scan results: {e:#}");
     }
     Ok(pass)
+}
+
+/// Whether a scanner in this state is one files can be sent to (an idle
+/// engine starts when the first one is).
+fn usable(state: ScannerState) -> bool {
+    matches!(
+        state,
+        ScannerState::Ready | ScannerState::Stale | ScannerState::Idle
+    )
 }
 
 /// The database, also after a panic elsewhere left its lock poisoned.

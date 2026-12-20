@@ -2329,9 +2329,12 @@ async fn control_api_answers_match_the_recorded_ones() {
     );
     ask["expires_at"] = json!(1_700_000_120);
 
+    let (_, scanner) = control(&fx, "GET", "scanner", None).await;
+
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/control");
     let update = std::env::var_os("DEDUPD_UPDATE_FIXTURES").is_some();
     for (name, body) in [
+        ("scanner.json", scanner),
         ("download-refused.json", stopped),
         ("override-key-none.json", key_before),
         ("override-key.json", key),
@@ -2996,4 +2999,98 @@ async fn a_file_the_listing_does_not_name_is_looked_at_before_it_is_relayed() {
         words.starts_with("Not downloaded: other.gguf has 64 bytes"),
         "{words}"
     );
+}
+
+#[tokio::test]
+async fn the_scanner_is_listed_and_a_fetch_of_signatures_is_started_in_the_background() {
+    let fx = fixture().await;
+    let (code, answer) = control(&fx, "GET", "scanner", None).await;
+    assert_eq!(code, 200, "{answer}");
+    assert_eq!(answer["off"], false);
+    assert_eq!(answer["own_socket"], false);
+    let clam = &answer["engines"][0];
+    // No ClamAV is looked for outside the fixture's own search list.
+    assert_eq!(
+        (
+            clam["id"].as_str(),
+            clam["found"].as_bool(),
+            clam["set_up"].as_bool()
+        ),
+        (Some("clamav"), Some(false), Some(false))
+    );
+    assert!(clam["problem"].as_str().unwrap().contains("not installed"));
+    assert!(answer["work"].is_null());
+
+    // A scanner that does not exist is not found, and the body is strict.
+    let (code, _) = control(
+        &fx,
+        "POST",
+        "scanner/update",
+        Some(json!({"engine": "nothing"})),
+    )
+    .await;
+    assert_eq!(code, 404);
+    let (code, _) = control(
+        &fx,
+        "POST",
+        "scanner/update",
+        Some(json!({"engine": "clamav", "x": 1})),
+    )
+    .await;
+    assert_eq!(code, 400);
+    // dedupd installs and removes nothing: those routes do not exist.
+    for action in ["install", "remove", "destroy"] {
+        let (code, _) = control(
+            &fx,
+            "POST",
+            &format!("scanner/{action}"),
+            Some(json!({"engine": "clamav"})),
+        )
+        .await;
+        assert_eq!(code, 404, "{action}");
+    }
+
+    // With no ClamAV the fetch is a piece of work that ends at once, saying
+    // why.
+    let (code, started) = control(
+        &fx,
+        "POST",
+        "scanner/update",
+        Some(json!({"engine": "clamav"})),
+    )
+    .await;
+    assert_eq!(
+        (code, &started["started"]),
+        (200, &json!(true)),
+        "{started}"
+    );
+    let mut last = Value::Null;
+    for _ in 0..50 {
+        let (_, now) = control(&fx, "GET", "scanner", None).await;
+        last = now["work"].clone();
+        if last["running"] == false {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(last["running"], false, "{last}");
+    assert!(
+        last["failed"].as_str().unwrap().contains("not installed"),
+        "{last}"
+    );
+    // The event stream carries it.
+    let event = {
+        use futures_util::StreamExt;
+        let resp = fx
+            .http
+            .get(format!("{}/dedupd/v1/events", fx.base))
+            .header(TOKEN_HEADER, fx.server.caller.value())
+            .send()
+            .await
+            .unwrap();
+        let chunk = resp.bytes_stream().next().await.unwrap().unwrap();
+        serde_json::from_slice::<Value>(&chunk).unwrap()
+    };
+    assert_eq!(event["scanner"]["running"], false, "{event}");
+    assert!(event["scanner"]["failed"].is_string(), "{event}");
 }

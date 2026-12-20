@@ -79,6 +79,8 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | `dedupd stop` / `dedupd start` | Stop the daemon until the next login, and start it again. `stop` and `uninstall` also take `HF_ENDPOINT` out of the login session when it names the daemon's address. |
 | `dedupd agent` | Whether the agent is installed and running. `--json` for scripts. |
 | `dedupd env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
+| `dedupd scanner status` | Whether ClamAV is on this Mac, whether dedupd has set it up, and the date of its signatures. |
+| `dedupd scanner update` | Fetch signatures with your ClamAV's `freshclam` into dedupd's own folder (`<home>/scanners/clamav`). The first time this sets ClamAV up for dedupd (about 115 MB); the daemon then does it about once a day. dedupd installs nothing. |
 
 When the daemon runs, `pull`, `activate`, `deactivate --apply`, `archive --apply`, `restore`, `delete --apply`,
 `forget --apply` and `gc --apply` are sent to it, so one process downloads and removes. Without a daemon the command does the work itself.
@@ -167,10 +169,13 @@ tight_up_to = 100
 max_connections = 8
 speed_limit = 0
 
-# Ask a virus scanner about downloaded code, when one answers (see the safety page). "auto" is the default;
-# "off" never asks. clamd_socket names the socket of ClamAV's clamd when it is not in a usual place.
+# Ask ClamAV about downloaded code once you have set it up (`dedupd scanner update`; see the safety page).
+# "auto" is the default; "off" never asks. clamav_dir names the folder that holds clamd and freshclam when
+# they are not where Homebrew or MacPorts put them. clamd_socket names a clamd you run yourself: dedupd then
+# asks that one and sets nothing up.
 virus_scanner = "auto"
-clamd_socket = "/opt/homebrew/var/run/clamav/clamd.sock"
+clamav_dir = "/path/to/clamav/bin"
+clamd_socket = "/path/to/clamd.sock"
 ```
 
 For gated repositories dedupd uses the same Hugging Face token as other tools: `HF_TOKEN`, or the token file written

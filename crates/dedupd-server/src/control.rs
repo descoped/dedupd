@@ -161,6 +161,7 @@ fn events(server: &Arc<Server>) -> Response {
     struct Feed {
         server: Arc<Server>,
         queue: tokio::sync::watch::Receiver<u64>,
+        scanner: tokio::sync::watch::Receiver<Option<dedupd_api::scanner::EngineWork>>,
         library: tokio::sync::watch::Receiver<u64>,
         moving: tokio::sync::watch::Receiver<Option<dedupd_api::moves::ModelMove>>,
         seq: u64,
@@ -168,6 +169,7 @@ fn events(server: &Arc<Server>) -> Response {
     let feed = Feed {
         server: server.clone(),
         queue: server.queue.subscribe(),
+        scanner: server.engine.engines.subscribe(),
         library: server.library_changes(),
         moving: server.moving.subscribe(),
         seq: 0,
@@ -179,6 +181,7 @@ fn events(server: &Arc<Server>) -> Response {
                 _ = feed.queue.changed() => {}
                 _ = feed.library.changed() => {}
                 _ = feed.moving.changed() => {}
+                _ = feed.scanner.changed() => {}
                 _ = tokio::time::sleep(HEARTBEAT) => {}
             }
             tokio::select! {
@@ -190,11 +193,13 @@ fn events(server: &Arc<Server>) -> Response {
         feed.queue.borrow_and_update();
         let library = *feed.library.borrow_and_update();
         let moving = feed.moving.borrow_and_update().clone();
+        let scanner = feed.scanner.borrow_and_update().clone();
         let event = DaemonEvent {
             seq: feed.seq,
             library,
             checking: held(&feed.server.check).running,
             moving,
+            scanner,
             downloads: feed.server.queue.downloads(),
         };
         // An event is plain data. Should it ever not be written, the stream
@@ -614,6 +619,16 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             }
             Err(refused) => *refused,
         },
+        (&Method::GET, ["scanner"]) => {
+            let server = server.clone();
+            answer(blocking(move || Ok(scanner_answer(&server))).await)
+        }
+        (&Method::POST, ["scanner", "update"]) => {
+            match body::<dedupd_api::scanner::EngineBody>(call) {
+                Ok(engine) => engine_work(server, engine.engine),
+                Err(refused) => *refused,
+            }
+        }
         (&Method::GET, ["verify"]) => ok(held(&server.check).clone()),
         (&Method::POST, ["verify"]) => {
             tokio::spawn(daemon::check_store(server.clone()));
@@ -838,4 +853,40 @@ fn restarting(what: &str) -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         format!("dedupd is restarting; {what}"),
     )
+}
+
+/// The scanner, what dedupd has set up for it and what is done to it.
+fn scanner_answer(server: &Server) -> dedupd_api::scanner::ScannerEngines {
+    let engines = &server.engine.engines;
+    dedupd_api::scanner::ScannerEngines {
+        off: !server.config.scanner_enabled(),
+        own_socket: server.config.clamd_socket().is_some(),
+        engines: engines.list(),
+        work: engines.work(),
+    }
+}
+
+/// Start fetching signatures in the background: the first time sets the
+/// scanner up. The event stream tells when it ends.
+fn engine_work(server: &Arc<Server>, id: String) -> Response {
+    let engines = server.engine.engines.clone();
+    if !engines.knows(&id) {
+        return error(
+            StatusCode::NOT_FOUND,
+            format!("there is no scanner called {id}"),
+        );
+    }
+    if engines.work().is_some_and(|w| w.running) {
+        return error(
+            StatusCode::CONFLICT,
+            "dedupd is already fetching signatures; try again when that has finished",
+        );
+    }
+    server.background(async move {
+        // The failure is on the work record the app shows; the log has it too.
+        if let Err(e) = engines.update().await {
+            eprintln!("dedupd: fetching signatures: {e:#}");
+        }
+    });
+    ok(Started { started: true })
 }

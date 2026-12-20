@@ -24,6 +24,7 @@ mod apps;
 mod launchd;
 mod lifecycle;
 mod maintenance;
+mod scanner;
 mod serve;
 
 #[derive(Parser)]
@@ -83,6 +84,11 @@ enum Command {
         /// Remove what is listed. Without this, nothing is removed
         #[arg(long)]
         apply: bool,
+    },
+    /// The virus scanner dedupd carries for itself: install, update, remove (nothing is installed outside dedupd's home)
+    Scanner {
+        #[command(subcommand)]
+        action: scanner::Action,
     },
     /// Move a model to the archive disk only: out of every app and off the internal disk
     Archive {
@@ -247,6 +253,10 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
     let endpoint = endpoint.unwrap_or_else(|| config.hf_endpoint().to_string());
     let token = Token::from_environment();
     let governor = Governor::new(config.max_connections(), config.speed_limit());
+    let engines = Arc::new(dedupd_core::scan::engine::Engines::new(
+        home.root().join("scanners"),
+        config.clamav_dirs(),
+    ));
     let engine = Engine {
         store: {
             let store = Store::open(&home)?;
@@ -265,7 +275,8 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         machines: dedupd_core::machine::probe().into_iter().collect(),
         fit_limits: Mutex::new(config.fit_limits()),
         governor,
-        scanner: dedupd_core::scan::from_config(&config),
+        scanner: dedupd_core::scan::from_config(&config, &engines),
+        engines,
     };
     Ok(Opened {
         home,
@@ -744,8 +755,11 @@ async fn main() -> Result<()> {
     }
     let endpoint_given = cli.endpoint.is_some();
     let o = open(cli.home, cli.endpoint)?;
+    // A scanning engine that this command started (a pull that scanned by
+    // itself, with no daemon) stops with it.
+    let engines = o.engine.engines.clone();
 
-    match cli.command {
+    let result: Result<()> = match cli.command {
         Command::Pull { model, jobs } => {
             let own = Own {
                 endpoint: endpoint_given,
@@ -766,6 +780,7 @@ async fn main() -> Result<()> {
         Command::Archive { repo, to, apply } => {
             lifecycle::cmd_archive(&o, &repo, to.as_deref(), apply)
         }
+        Command::Scanner { action } => scanner::cmd_scanner(&o, action).await,
         Command::Delete { repo, apply } => lifecycle::cmd_delete(&o, &repo, apply),
         Command::Restore { repo, to } => lifecycle::cmd_restore(&o, &repo, to.as_deref()),
         Command::Adopt {
@@ -790,7 +805,10 @@ async fn main() -> Result<()> {
         | Command::Stop { .. }
         | Command::Agent { .. } => unreachable!("handled before the store was opened"),
         Command::Env => serve::cmd_env(&o),
-    }
+    };
+    let stopping = tokio::task::spawn_blocking(move || engines.stop_all());
+    let _ = stopping.await;
+    result
 }
 
 #[cfg(test)]

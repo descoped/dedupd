@@ -1546,6 +1546,11 @@ public struct DaemonEvent: Equatable, Hashable {
      * The archive or restore of one model that is running, or the last one.
      */
     public var moving: ModelMove?
+    /**
+     * The install, update or removal of a scanning engine that runs, or the
+     * last one.
+     */
+    public var scanner: EngineWork?
     public var downloads: Downloads
 
     // Default memberwise initializers are never public by default, so we
@@ -1559,11 +1564,16 @@ public struct DaemonEvent: Equatable, Hashable {
          */checking: Bool, 
         /**
          * The archive or restore of one model that is running, or the last one.
-         */moving: ModelMove?, downloads: Downloads) {
+         */moving: ModelMove?, 
+        /**
+         * The install, update or removal of a scanning engine that runs, or the
+         * last one.
+         */scanner: EngineWork?, downloads: Downloads) {
         self.seq = seq
         self.library = library
         self.checking = checking
         self.moving = moving
+        self.scanner = scanner
         self.downloads = downloads
     }
 
@@ -1587,6 +1597,7 @@ public struct FfiConverterTypeDaemonEvent: FfiConverterRustBuffer {
                 library: FfiConverterUInt64.read(from: &buf), 
                 checking: FfiConverterBool.read(from: &buf), 
                 moving: FfiConverterOptionTypeModelMove.read(from: &buf), 
+                scanner: FfiConverterOptionTypeEngineWork.read(from: &buf), 
                 downloads: FfiConverterTypeDownloads.read(from: &buf)
         )
     }
@@ -1596,6 +1607,7 @@ public struct FfiConverterTypeDaemonEvent: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.library, into: &buf)
         FfiConverterBool.write(value.checking, into: &buf)
         FfiConverterOptionTypeModelMove.write(value.moving, into: &buf)
+        FfiConverterOptionTypeEngineWork.write(value.scanner, into: &buf)
         FfiConverterTypeDownloads.write(value.downloads, into: &buf)
     }
 }
@@ -2399,6 +2411,73 @@ public func FfiConverterTypeDownloads_lift(_ buf: RustBuffer) throws -> Download
 #endif
 public func FfiConverterTypeDownloads_lower(_ value: Downloads) -> RustBuffer {
     return FfiConverterTypeDownloads.lower(value)
+}
+
+
+/**
+ * What dedupd is doing to the scanner: fetching its signatures.
+ */
+public struct EngineWork: Equatable, Hashable {
+    public var engine: String
+    public var running: Bool
+    /**
+     * Why it stopped, in a sentence, when it did not finish.
+     */
+    public var failed: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(engine: String, running: Bool, 
+        /**
+         * Why it stopped, in a sentence, when it did not finish.
+         */failed: String?) {
+        self.engine = engine
+        self.running = running
+        self.failed = failed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EngineWork: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEngineWork: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EngineWork {
+        return
+            try EngineWork(
+                engine: FfiConverterString.read(from: &buf), 
+                running: FfiConverterBool.read(from: &buf), 
+                failed: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EngineWork, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.engine, into: &buf)
+        FfiConverterBool.write(value.running, into: &buf)
+        FfiConverterOptionString.write(value.failed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEngineWork_lift(_ buf: RustBuffer) throws -> EngineWork {
+    return try FfiConverterTypeEngineWork.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEngineWork_lower(_ value: EngineWork) -> RustBuffer {
+    return FfiConverterTypeEngineWork.lower(value)
 }
 
 
@@ -5971,9 +6050,267 @@ public func FfiConverterTypeScanResult_lower(_ value: ScanResult) -> RustBuffer 
 
 
 /**
- * The virus scanner on this Mac, as the status shows it. dedupd does not
- * bring one and does not update one: the owner installs it and its own
- * updater keeps its signatures.
+ * One scanner.
+ */
+public struct ScannerEngine: Equatable, Hashable {
+    /**
+     * `clamav`.
+     */
+    public var id: String
+    /**
+     * `ClamAV`.
+     */
+    public var name: String
+    /**
+     * What it is, in a sentence.
+     */
+    public var about: String
+    /**
+     * Its programs are on this Mac and can be used.
+     */
+    public var found: Bool
+    /**
+     * The version of the programs found.
+     */
+    public var version: String?
+    /**
+     * The folder they were found in.
+     */
+    public var location: String?
+    /**
+     * Why what was found cannot be used (too old, not safe to run), or that
+     * nothing was found, in a sentence the owner can act on.
+     */
+    public var problem: String?
+    /**
+     * dedupd has fetched signatures for it, so it can be started.
+     */
+    public var setUp: Bool
+    /**
+     * About how much the first fetch of signatures downloads, in bytes.
+     */
+    public var signaturesBytes: UInt64
+    /**
+     * Its process is up now (it starts when a file is to be scanned and
+     * stops when it has been idle for a while).
+     */
+    public var running: Bool
+    /**
+     * The date of its signatures, seconds since 1970, when it has some.
+     */
+    public var signaturesAt: Int64?
+    /**
+     * Memory it uses while it runs, in bytes, as far as dedupd knows.
+     */
+    public var memoryBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `clamav`.
+         */id: String, 
+        /**
+         * `ClamAV`.
+         */name: String, 
+        /**
+         * What it is, in a sentence.
+         */about: String, 
+        /**
+         * Its programs are on this Mac and can be used.
+         */found: Bool, 
+        /**
+         * The version of the programs found.
+         */version: String?, 
+        /**
+         * The folder they were found in.
+         */location: String?, 
+        /**
+         * Why what was found cannot be used (too old, not safe to run), or that
+         * nothing was found, in a sentence the owner can act on.
+         */problem: String?, 
+        /**
+         * dedupd has fetched signatures for it, so it can be started.
+         */setUp: Bool, 
+        /**
+         * About how much the first fetch of signatures downloads, in bytes.
+         */signaturesBytes: UInt64, 
+        /**
+         * Its process is up now (it starts when a file is to be scanned and
+         * stops when it has been idle for a while).
+         */running: Bool, 
+        /**
+         * The date of its signatures, seconds since 1970, when it has some.
+         */signaturesAt: Int64?, 
+        /**
+         * Memory it uses while it runs, in bytes, as far as dedupd knows.
+         */memoryBytes: UInt64) {
+        self.id = id
+        self.name = name
+        self.about = about
+        self.found = found
+        self.version = version
+        self.location = location
+        self.problem = problem
+        self.setUp = setUp
+        self.signaturesBytes = signaturesBytes
+        self.running = running
+        self.signaturesAt = signaturesAt
+        self.memoryBytes = memoryBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ScannerEngine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScannerEngine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScannerEngine {
+        return
+            try ScannerEngine(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                about: FfiConverterString.read(from: &buf), 
+                found: FfiConverterBool.read(from: &buf), 
+                version: FfiConverterOptionString.read(from: &buf), 
+                location: FfiConverterOptionString.read(from: &buf), 
+                problem: FfiConverterOptionString.read(from: &buf), 
+                setUp: FfiConverterBool.read(from: &buf), 
+                signaturesBytes: FfiConverterUInt64.read(from: &buf), 
+                running: FfiConverterBool.read(from: &buf), 
+                signaturesAt: FfiConverterOptionInt64.read(from: &buf), 
+                memoryBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ScannerEngine, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.about, into: &buf)
+        FfiConverterBool.write(value.found, into: &buf)
+        FfiConverterOptionString.write(value.version, into: &buf)
+        FfiConverterOptionString.write(value.location, into: &buf)
+        FfiConverterOptionString.write(value.problem, into: &buf)
+        FfiConverterBool.write(value.setUp, into: &buf)
+        FfiConverterUInt64.write(value.signaturesBytes, into: &buf)
+        FfiConverterBool.write(value.running, into: &buf)
+        FfiConverterOptionInt64.write(value.signaturesAt, into: &buf)
+        FfiConverterUInt64.write(value.memoryBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerEngine_lift(_ buf: RustBuffer) throws -> ScannerEngine {
+    return try FfiConverterTypeScannerEngine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerEngine_lower(_ value: ScannerEngine) -> RustBuffer {
+    return FfiConverterTypeScannerEngine.lower(value)
+}
+
+
+/**
+ * The answer of `GET scanner`.
+ */
+public struct ScannerEngines: Equatable, Hashable {
+    /**
+     * `virus_scanner = "off"` in `config.toml`.
+     */
+    public var off: Bool
+    /**
+     * `clamd_socket` in `config.toml` names a `clamd` the owner runs; dedupd
+     * then uses that one and sets nothing up.
+     */
+    public var ownSocket: Bool
+    public var engines: [ScannerEngine]
+    /**
+     * What is being done, or was done last.
+     */
+    public var work: EngineWork?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `virus_scanner = "off"` in `config.toml`.
+         */off: Bool, 
+        /**
+         * `clamd_socket` in `config.toml` names a `clamd` the owner runs; dedupd
+         * then uses that one and sets nothing up.
+         */ownSocket: Bool, engines: [ScannerEngine], 
+        /**
+         * What is being done, or was done last.
+         */work: EngineWork?) {
+        self.off = off
+        self.ownSocket = ownSocket
+        self.engines = engines
+        self.work = work
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ScannerEngines: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScannerEngines: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScannerEngines {
+        return
+            try ScannerEngines(
+                off: FfiConverterBool.read(from: &buf), 
+                ownSocket: FfiConverterBool.read(from: &buf), 
+                engines: FfiConverterSequenceTypeScannerEngine.read(from: &buf), 
+                work: FfiConverterOptionTypeEngineWork.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ScannerEngines, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.off, into: &buf)
+        FfiConverterBool.write(value.ownSocket, into: &buf)
+        FfiConverterSequenceTypeScannerEngine.write(value.engines, into: &buf)
+        FfiConverterOptionTypeEngineWork.write(value.work, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerEngines_lift(_ buf: RustBuffer) throws -> ScannerEngines {
+    return try FfiConverterTypeScannerEngines.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerEngines_lower(_ value: ScannerEngines) -> RustBuffer {
+    return FfiConverterTypeScannerEngines.lower(value)
+}
+
+
+/**
+ * The virus scanner, as the status shows it: the engine dedupd carries
+ * when the owner has installed it (`scanner` in the control API), else one
+ * named in `config.toml`.
  */
 public struct ScannerInfo: Equatable, Hashable {
     /**
@@ -8879,9 +9216,15 @@ public enum ScannerState: Equatable, Hashable, CaseIterable {
      */
     case off
     /**
-     * None answers on its socket. Nothing is said about scanning.
+     * No engine is installed (or one named in `config.toml` does not
+     * answer). Nothing is said about scanning.
      */
     case absent
+    /**
+     * dedupd's own engine is installed and not running now: it starts when
+     * a file is to be scanned, and stops after a while without work.
+     */
+    case idle
     /**
      * It answers and its signatures are recent.
      */
@@ -8915,9 +9258,11 @@ public struct FfiConverterTypeScannerState: FfiConverterRustBuffer {
         
         case 2: return .absent
         
-        case 3: return .ready
+        case 3: return .idle
         
-        case 4: return .stale
+        case 4: return .ready
+        
+        case 5: return .stale
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8935,12 +9280,16 @@ public struct FfiConverterTypeScannerState: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .ready:
+        case .idle:
             writeInt(&buf, Int32(3))
         
         
-        case .stale:
+        case .ready:
             writeInt(&buf, Int32(4))
+        
+        
+        case .stale:
+            writeInt(&buf, Int32(5))
         
         }
     }
@@ -9720,6 +10069,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeEngineWork: FfiConverterRustBuffer {
+    typealias SwiftType = EngineWork?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeEngineWork.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeEngineWork.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMachine: FfiConverterRustBuffer {
     typealias SwiftType = Machine?
 
@@ -10457,6 +10830,31 @@ fileprivate struct FfiConverterSequenceTypeRevisionFile: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRevisionFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeScannerEngine: FfiConverterRustBuffer {
+    typealias SwiftType = [ScannerEngine]
+
+    public static func write(_ value: [ScannerEngine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeScannerEngine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ScannerEngine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ScannerEngine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeScannerEngine.read(from: &buf))
         }
         return seq
     }
