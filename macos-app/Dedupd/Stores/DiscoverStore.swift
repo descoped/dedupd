@@ -3,9 +3,10 @@ import Foundation
 import Observation
 
 /// The orders Hugging Face can list models in, as the daemon knows them.
-extension SearchSort: @retroactive CaseIterable, @retroactive Identifiable {
-    /// In the order the menu lists them.
-    public static let allCases: [SearchSort] = [.trending, .downloads, .likes, .modified, .created]
+extension SearchSort: @retroactive Identifiable {
+    /// In the order the menu lists them. (`allCases` is the generated enum's
+    /// own order, which is the daemon's.)
+    static let menuOrder: [SearchSort] = [.trending, .downloads, .likes, .modified, .created]
 
     public var id: Self { self }
 

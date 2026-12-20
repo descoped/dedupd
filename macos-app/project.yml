@@ -15,7 +15,7 @@ packages:
   # owner's yes. Pinned to one version; Renovate offers newer ones.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.10.1
+    exactVersion: 2.11.0
 settings:
   base:
     SWIFT_VERSION: "6.0"

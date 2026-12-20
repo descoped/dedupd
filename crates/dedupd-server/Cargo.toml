@@ -14,7 +14,7 @@ dedupd-core = { version = "0.7.0", path = "../dedupd-core" }
 futures-util = "0.3.34"
 hex = "0.4.3"
 http-body-util = "0.1"
-notify = "8"
+notify = "9"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream", "http2"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
