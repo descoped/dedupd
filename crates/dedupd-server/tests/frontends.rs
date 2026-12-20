@@ -3002,24 +3002,30 @@ async fn a_file_the_listing_does_not_name_is_looked_at_before_it_is_relayed() {
 }
 
 #[tokio::test]
-async fn the_scanning_engines_are_listed_and_work_on_one_is_started_in_the_background() {
+async fn the_scanner_is_listed_and_a_fetch_of_signatures_is_started_in_the_background() {
     let fx = fixture().await;
     let (code, answer) = control(&fx, "GET", "scanner", None).await;
     assert_eq!(code, 200, "{answer}");
     assert_eq!(answer["off"], false);
+    assert_eq!(answer["own_socket"], false);
     let clam = &answer["engines"][0];
+    // No ClamAV is looked for outside the fixture's own search list.
     assert_eq!(
-        (clam["id"].as_str(), clam["installed"].as_bool()),
-        (Some("clamav"), Some(false))
+        (
+            clam["id"].as_str(),
+            clam["found"].as_bool(),
+            clam["set_up"].as_bool()
+        ),
+        (Some("clamav"), Some(false), Some(false))
     );
-    assert!(clam["download_bytes"].as_u64().unwrap() > 100_000_000);
+    assert!(clam["problem"].as_str().unwrap().contains("not installed"));
     assert!(answer["work"].is_null());
 
-    // An engine that does not exist is not found, and the body is strict.
+    // A scanner that does not exist is not found, and the body is strict.
     let (code, _) = control(
         &fx,
         "POST",
-        "scanner/install",
+        "scanner/update",
         Some(json!({"engine": "nothing"})),
     )
     .await;
@@ -3027,25 +3033,29 @@ async fn the_scanning_engines_are_listed_and_work_on_one_is_started_in_the_backg
     let (code, _) = control(
         &fx,
         "POST",
-        "scanner/install",
+        "scanner/update",
         Some(json!({"engine": "clamav", "x": 1})),
     )
     .await;
     assert_eq!(code, 400);
-    let (code, _) = control(
-        &fx,
-        "POST",
-        "scanner/destroy",
-        Some(json!({"engine": "clamav"})),
-    )
-    .await;
-    assert_eq!(code, 404);
+    // dedupd installs and removes nothing: those routes do not exist.
+    for action in ["install", "remove", "destroy"] {
+        let (code, _) = control(
+            &fx,
+            "POST",
+            &format!("scanner/{action}"),
+            Some(json!({"engine": "clamav"})),
+        )
+        .await;
+        assert_eq!(code, 404, "{action}");
+    }
 
-    // Removing what is not installed is a piece of work that ends at once.
+    // With no ClamAV the fetch is a piece of work that ends at once, saying
+    // why.
     let (code, started) = control(
         &fx,
         "POST",
-        "scanner/remove",
+        "scanner/update",
         Some(json!({"engine": "clamav"})),
     )
     .await;
@@ -3063,12 +3073,11 @@ async fn the_scanning_engines_are_listed_and_work_on_one_is_started_in_the_backg
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert_eq!(
-        (last["kind"].as_str(), last["running"].as_bool()),
-        (Some("remove"), Some(false)),
+    assert_eq!(last["running"], false, "{last}");
+    assert!(
+        last["failed"].as_str().unwrap().contains("not installed"),
         "{last}"
     );
-    assert!(last["failed"].is_null());
     // The event stream carries it.
     let event = {
         use futures_util::StreamExt;
@@ -3082,5 +3091,6 @@ async fn the_scanning_engines_are_listed_and_work_on_one_is_started_in_the_backg
         let chunk = resp.bytes_stream().next().await.unwrap().unwrap();
         serde_json::from_slice::<Value>(&chunk).unwrap()
     };
-    assert_eq!(event["scanner"]["kind"], "remove", "{event}");
+    assert_eq!(event["scanner"]["running"], false, "{event}");
+    assert!(event["scanner"]["failed"].is_string(), "{event}");
 }

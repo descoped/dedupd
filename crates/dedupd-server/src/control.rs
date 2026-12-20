@@ -623,9 +623,9 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             let server = server.clone();
             answer(blocking(move || Ok(scanner_answer(&server))).await)
         }
-        (&Method::POST, ["scanner", action @ ("install" | "update" | "remove")]) => {
+        (&Method::POST, ["scanner", "update"]) => {
             match body::<dedupd_api::scanner::EngineBody>(call) {
-                Ok(engine) => engine_work(server, action, engine.engine),
+                Ok(engine) => engine_work(server, engine.engine),
                 Err(refused) => *refused,
             }
         }
@@ -855,48 +855,37 @@ fn restarting(what: &str) -> Response {
     )
 }
 
-/// What the scanning engines are and what is done to one.
+/// The scanner, what dedupd has set up for it and what is done to it.
 fn scanner_answer(server: &Server) -> dedupd_api::scanner::ScannerEngines {
     let engines = &server.engine.engines;
     dedupd_api::scanner::ScannerEngines {
         off: !server.config.scanner_enabled(),
+        own_socket: server.config.clamd_socket().is_some(),
         engines: engines.list(),
         work: engines.work(),
     }
 }
 
-/// Start an install, an update or a removal of an engine in the background.
-/// The event stream tells how far it is.
-fn engine_work(server: &Arc<Server>, action: &str, id: String) -> Response {
+/// Start fetching signatures in the background: the first time sets the
+/// scanner up. The event stream tells when it ends.
+fn engine_work(server: &Arc<Server>, id: String) -> Response {
     let engines = server.engine.engines.clone();
     if !engines.knows(&id) {
         return error(
             StatusCode::NOT_FOUND,
-            format!("there is no scanning engine called {id}"),
+            format!("there is no scanner called {id}"),
         );
     }
     if engines.work().is_some_and(|w| w.running) {
         return error(
             StatusCode::CONFLICT,
-            "dedupd is already working on a scanning engine; try again when that has finished",
+            "dedupd is already fetching signatures; try again when that has finished",
         );
     }
-    let action = action.to_string();
     server.background(async move {
-        let done = match action.as_str() {
-            "install" => engines.install(&id).await,
-            "update" => engines.update(&id).await,
-            _ => {
-                let engines = engines.clone();
-                match tokio::task::spawn_blocking(move || engines.remove(&id)).await {
-                    Ok(done) => done,
-                    Err(e) => Err(anyhow::anyhow!("the removal stopped: {e}")),
-                }
-            }
-        };
         // The failure is on the work record the app shows; the log has it too.
-        if let Err(e) = done {
-            eprintln!("dedupd: {action} of a scanning engine: {e:#}");
+        if let Err(e) = engines.update().await {
+            eprintln!("dedupd: fetching signatures: {e:#}");
         }
     });
     ok(Started { started: true })

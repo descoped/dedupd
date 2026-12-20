@@ -2,10 +2,11 @@ import DedupdClient
 import Foundation
 import Observation
 
-/// The scanning engines dedupd carries: what they are, whether each is
-/// installed, and installing, updating and removing one. What is being done
-/// comes from the daemon's event stream (`DaemonStore.scannerWork`), so the
-/// progress is the daemon's and survives the window closing.
+/// The virus scanner: whether ClamAV is on this Mac, whether dedupd has set
+/// it up, and fetching its signatures (the first time sets it up). What is
+/// being done comes from the daemon's event stream
+/// (`DaemonStore.scannerWork`), so it is the daemon's and survives the
+/// window closing.
 @MainActor
 @Observable
 final class ScannerStore {
@@ -51,10 +52,11 @@ final class ScannerStore {
         engines = found
     }
 
-    func start(_ action: ScannerAction, engine: ScannerEngine) async {
+    /// Fetch signatures with the owner's `freshclam`.
+    func fetchSignatures(for engine: ScannerEngine) async {
         refused = nil
         do {
-            try await daemon.client.scannerWork(action, engine: engine.id, at: daemon.address)
+            try await daemon.client.scannerUpdate(engine: engine.id, at: daemon.address)
         } catch {
             refused = describe(error)
         }

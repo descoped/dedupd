@@ -1,55 +1,21 @@
-//! The scanning engines dedupd carries for itself: what each is, whether it
-//! is installed, and what is being done to one. An engine lives in a folder
-//! of dedupd's home (`<home>/scanners/<engine>`); nothing is installed on
-//! the Mac outside it.
+//! The virus scanner dedupd uses: what is found on this Mac, what dedupd has
+//! set up for it, and what is being done to it. dedupd installs nothing: it
+//! runs the owner's ClamAV with settings and signatures of its own, kept in
+//! a folder of dedupd's home (`<home>/scanners/<engine>`).
 
 use serde::{Deserialize, Serialize};
 
-/// What is being done to an engine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
-pub enum WorkKind {
-    Install,
-    /// Fetching newer signatures.
-    Update,
-    Remove,
-}
-
-/// How far an install or an update is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
-pub enum Stage {
-    /// The engine's package is coming in; `done` and `total` are bytes.
-    Downloading,
-    /// The package is compared with what dedupd expects and its maker's
-    /// signature is checked.
-    Checking,
-    Unpacking,
-    /// The files are put in place and the engine is tried once.
-    Preparing,
-    /// Its signatures are being fetched.
-    Signatures,
-}
-
-/// An install, an update or a removal that runs, or the last one that ran.
+/// What dedupd is doing to the scanner: fetching its signatures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct EngineWork {
     pub engine: String,
-    pub kind: WorkKind,
-    pub stage: Stage,
-    /// Bytes received while downloading, else 0.
-    pub done: u64,
-    /// Bytes to receive, when known, else 0.
-    pub total: u64,
     pub running: bool,
     /// Why it stopped, in a sentence, when it did not finish.
     pub failed: Option<String>,
 }
 
-/// One engine.
+/// One scanner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct ScannerEngine {
@@ -57,17 +23,21 @@ pub struct ScannerEngine {
     pub id: String,
     /// `ClamAV`.
     pub name: String,
-    /// The version dedupd carries for this Mac.
-    pub version: String,
     /// What it is, in a sentence.
     pub about: String,
-    /// Whether dedupd has a build of it for this Mac.
-    pub available: bool,
-    /// The size of what an install downloads, in bytes.
-    pub download_bytes: u64,
-    pub installed: bool,
-    /// The version that is installed.
-    pub installed_version: Option<String>,
+    /// Its programs are on this Mac and can be used.
+    pub found: bool,
+    /// The version of the programs found.
+    pub version: Option<String>,
+    /// The folder they were found in.
+    pub location: Option<String>,
+    /// Why what was found cannot be used (too old, not safe to run), or that
+    /// nothing was found, in a sentence the owner can act on.
+    pub problem: Option<String>,
+    /// dedupd has fetched signatures for it, so it can be started.
+    pub set_up: bool,
+    /// About how much the first fetch of signatures downloads, in bytes.
+    pub signatures_bytes: u64,
     /// Its process is up now (it starts when a file is to be scanned and
     /// stops when it has been idle for a while).
     pub running: bool,
@@ -83,12 +53,15 @@ pub struct ScannerEngine {
 pub struct ScannerEngines {
     /// `virus_scanner = "off"` in `config.toml`.
     pub off: bool,
+    /// `clamd_socket` in `config.toml` names a `clamd` the owner runs; dedupd
+    /// then uses that one and sets nothing up.
+    pub own_socket: bool,
     pub engines: Vec<ScannerEngine>,
     /// What is being done, or was done last.
     pub work: Option<EngineWork>,
 }
 
-/// The body of `POST scanner/install`, `scanner/update` and `scanner/remove`.
+/// The body of `POST scanner/update`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EngineBody {

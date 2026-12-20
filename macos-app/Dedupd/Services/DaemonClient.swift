@@ -86,10 +86,12 @@ protocol DaemonClient: Sendable {
     func setStores(_ stores: [ArchiveEntry], at address: String) async throws -> DaemonSettings
     func logTail(lines: UInt32, at address: String) async throws -> LogTail
     func restart(at address: String) async throws
-    /// The scanning engines and what is being done to one.
+    /// The virus scanner: found on this Mac or not, set up or not, and what
+    /// is being done to it. Looks for ClamAV again.
     func scannerEngines(at address: String) async throws -> ScannerEngines
-    /// Start an install, an update or a removal; it runs in the daemon.
-    func scannerWork(_ action: ScannerAction, engine: String, at address: String) async throws
+    /// Start fetching signatures (the first time sets the scanner up); it
+    /// runs in the daemon.
+    func scannerUpdate(engine: String, at address: String) async throws
 
     /// The key the daemon holds to check the owner's agreement to a model the
     /// safety check forbids.
@@ -295,15 +297,8 @@ struct LiveDaemonClient: DaemonClient {
         try await Self.blocking { try DedupdClient.scannerEngines(daemon: daemon(address)) }
     }
 
-    func scannerWork(_ action: ScannerAction, engine: String, at address: String) async throws {
-        try await Self.blocking {
-            let daemon = daemon(address)
-            switch action {
-            case .install: try DedupdClient.scannerInstall(daemon: daemon, engine: engine)
-            case .update: try DedupdClient.scannerUpdate(daemon: daemon, engine: engine)
-            case .remove: try DedupdClient.scannerRemove(daemon: daemon, engine: engine)
-            }
-        }
+    func scannerUpdate(engine: String, at address: String) async throws {
+        try await Self.blocking { try DedupdClient.scannerUpdate(daemon: daemon(address), engine: engine) }
     }
 
     func overrideKey(at address: String) async throws -> OverrideKey {

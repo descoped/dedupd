@@ -255,6 +255,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
     let governor = Governor::new(config.max_connections(), config.speed_limit());
     let engines = Arc::new(dedupd_core::scan::engine::Engines::new(
         home.root().join("scanners"),
+        config.clamav_dirs(),
     ));
     let engine = Engine {
         store: {

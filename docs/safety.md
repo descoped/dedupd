@@ -99,29 +99,28 @@ Not built: the sign on rows in the Library, Discover and Favorites (only the job
 
 ## The virus scanner
 
-dedupd carries its own virus scanner, an engine kept in its own folder (`<home>/scanners/<engine>`, by default
-`~/.dedupd/scanners/clamav`). The owner installs it with one action, in the app (Daemon screen, **Virus scanner**,
-Install) or with `dedupd scanner install`; until then no file is scanned and nothing is said about scanning.
-Nothing is installed anywhere else on the Mac, no administrator rights are used, and a ClamAV that happens to be
-installed in another way (Homebrew, a package) is neither looked for nor used. Removing the engine deletes its folder.
+dedupd does not include a virus scanner and installs none. When ClamAV is on this Mac (`brew install clamav`;
+MacPorts and Cisco's own package are looked for too), dedupd can use it to check downloaded code. The owner sets it
+up with one action, in the app (Daemon screen, **Virus scanner**, Set Up) or with `dedupd scanner update`; until
+then no file is scanned and nothing is said about scanning.
 
-ClamAV 1.5.5 is the first engine. What an install does:
-
-- It downloads Cisco's own macOS package from the ClamAV release page on GitHub (about 154 MB), and refuses it unless
-  its sha256 is the one this build of dedupd carries and `pkgutil` shows it signed by Cisco's Developer ID
-  Installer certificate. The package's installer is never run: dedupd only unpacks it, takes the programs, the
-  libraries and the certificates it needs, signs the two programs for this Mac (ad hoc, because the maker's signature
-  carries a setting that stops a program from finding libraries beside it) and runs each once.
-- It then fetches ClamAV's signatures (about 115 MB) from ClamAV's mirror, `database.clamav.net`. Nothing else is
-  sent to the network by the engine, and `clamd` listens on a Unix socket inside the engine's folder, not on a port.
-- The engine runs as a sidecar of the daemon. It starts when a file is to be scanned and stops after ten minutes
-  without work, because ClamAV keeps all its signatures in memory (about 1.7 GB while it runs). The daemon fetches
-  newer signatures about once a day, and the Update Signatures button does it at once. When the daemon stops, so does
-  the engine.
+- dedupd finds `clamd` and `freshclam` in the usual places, or in the folder `clamav_dir` of `config.toml` names. It
+  runs a program only when it is a plain file of the owner's or the system's that no one else can write to, and
+  when ClamAV says it is version 1.4 or newer. dedupd was tried with 1.5.
+- The set-up writes dedupd's own `clamd.conf` and `freshclam.conf` into `<home>/scanners/clamav` and fetches the
+  signatures (about 115 MB) into that folder with the owner's `freshclam`, from ClamAV's mirror,
+  `database.clamav.net`. The owner's own ClamAV settings, signatures and services (`brew services`) are never read,
+  changed or used, and nothing else is written outside dedupd's folder. The two copies of the signatures take
+  disk space twice.
+- `clamd` runs as a sidecar of the daemon, from the owner's program with dedupd's settings. It starts when a file
+  is to be scanned and stops after ten minutes without work, because ClamAV keeps all its signatures in memory
+  (about 1.7 GB while it runs). It listens on a Unix socket inside dedupd's folder, not on a port. The daemon
+  fetches newer signatures about once a day after the set-up, and Update Signatures does it at once. When the
+  daemon stops, so does `clamd`. Updating ClamAV itself is the owner's, with Homebrew.
 
 What is sent to the scanner is the files that can hold code: scripts and other code files, pickle weights, archives
 and programs. GGUF and safetensors weights are data and are not sent. The file goes to the scanner on its local
-socket, and a copy is made in the engine's `tmp` folder for the length of the scan.
+socket, and a copy is made in dedupd's `tmp` folder for the length of the scan.
 
 - A file can only be scanned once it is stored, so the scan comes after the download and before the model is put
   into any app. A file the scanner knows as malware is a forbidden finding. The job stops as **Needs attention**
@@ -139,14 +138,13 @@ socket, and a copy is made in the engine's `tmp` folder for the length of the sc
   shown as scanned or clean without a scanner and the date of its signatures. When the signatures are more than a
   week old the screen says so.
 - Setting `virus_scanner = "off"` in `config.toml` stops dedupd from asking. `clamd_socket` names the socket of a
-  `clamd` the owner runs; it is then asked and never started, stopped or updated by dedupd, and dedupd's own engine
-  is not used.
+  `clamd` the owner runs; it is then asked and never started, stopped or updated by dedupd, and nothing is set up.
 
-The engine's pipeline is tested with a package made on the spot (the hash check, the signature check, the layout,
-removal) and, with Cisco's real package, end to end: install, signatures from the mirror, start, a file with the
-standard antivirus test string found, a clean file passed, stop, remove. The real engine has not been run from a
-release build of the app, and other engines (more scanners can be added as data and a small client each) do not
-exist yet.
+The finding, the set-up, the start and the stop are tested with stand-in programs, and with a real ClamAV 1.5.5
+end to end: signatures from the mirror, a start, a file with the standard antivirus test string found, a clean file
+passed, a stop. That run used Cisco's package from a scratch folder, not Homebrew's build; a Homebrew install and
+other versions are untried. The set-up has not been run from a release build of the app. No other scanner is
+supported yet.
 
 Signature scanning finds known malware. It does not find a new one, and it does not find anything in weights. It is
 one more check beside the others on this page, and Hugging Face runs its own scans on its side.

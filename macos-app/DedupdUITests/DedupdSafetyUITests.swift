@@ -116,30 +116,40 @@ final class DedupdSafetyUITests: XCTestCase {
         picture(window, "35-safety-check-section")
     }
 
-    func testTheScannerCardShowsAnInstallThatRunsAndNoButtonsWhileItDoes() {
-        let window = launch(["-uiTestFixture", "installingScanner", "-mainWindow", "YES", "-pane", "daemon"])
+    func testTheScannerCardShowsAFetchThatRunsAndNoButtonsWhileItDoes() {
+        let window = launch(["-uiTestFixture", "fetchingSignatures", "-mainWindow", "YES", "-pane", "daemon"])
         let work = window.descendants(matching: .any)["scanner-work"].firstMatch
         XCTAssertTrue(work.waitForExistence(timeout: 8), "the card says what is being done")
-        XCTAssertTrue((work.value as? String ?? work.label).contains("Downloading ClamAV"))
-        XCTAssertFalse(window.buttons["install-scanner"].exists, "nothing else is started meanwhile")
-        XCTAssertFalse(window.buttons["remove-scanner"].exists)
-        picture(window, "36-scanner-installing")
+        XCTAssertTrue((work.value as? String ?? work.label).contains("Fetching signatures for ClamAV"))
+        XCTAssertFalse(window.buttons["set-up-scanner"].exists, "nothing else is started meanwhile")
+        XCTAssertFalse(window.buttons["update-scanner"].exists)
+        picture(window, "36-scanner-fetching")
     }
 
-    func testInstallingTheScannerAsksFirstAndEndsInstalled() {
+    func testWithNoClamAVTheCardSaysSoAndOffersToLookAgain() {
+        let window = launch(["-uiTestFixture", "noClamAV", "-mainWindow", "YES", "-pane", "daemon"])
+        XCTAssertTrue(window.buttons["check-scanner"].waitForExistence(timeout: 8), "the card offers to look again")
+        XCTAssertFalse(window.buttons["set-up-scanner"].exists, "there is nothing to set up")
+        let said = window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "brew install clamav")).firstMatch
+        XCTAssertTrue(said.exists, "it says how to get ClamAV")
+        picture(window, "37-scanner-not-found")
+    }
+
+    func testSettingUpTheScannerAsksFirstAndEndsSetUp() {
         let window = launch(["-uiTestFixture", "running", "-mainWindow", "YES", "-pane", "daemon"])
-        let install = window.buttons["install-scanner"]
-        XCTAssertTrue(install.waitForExistence(timeout: 8), "the card offers the install")
-        picture(window, "37-scanner-not-installed")
-        install.click()
-        let confirm = app.buttons["confirm-install-scanner"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "it asks before downloading anything")
-        picture(window, "38-scanner-install-question")
+        let setUp = window.buttons["set-up-scanner"]
+        XCTAssertTrue(setUp.waitForExistence(timeout: 8), "the card offers the set-up")
+        picture(window, "38-scanner-not-set-up")
+        setUp.click()
+        let confirm = app.buttons["confirm-set-up-scanner"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "it asks before fetching anything")
+        picture(window, "39-scanner-set-up-question")
         confirm.click()
-        XCTAssertTrue(window.buttons["update-scanner"].waitForExistence(timeout: 10), "it ends installed")
+        XCTAssertTrue(window.buttons["update-scanner"].waitForExistence(timeout: 10), "it ends set up")
         let status = window.descendants(matching: .any)["scanner-status"].firstMatch
-        XCTAssertTrue((status.value as? String ?? status.label).hasPrefix("Installed 1.5.5"))
-        picture(window, "39-scanner-installed")
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        XCTAssertTrue((status.value as? String ?? status.label).contains("is set up"))
+        picture(window, "40-scanner-set-up")
     }
 
     func testCancellingEitherSheetAgreesToNothing() {

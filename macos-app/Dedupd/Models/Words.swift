@@ -259,7 +259,7 @@ extension ScannerInfo {
         case .off:
             return "Switched off in config.toml."
         case .absent:
-            return "None installed. Install ClamAV below to have downloaded code checked."
+            return "None set up. ClamAV, once you have installed it, can have downloaded code checked (see below)."
         case .idle:
             let name = name.isEmpty ? "A scanner" : name
             guard let at = signaturesAt else { return "\(name) is installed and starts when a file needs it." }

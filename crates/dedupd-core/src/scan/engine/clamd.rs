@@ -17,13 +17,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use dedupd_api::scanner::{Stage, WorkKind};
 
-use super::install::{environment, tool};
-use super::{Engines, Layout, held};
+use super::{Engines, Layout, NAME, held};
 use crate::scan::clamav;
 
-/// How long an engine may be without work before its process is stopped.
+/// How long a scanner may be without work before its process is stopped.
 pub const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
 /// Signatures older than this are fetched again.
 const REFRESH_AFTER: i64 = 24 * 3600;
@@ -33,20 +31,13 @@ const RETRY_AFTER: Duration = Duration::from_secs(6 * 3600);
 const FRESHCLAM_WITHIN: Duration = Duration::from_secs(30 * 60);
 /// The longest path of a Unix socket on this system is 104 bytes.
 const SOCKET_MAX: usize = 100;
-const CLAMD: &str = "sbin/clamd";
-const FRESHCLAM: &str = "bin/freshclam";
 
-/// The settings of `clamd` and `freshclam`, written before each start so a
-/// folder that was moved still works.
+/// The settings of `clamd` and `freshclam`: dedupd's own, in its folder,
+/// written before each start so a folder that was moved still works. The
+/// owner's `clamd.conf` is never read.
 pub(super) fn write_configs(layout: &Layout) -> Result<()> {
     let dir = layout.dir().display();
-    let db = layout.db_dir();
-    let certs = layout.certs_dir();
-    let common = format!(
-        "DatabaseDirectory {}\nCVDCertsDirectory {}\n",
-        db.display(),
-        certs.display()
-    );
+    let common = format!("DatabaseDirectory {}\n", layout.db_dir().display());
     let clamd = format!(
         "{common}LocalSocket {}\nLocalSocketMode 600\nFixStaleSocket yes\nPidFile {}\n\
          TemporaryDirectory {}\nForeground yes\nLogTime yes\n\
@@ -60,14 +51,44 @@ pub(super) fn write_configs(layout: &Layout) -> Result<()> {
         "{common}DatabaseMirror database.clamav.net\nUpdateLogFile {dir}/freshclam.log\n\
          PidFile {dir}/run/freshclam.pid\nLogTime yes\n"
     );
+    for sub in [layout.run_dir(), layout.tmp_dir(), layout.db_dir()] {
+        std::fs::create_dir_all(sub)?;
+    }
     for (name, text) in [("clamd.conf", clamd), ("freshclam.conf", fresh)] {
         crate::paths::write_in_one_step(&layout.dir().join(name), text.as_bytes())
             .with_context(|| format!("writing {name}"))?;
     }
-    for sub in [layout.run_dir(), layout.tmp_dir(), layout.db_dir()] {
-        std::fs::create_dir_all(sub)?;
-    }
     Ok(())
+}
+
+/// What the program prints for `--version`; even that reads a settings
+/// file, so dedupd's own is written first.
+pub(super) fn version_of(layout: &Layout, clamd: &Path) -> Result<String> {
+    write_configs(layout)?;
+    let out = Command::new(clamd)
+        .args(["--config-file", "clamd.conf", "--version"])
+        .current_dir(layout.dir())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .envs(environment(layout.dir()))
+        .stdin(Stdio::null())
+        .output()
+        .with_context(|| format!("running {}", clamd.display()))?;
+    if !out.status.success() {
+        bail!(
+            "{} would not run ({}): {}",
+            clamd.display(),
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The environment the programs run with, besides a plain `PATH`: their
+/// home and temporary folder are dedupd's own.
+fn environment(dir: &Path) -> Vec<(&'static str, std::path::PathBuf)> {
+    vec![("HOME", dir.to_path_buf()), ("TMPDIR", dir.join("tmp"))]
 }
 
 /// The date in the header of a signature file (`ClamAV-VDB:19 Dec 2026
@@ -152,207 +173,187 @@ fn last_lines(path: &Path, wanted: &str) -> String {
 }
 
 impl Engines {
-    /// Whether the engine's `clamd` answers on its socket now.
-    pub fn answers(&self, id: &str) -> bool {
-        let socket = self.layout(id).socket();
+    /// Whether the scanner's `clamd` answers on its socket now.
+    pub fn answers(&self) -> bool {
+        let socket = self.layout.socket();
         socket.exists()
             && clamav::command(&socket, "PING", Duration::from_secs(1)).is_ok_and(|r| r == "PONG")
     }
 
-    /// The date of the newest signatures the engine has, read from the
+    /// The date of the newest signatures dedupd has fetched, read from the
     /// files; `None` before any were fetched.
-    pub fn signatures_at(&self, id: &str) -> Option<i64> {
-        let db = self.layout(id).db_dir();
+    pub fn signatures_at(&self) -> Option<i64> {
+        let db = self.layout.db_dir();
         ["daily.cvd", "daily.cld"]
             .iter()
             .filter_map(|name| header(&db.join(name)).as_deref().and_then(cvd_date))
             .max()
     }
 
-    fn has_signatures(&self, id: &str) -> bool {
-        let db = self.layout(id).db_dir();
+    /// Whether dedupd has fetched signatures (the main and the daily set).
+    pub fn has_signatures(&self) -> bool {
+        let db = self.layout.db_dir();
         ["main", "daily"]
             .iter()
             .all(|n| db.join(format!("{n}.cvd")).exists() || db.join(format!("{n}.cld")).exists())
     }
 
-    /// Note that the engine was used, so it is not stopped as idle.
-    pub fn touch(&self, id: &str) {
-        held(&self.run).entry(id.to_string()).or_default().last_used = Some(Instant::now());
+    /// Note that the scanner was used, so it is not stopped as idle.
+    pub fn touch(&self) {
+        held(&self.run).last_used = Some(Instant::now());
     }
 
-    /// The engine's `clamd`, started if it is not up, waiting at most
+    /// The scanner's `clamd`, started if it is not up, waiting at most
     /// `wait` for it to answer (loading the signatures takes a few seconds
     /// to a minute). Blocking.
-    pub fn ensure_running(&self, id: &str, wait: Duration) -> Result<()> {
-        let layout = self.layout(id);
-        let name = &self.spec(id)?.name;
-        if !self.is_installed(id) {
-            bail!("{name} is not installed");
-        }
+    pub fn ensure_running(&self, wait: Duration) -> Result<()> {
+        let layout = &self.layout;
+        let found = self.found().map_err(|why| anyhow!("{why}"))?;
         if layout.socket().as_os_str().len() > SOCKET_MAX {
             bail!(
-                "{name} cannot listen: the path to its socket is longer than a socket's path may be"
+                "{NAME} cannot listen: the path to its socket is longer than a socket's path may be"
             );
         }
-        if !self.has_signatures(id) {
-            bail!("{name} has no signatures yet");
+        if !self.has_signatures() {
+            bail!("dedupd has not fetched signatures for {NAME} yet");
         }
         let _one_start = held(&self.starting);
-        if self.answers(id) {
-            self.touch(id);
+        if self.answers() {
+            self.touch();
             return Ok(());
         }
         {
             let mut run = held(&self.run);
-            let entry = run.entry(id.to_string()).or_default();
-            let alive = match entry.child.as_mut() {
+            let alive = match run.child.as_mut() {
                 Some(child) => child.try_wait()?.is_none(),
                 None => false,
             };
             if !alive {
-                entry.child = None;
-                write_configs(&layout)?;
-                entry.child = Some(spawn(&layout, CLAMD, &["--config-file", "clamd.conf"])?);
+                run.child = None;
+                write_configs(layout)?;
+                run.child = Some(spawn(layout, &found.clamd)?);
             }
         }
         let until = Instant::now() + wait;
         loop {
-            if self.answers(id) {
-                self.touch(id);
+            if self.answers() {
+                self.touch();
                 return Ok(());
             }
             let exited = {
                 let mut run = held(&self.run);
-                let entry = run.entry(id.to_string()).or_default();
-                let status = match entry.child.as_mut() {
+                let status = match run.child.as_mut() {
                     Some(child) => child.try_wait()?,
                     None => None,
                 };
                 if status.is_some() {
-                    entry.child = None;
+                    run.child = None;
                 }
                 status
             };
             if let Some(status) = exited {
                 bail!(
-                    "{name} stopped ({status}): {}",
+                    "{NAME} stopped ({status}): {}",
                     last_lines(&layout.dir().join("clamd.log"), "ERROR")
                 );
             }
             if Instant::now() >= until {
-                bail!("{name} did not answer within {} seconds", wait.as_secs());
+                bail!("{NAME} did not answer within {} seconds", wait.as_secs());
             }
             std::thread::sleep(Duration::from_millis(400));
         }
     }
 
-    /// Stop the engine's process: the one this process started, or one a
+    /// Stop the scanner's process: the one this process started, or one a
     /// daemon that was killed left behind. Blocking, up to a few seconds.
-    pub fn stop(&self, id: &str) {
-        let child = held(&self.run).get_mut(id).and_then(|r| r.child.take());
+    pub fn stop(&self) {
+        let child = held(&self.run).child.take();
         match child {
             Some(mut child) => terminate(&mut child),
-            None => self.stop_left_behind(id),
+            None => self.stop_left_behind(),
         }
-        let _ = std::fs::remove_file(self.layout(id).socket());
+        let _ = std::fs::remove_file(self.layout.socket());
     }
 
-    /// A `clamd` of this engine that a daemon which was killed left
-    /// running: found by its pid file, and stopped only when the program at
-    /// that pid is this engine's own.
-    fn stop_left_behind(&self, id: &str) {
-        let layout = self.layout(id);
-        let Some(pid) = std::fs::read_to_string(layout.pid_file())
+    /// A `clamd` that a daemon which was killed left running: found by the
+    /// pid file in dedupd's own folder, and stopped only when the program at
+    /// that pid is a `clamd`.
+    fn stop_left_behind(&self) {
+        let Some(pid) = std::fs::read_to_string(self.layout.pid_file())
             .ok()
             .and_then(|t| t.trim().parse::<i32>().ok())
             .filter(|p| *p > 1)
         else {
             return;
         };
-        let Ok(out) = tool("/bin/ps", &["-o", "comm=", "-p", &pid.to_string()]) else {
+        let Ok(out) = Command::new("/bin/ps")
+            .args(["-o", "comm=", "-p", &pid.to_string()])
+            .env_clear()
+            .output()
+        else {
             return;
         };
         let comm = String::from_utf8_lossy(&out.stdout);
-        if Path::new(comm.trim()) != layout.program(CLAMD) {
+        if Path::new(comm.trim()).file_name().and_then(|n| n.to_str()) != Some("clamd") {
             return;
         }
         // SAFETY: `kill` takes a process id and a signal number and touches
-        // no memory; the process was just seen to run this engine's program.
+        // no memory; the process was just seen to run a `clamd`.
         unsafe {
             libc::kill(pid, libc::SIGTERM);
         }
     }
 
-    /// Stop the engines this process started or used: the daemon is
-    /// stopping, or a command that scanned by itself is ending. An engine
-    /// this process never touched, which a daemon of this home may be
-    /// using, is left running.
+    /// Stop the scanner if this process started or used it: the daemon is
+    /// stopping, or a command that scanned by itself is ending. One this
+    /// process never touched, which a daemon of this home may be using, is
+    /// left running.
     pub fn stop_all(&self) {
-        let ours: Vec<String> = held(&self.run)
-            .iter()
-            .filter(|(_, r)| r.child.is_some() || r.last_used.is_some())
-            .map(|(id, _)| id.clone())
-            .collect();
-        for id in ours {
-            self.stop(&id);
+        let ours = {
+            let run = held(&self.run);
+            run.child.is_some() || run.last_used.is_some()
+        };
+        if ours {
+            self.stop();
         }
     }
 
-    /// Stop an engine that has had no work for `after`. One that answers
+    /// Stop the scanner when it has had no work for `after`. One that answers
     /// and was started by no one here (a daemon that was killed left it) is
     /// taken over, and counts as unused from the moment it is first seen.
     /// Blocking.
     pub fn stop_if_idle(&self, after: Duration) {
-        for spec in &self.specs {
-            if !self.is_installed(&spec.id) {
-                continue;
+        let answering = self.answers();
+        let idle = {
+            let mut run = held(&self.run);
+            if !answering && run.child.is_none() {
+                false
+            } else {
+                run.last_used.get_or_insert_with(Instant::now).elapsed() > after
             }
-            let answering = self.answers(&spec.id);
-            let idle = {
-                let mut run = held(&self.run);
-                let entry = run.entry(spec.id.clone()).or_default();
-                if !answering && entry.child.is_none() {
-                    false
-                } else {
-                    entry.last_used.get_or_insert_with(Instant::now).elapsed() > after
-                }
-            };
-            if idle {
-                self.stop(&spec.id);
-            }
+        };
+        if idle {
+            self.stop();
         }
     }
 
-    /// Whether `id` is an engine dedupd knows. Reads nothing from disk.
-    pub fn knows(&self, id: &str) -> bool {
-        self.specs.iter().any(|s| s.id == id)
-    }
-
-    /// Fetch the engine's signatures now. Runs for seconds to minutes.
-    pub async fn update(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.spec(id)?;
-        if !self.is_installed(id) {
-            bail!("{} is not installed", self.spec(id)?.name);
-        }
-        self.begin(id, WorkKind::Update, Stage::Signatures)?;
-        let result = self.fetch_signatures(id).await;
+    /// Fetch signatures now, with the owner's `freshclam`: the first time
+    /// is the set-up. Runs for seconds to minutes.
+    pub async fn update(self: &Arc<Self>) -> Result<()> {
+        self.begin()?;
+        let result = self.fetch_signatures().await;
         self.end(&result);
         result
     }
 
-    pub(super) async fn fetch_signatures(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.stage(Stage::Signatures, 0, 0);
-        held(&self.run)
-            .entry(id.to_string())
-            .or_default()
-            .update_tried = Some(Instant::now());
-        let (me, id) = (self.clone(), id.to_string());
+    async fn fetch_signatures(self: &Arc<Self>) -> Result<()> {
+        held(&self.run).update_tried = Some(Instant::now());
+        let me = self.clone();
         tokio::task::spawn_blocking(move || {
-            me.freshclam(&id)?;
+            me.freshclam()?;
             // A running `clamd` takes the new signatures without stopping.
-            if me.answers(&id) {
-                let _ = clamav::command(&me.layout(&id).socket(), "RELOAD", Duration::from_secs(5));
+            if me.answers() {
+                let _ = clamav::command(&me.layout.socket(), "RELOAD", Duration::from_secs(5));
             }
             Ok(())
         })
@@ -360,24 +361,23 @@ impl Engines {
         .map_err(|e| anyhow!("the update stopped: {e}"))?
     }
 
-    fn freshclam(&self, id: &str) -> Result<()> {
-        let layout = self.layout(id);
-        write_configs(&layout)?;
+    fn freshclam(&self) -> Result<()> {
+        let layout = &self.layout;
+        let found = self.look_again().map_err(|why| anyhow!("{why}"))?;
+        write_configs(layout)?;
         let log = layout.dir().join("freshclam.out");
         let out = File::create(&log)?;
-        let mut command = Command::new(layout.program(FRESHCLAM));
-        command
+        let mut child = Command::new(&found.freshclam)
             .args(["--config-file", "freshclam.conf"])
             .current_dir(layout.dir())
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
+            .envs(environment(layout.dir()))
             .stdin(Stdio::null())
             .stdout(out.try_clone()?)
-            .stderr(out);
-        for (key, value) in environment(layout.dir()) {
-            command.env(key, value);
-        }
-        let mut child = command.spawn().context("starting freshclam")?;
+            .stderr(out)
+            .spawn()
+            .context("starting freshclam")?;
         let until = Instant::now() + FRESHCLAM_WITHIN;
         let status = loop {
             if let Some(status) = child.try_wait()? {
@@ -402,57 +402,51 @@ impl Engines {
         Ok(())
     }
 
-    /// Stop an engine that is idle. Quiet when there is nothing to stop.
+    /// Stop the scanner if it is idle. Quiet when there is nothing to stop.
     pub async fn upkeep(self: &Arc<Self>) {
         let me = self.clone();
         let _ = tokio::task::spawn_blocking(move || me.stop_if_idle(IDLE_AFTER)).await;
     }
 
-    /// Fetch newer signatures for an installed engine whose signatures are
-    /// a day old, unless work is running or a try failed lately. Runs for
-    /// as long as the fetch takes: the daemon starts it in the background.
+    /// Fetch newer signatures when dedupd's are a day old, unless a fetch
+    /// runs or one failed lately. Only after the owner has set the scanner
+    /// up: the first fetch is theirs to start. Runs for as long as the fetch
+    /// takes: the daemon starts it in the background.
     pub async fn refresh_if_due(self: &Arc<Self>) {
-        for spec in self.specs.clone() {
-            if !self.is_installed(&spec.id) || self.work().is_some_and(|w| w.running) {
-                continue;
-            }
-            let old = self
-                .signatures_at(&spec.id)
-                .is_none_or(|at| crate::now() - at > REFRESH_AFTER);
-            let tried_lately = held(&self.run)
-                .get(&spec.id)
-                .and_then(|r| r.update_tried)
-                .is_some_and(|t| t.elapsed() < RETRY_AFTER);
-            if old
-                && !tried_lately
-                && let Err(e) = self.update(&spec.id).await
-            {
-                eprintln!("dedupd: updating the signatures of {}: {e:#}", spec.name);
-            }
+        if !self.usable() || self.work().is_some_and(|w| w.running) {
+            return;
+        }
+        let old = self
+            .signatures_at()
+            .is_none_or(|at| crate::now() - at > REFRESH_AFTER);
+        let tried_lately = held(&self.run)
+            .update_tried
+            .is_some_and(|t| t.elapsed() < RETRY_AFTER);
+        if old
+            && !tried_lately
+            && let Err(e) = self.update().await
+        {
+            eprintln!("dedupd: updating the signatures of {NAME}: {e:#}");
         }
     }
 }
 
-fn spawn(layout: &Layout, program: &str, args: &[&str]) -> Result<Child> {
+fn spawn(layout: &Layout, clamd: &Path) -> Result<Child> {
     let log = File::create(layout.dir().join("clamd.log"))?;
-    let mut command = Command::new(layout.program(program));
-    command
-        .args(args)
+    Command::new(clamd)
+        .args(["--config-file", "clamd.conf"])
         .current_dir(layout.dir())
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
+        .envs(environment(layout.dir()))
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
         // Its own process group: a signal meant for the daemon's terminal
         // does not reach it; the daemon stops it itself.
-        .process_group(0);
-    for (key, value) in environment(layout.dir()) {
-        command.env(key, value);
-    }
-    command
+        .process_group(0)
         .spawn()
-        .with_context(|| format!("starting {program}"))
+        .with_context(|| format!("starting {}", clamd.display()))
 }
 
 #[cfg(test)]

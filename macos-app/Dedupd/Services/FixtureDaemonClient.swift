@@ -15,8 +15,10 @@ enum FixtureScenario: String, CaseIterable, Sendable {
     /// The running daemon with a download that the audit refused before it
     /// fetched any weights.
     case refusedDownload
-    /// The running daemon in the middle of installing its scanning engine.
-    case installingScanner
+    /// The running daemon in the middle of fetching signatures for ClamAV.
+    case fetchingSignatures
+    /// The running daemon on a Mac with no ClamAV.
+    case noClamAV
     /// No daemon answers.
     case notRunning
 }
@@ -49,9 +51,9 @@ actor FixtureDaemonClient: DaemonClient {
     /// The stores, the one in dedupd's home first.
     var stores = FixtureData.stores
     var library: UInt64 = 1
-    /// The scanning engine: installed or not, the date of its signatures,
-    /// and what is being done to it.
-    var scannerInstalled = false
+    /// ClamAV: on this Mac or not, the date of the signatures dedupd fetched
+    /// for it (none before the set-up), and what is being done to it.
+    var scannerFound = true
     var scannerSignatures: Int64?
     var scannerWorkNow: EngineWork?
     /// The owner's public key as the daemon would hold it, and the requests
@@ -62,11 +64,9 @@ actor FixtureDaemonClient: DaemonClient {
 
     init(scenario: FixtureScenario) {
         self.scenario = scenario
-        if scenario == .installingScanner {
-            scannerWorkNow = EngineWork(
-                engine: "clamav", kind: .install, stage: .downloading, done: 95_000_000, total: 153_556_707,
-                running: true, failed: nil
-            )
+        scannerFound = scenario != .noClamAV
+        if scenario == .fetchingSignatures {
+            scannerWorkNow = EngineWork(engine: "clamav", running: true, failed: nil)
         }
         jobs = switch scenario {
         case .downloading: FixtureData.jobs

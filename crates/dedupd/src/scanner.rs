@@ -1,34 +1,25 @@
-//! `dedupd scanner`: the scanning engines dedupd carries for itself.
+//! `dedupd scanner`: the virus scanner dedupd uses, which is the owner's
+//! ClamAV run with settings and signatures of dedupd's own.
 //!
-//! An engine is installed into a folder of dedupd's home and nowhere else.
-//! When the daemon of this home runs, it does the work and this command
-//! follows it; otherwise the command does it itself.
+//! dedupd installs nothing. When the daemon of this home runs, it does the
+//! work and this command follows it; otherwise the command does it itself.
 
 use std::time::Duration;
 
 use anyhow::{Result, bail};
 use clap::Subcommand;
-use dedupd_api::scanner::{EngineWork, Stage, WorkKind};
+use dedupd_api::scanner::EngineWork;
 
 use crate::{Opened, human};
 
 #[derive(Subcommand)]
 pub enum Action {
-    /// What the engines are and which are installed
+    /// Whether ClamAV is on this Mac and whether dedupd has set it up
     Status,
-    /// Install an engine into dedupd's own folder (about 150 MB for ClamAV, then its signatures)
-    Install {
-        /// The engine
-        #[arg(default_value = "clamav")]
-        engine: String,
-    },
-    /// Fetch newer signatures for an engine now (the daemon does this about once a day)
+    /// Fetch signatures now. The first time this sets ClamAV up for dedupd
+    /// (about 115 MB from clamav.net); the daemon then does it about once a day
     Update {
-        #[arg(default_value = "clamav")]
-        engine: String,
-    },
-    /// Remove an engine and its folder
-    Remove {
+        /// The scanner
         #[arg(default_value = "clamav")]
         engine: String,
     },
@@ -37,9 +28,7 @@ pub enum Action {
 pub async fn cmd_scanner(o: &Opened, action: Action) -> Result<()> {
     match action {
         Action::Status => status(o),
-        Action::Install { engine } => work(o, WorkKind::Install, engine).await,
-        Action::Update { engine } => work(o, WorkKind::Update, engine).await,
-        Action::Remove { engine } => work(o, WorkKind::Remove, engine).await,
+        Action::Update { engine } => update(o, engine).await,
     }
 }
 
@@ -47,18 +36,28 @@ fn status(o: &Opened) -> Result<()> {
     if !o.config.scanner_enabled() {
         println!("The virus scanner is switched off in config.toml (virus_scanner = \"off\").");
     }
+    if let Some(socket) = o.config.clamd_socket() {
+        println!(
+            "dedupd asks the clamd on {} (clamd_socket in config.toml) and sets nothing up.",
+            socket.display()
+        );
+    }
     for e in o.engine.engines.list() {
-        if !e.available {
-            println!("{} {}: no build for this Mac", e.name, e.version);
+        if !e.found {
+            println!(
+                "{}: {}",
+                e.name,
+                e.problem.unwrap_or_else(|| "not found".to_string())
+            );
             continue;
         }
-        if !e.installed {
+        let version = e.version.unwrap_or_default();
+        let place = e.location.unwrap_or_default();
+        if !e.set_up {
             println!(
-                "{} {}: not installed (installing downloads {}; `dedupd scanner install {}`)",
+                "{} {version} found in {place}, not set up for dedupd yet: `dedupd scanner update` fetches its signatures (about {}) into dedupd's own folder",
                 e.name,
-                e.version,
-                human(e.download_bytes),
-                e.id
+                human(e.signatures_bytes)
             );
             continue;
         }
@@ -67,10 +66,8 @@ fn status(o: &Opened) -> Result<()> {
             |at| format!("signatures from {}", date(at)),
         );
         println!(
-            "{} {}: installed, {} ({}, uses about {} while it runs)",
+            "{} {version} found in {place}, set up: {signatures} ({}, uses about {} while it runs)",
             e.name,
-            e.installed_version.unwrap_or_default(),
-            signatures,
             if e.running {
                 "running"
             } else {
@@ -97,81 +94,46 @@ fn date(at: i64) -> String {
     format!("{year}-{month:02}-{day:02}")
 }
 
-fn words(w: &EngineWork) -> String {
-    match w.stage {
-        Stage::Downloading if w.total > 0 => {
-            format!("Downloading: {} of {}", human(w.done), human(w.total))
-        }
-        Stage::Downloading => "Downloading".into(),
-        Stage::Checking => "Checking the package".into(),
-        Stage::Unpacking => "Unpacking".into(),
-        Stage::Preparing => "Preparing".into(),
-        Stage::Signatures => "Fetching signatures".into(),
-    }
-}
-
-async fn work(o: &Opened, kind: WorkKind, engine: String) -> Result<()> {
+async fn update(o: &Opened, engine: String) -> Result<()> {
     if let Some(daemon) = crate::daemon_here(o) {
         eprintln!("The dedupd daemon is running; it does the work.");
         // What was there before, so an earlier result is not taken for this one's.
         let previous = dedupd_client::scanner_engines(daemon.clone())?.work;
-        match kind {
-            WorkKind::Install => dedupd_client::scanner_install(daemon.clone(), engine)?,
-            WorkKind::Update => dedupd_client::scanner_update(daemon.clone(), engine)?,
-            WorkKind::Remove => dedupd_client::scanner_remove(daemon.clone(), engine)?,
-        }
+        dedupd_client::scanner_update(daemon.clone(), engine)?;
         return follow(&daemon, previous).await;
     }
     let engines = &o.engine.engines;
-    let watching = engines.subscribe();
-    let shown = tokio::spawn(show(watching));
-    let done = match kind {
-        WorkKind::Install => engines.install(&engine).await,
-        WorkKind::Update => engines.update(&engine).await,
-        WorkKind::Remove => {
-            let engines = engines.clone();
-            tokio::task::spawn_blocking(move || engines.remove(&engine)).await?
-        }
-    };
-    shown.abort();
-    done?;
+    if !engines.knows(&engine) {
+        bail!("there is no scanner called {engine}");
+    }
+    eprintln!("Fetching signatures");
+    engines.update().await?;
     eprintln!("Done.");
     Ok(())
 }
 
-async fn show(mut watching: tokio::sync::watch::Receiver<Option<EngineWork>>) {
-    let mut last = String::new();
-    while watching.changed().await.is_ok() {
-        let line = watching.borrow().as_ref().filter(|w| w.running).map(words);
-        if let Some(line) = line
-            && line != last
-        {
-            eprintln!("{line}");
-            last = line;
-        }
-    }
-}
-
 /// Follow the daemon's work to its end.
 async fn follow(daemon: &dedupd_client::Daemon, previous: Option<EngineWork>) -> Result<()> {
-    let mut last = String::new();
     let (mut waited, mut seen_running) = (0u32, false);
     loop {
         let answer = dedupd_client::scanner_engines(daemon.clone())?;
         match answer.work {
             Some(w) if w.running => {
-                seen_running = true;
-                let line = words(&w);
-                if line != last {
-                    eprintln!("{line}");
-                    last = line;
+                if !seen_running {
+                    eprintln!("Fetching signatures");
                 }
+                seen_running = true;
             }
             // The record of an earlier piece of work: this one has not begun.
             Some(w) if !seen_running && Some(&w) == previous.as_ref() => {
                 waited += 1;
                 if waited > 30 {
-                    bail!("the daemon did not start the work");
+                    // The same record again: the same fetch failed the same way.
+                    bail!(
+                        "{}",
+                        w.failed
+                            .unwrap_or_else(|| "the daemon did not start the work".into())
+                    );
                 }
             }
             Some(w) => {

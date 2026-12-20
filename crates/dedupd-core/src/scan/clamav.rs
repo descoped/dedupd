@@ -1,10 +1,11 @@
 //! ClamAV, through the socket of its `clamd` daemon.
 //!
-//! The `clamd` is the one of dedupd's own engine (`scan::engine`, in a
-//! folder of dedupd's home), which dedupd starts, stops and keeps up to
-//! date; or, when the owner names one in `config.toml` (`clamd_socket`), the
-//! one on that socket, which dedupd only talks to. A `clamd` that happens
-//! to be installed on the Mac is not looked for and not used.
+//! The `clamd` is the owner's ClamAV run with settings and signatures of
+//! dedupd's own (`scan::engine`, in a folder of dedupd's home), which dedupd
+//! starts, stops and keeps up to date once the owner has set it up; or, when
+//! the owner names a socket in `config.toml` (`clamd_socket`), the `clamd`
+//! on that socket, which dedupd only talks to. A `clamd` that happens to be
+//! running on the Mac is not looked for and not used.
 //!
 //! dedupd talks to the socket: `PING` to see that it answers, `VERSION` for
 //! the date of the signatures, and `INSTREAM` to send one file in chunks.
@@ -34,8 +35,6 @@ const SCAN_WITHIN: Duration = Duration::from_secs(600);
 /// The longest reply that is read.
 const REPLY_MAX: u64 = 64 * 1024;
 const NAME: &str = "ClamAV";
-/// The id of ClamAV among dedupd's engines.
-pub const ENGINE: &str = "clamav";
 
 pub struct ClamAv {
     /// A socket the owner named.
@@ -64,14 +63,14 @@ impl ClamAv {
     fn own(&self) -> Option<&Arc<Engines>> {
         self.engines
             .as_ref()
-            .filter(|e| self.named.is_none() && e.is_installed(ENGINE))
+            .filter(|e| self.named.is_none() && e.usable())
     }
 
     /// The socket to ask, if there is one to ask.
     fn socket(&self) -> Option<PathBuf> {
         match (&self.named, self.own()) {
             (Some(path), _) => Some(path.clone()),
-            (None, Some(engines)) => Some(engines.layout(ENGINE).socket()),
+            (None, Some(engines)) => Some(engines.layout().socket()),
             (None, None) => None,
         }
     }
@@ -105,7 +104,7 @@ impl ClamAv {
             // Dedupd's own engine, installed and with signatures, starts
             // when a file is to be scanned.
             if let Some(engines) = self.own()
-                && let Some(at) = engines.signatures_at(ENGINE)
+                && let Some(at) = engines.signatures_at()
             {
                 return info(ScannerState::Idle, Some(at));
             }
@@ -233,14 +232,14 @@ impl Scanner for ClamAv {
     fn prepare(&self, wait: Duration) -> ScannerInfo {
         // What the engine does now is asked of it, not of the cached status.
         if let Some(engines) = self.own()
-            && !engines.answers(ENGINE)
+            && !engines.answers()
         {
             let mut failed = self
                 .start_failed
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             if failed.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
-                *failed = match engines.ensure_running(ENGINE, wait) {
+                *failed = match engines.ensure_running(wait) {
                     Ok(()) => None,
                     Err(e) => {
                         eprintln!("dedupd: starting {NAME}: {e:#}");
@@ -258,7 +257,7 @@ impl Scanner for ClamAv {
 
     fn scan(&self, path: &Path) -> Result<Verdict, ScanError> {
         if let Some(engines) = self.own() {
-            engines.touch(ENGINE);
+            engines.touch();
         }
         let failed = |e: io::Error| ScanError::Failed(e.to_string());
         let mut file = std::fs::File::open(path).map_err(failed)?;

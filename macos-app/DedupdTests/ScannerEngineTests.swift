@@ -4,74 +4,76 @@ import Testing
 
 @testable import Dedupd
 
-@Suite("The scanning engines dedupd carries")
+@Suite("The virus scanner dedupd uses")
 @MainActor
 struct ScannerEngineTests {
-    private func work(_ stage: Stage, done: UInt64 = 0, total: UInt64 = 0, running: Bool = true, failed: String? = nil) -> EngineWork {
-        EngineWork(engine: "clamav", kind: .install, stage: stage, done: done, total: total, running: running, failed: failed)
+    private func work(running: Bool = true, failed: String? = nil) -> EngineWork {
+        EngineWork(engine: "clamav", running: running, failed: failed)
     }
 
-    @Test("An engine that is not installed says so, and one that is says its signatures and when it runs")
+    @Test("A ClamAV that is not found says why, one that is found says it is not set up, and one that is says its signatures")
     func status() {
-        let absent = FixtureData.engine(installed: false, signaturesAt: nil)
-        #expect(ScannerWords.status(absent, off: false) == "Not installed.")
-        #expect(ScannerWords.status(absent, off: true).contains("switched off"))
-        let installed = FixtureData.engine(installed: true, signaturesAt: FixtureData.signaturesAt)
-        let said = ScannerWords.status(installed, off: false)
-        #expect(said.hasPrefix("Installed 1.5.5; signatures from "))
+        let missing = FixtureData.engine(found: false, signaturesAt: nil)
+        #expect(ScannerWords.status(missing, off: false, ownSocket: false) == FixtureData.clamAVNotFound)
+        #expect(ScannerWords.status(missing, off: true, ownSocket: false).contains("switched off") == false)
+        #expect(ScannerWords.status(missing, off: true, ownSocket: false) == "Switched off in config.toml.")
+        let found = FixtureData.engine(found: true, signaturesAt: nil)
+        #expect(ScannerWords.status(found, off: false, ownSocket: false) == "ClamAV 1.5.5 is installed. It is not set up for dedupd yet.")
+        let setUp = FixtureData.engine(found: true, signaturesAt: FixtureData.signaturesAt)
+        let said = ScannerWords.status(setUp, off: false, ownSocket: false)
+        #expect(said.hasPrefix("ClamAV 1.5.5 is set up; signatures from "))
         #expect(said.hasSuffix("starts when a file needs it."))
-        #expect(ScannerWords.status(FixtureData.engine(installed: true, signaturesAt: nil), off: false).contains("no signatures yet"))
+        #expect(ScannerWords.status(setUp, off: false, ownSocket: true).contains("clamd named in config.toml"))
     }
 
-    @Test("The question before an install says what is downloaded, from whom, where it goes and what it costs")
+    @Test("The question before the set-up says what is used, what is fetched and from whom, where it goes and what it costs")
     func question() {
-        let message = ScannerWords.installMessage(FixtureData.engine(installed: false, signaturesAt: nil))
-        #expect(message.contains("153.56 MB") || message.contains("153.6 MB") || message.contains("154 MB"))
-        #expect(message.contains("signature"))
-        #expect(message.contains("Nothing is installed anywhere else on this Mac"))
+        let message = ScannerWords.setUpMessage(FixtureData.engine(found: true, signaturesAt: nil))
+        #expect(message.contains("the ClamAV you installed in /opt/homebrew/sbin"))
+        #expect(message.contains("does not change ClamAV's own settings"))
+        #expect(message.contains("115") && message.contains("signatures"))
+        #expect(message.contains("dedupd's own folder"))
         #expect(message.contains("memory"))
-    }
-
-    @Test("Progress is a fraction only while a download runs and its size is known")
-    func progress() {
-        #expect(ScannerWords.fraction(work(.downloading, done: 50, total: 200)) == 0.25)
-        #expect(ScannerWords.fraction(work(.downloading, done: 0, total: 0)) == nil)
-        #expect(ScannerWords.fraction(work(.unpacking)) == nil)
-        #expect(ScannerWords.fraction(work(.downloading, done: 300, total: 200)) == 1)
-        #expect(ScannerWords.fraction(work(.downloading, done: 5, total: 10, running: false)) == nil)
     }
 
     @Test("A failure is told only after the work has stopped")
     func failure() {
-        #expect(ScannerWords.failure(work(.checking, failed: "no")) == nil)
-        #expect(ScannerWords.failure(work(.checking, running: false, failed: "The package is not signed.")) == "The package is not signed.")
+        #expect(ScannerWords.failure(work(failed: "no")) == nil)
+        #expect(ScannerWords.failure(work(running: false, failed: "The mirror cannot be reached.")) == "The mirror cannot be reached.")
         #expect(ScannerWords.failure(nil) == nil)
     }
 
-    @Test("An install on the canned daemon ends with the engine installed, and one cannot start while another runs")
-    func install() async throws {
+    @Test("Setting up on the canned daemon fetches signatures in the background, and a second fetch cannot start meanwhile")
+    func setUp() async throws {
         let daemon = await startedDaemon(.running)
         let store = ScannerStore(daemon: daemon)
         await store.reload()
         let engine = try #require(store.engines.value?.engines.first)
-        #expect(!engine.installed)
-        await store.start(.install, engine: engine)
+        #expect(engine.found && !engine.setUp)
+        await store.fetchSignatures(for: engine)
         // The answer is that it started; the daemon goes on in the background.
-        #expect(await eventually { await daemon.scannerWork.map { !$0.running && $0.kind == .install } == true })
+        #expect(await eventually { await daemon.scannerWork.map { !$0.running } == true })
         await store.reload()
         let after = try #require(store.engines.value?.engines.first)
-        #expect(after.installed && after.signaturesAt == FixtureData.signaturesAt)
+        #expect(after.setUp && after.signaturesAt == FixtureData.signaturesAt)
         #expect(store.refused == nil)
-        await store.start(.remove, engine: after)
-        #expect(await eventually { await daemon.scannerWork.map { !$0.running && $0.kind == .remove } == true })
-        await store.reload()
-        #expect(try #require(store.engines.value?.engines.first).installed == false)
     }
 
-    @Test("A scanner that is installed and not running reads as one that starts when needed")
+    @Test("With no ClamAV the daemon refuses the fetch and the store shows its sentence")
+    func notFound() async throws {
+        let daemon = await startedDaemon(.noClamAV)
+        let store = ScannerStore(daemon: daemon)
+        await store.reload()
+        let engine = try #require(store.engines.value?.engines.first)
+        #expect(!engine.found)
+        await store.fetchSignatures(for: engine)
+        #expect(store.refused == FixtureData.clamAVNotFound)
+    }
+
+    @Test("A scanner that is set up and not running reads as one that starts when needed")
     func idle() {
         let info = ScannerInfo(name: "ClamAV", state: .idle, signaturesAt: FixtureData.signaturesAt)
         #expect(info.words.contains("starts when a file needs it"))
-        #expect(ScannerInfo(name: "", state: .absent, signaturesAt: nil).words.contains("Install ClamAV below"))
+        #expect(ScannerInfo(name: "", state: .absent, signaturesAt: nil).words.contains("None set up"))
     }
 }

@@ -1948,8 +1948,9 @@ public func scan(daemon: Daemon)throws  -> ScanResult  {
 })
 }
 /**
- * The scanning engines dedupd carries, whether each is installed, and what
- * is being done to one.
+ * The virus scanner: whether ClamAV is on this Mac, whether dedupd has set
+ * it up, and whether signatures are being fetched. Looks for the programs
+ * again, so what the owner just installed shows.
  */
 public func scannerEngines(daemon: Daemon)throws  -> ScannerEngines  {
     return try  FfiConverterTypeScannerEngines_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
@@ -1960,31 +1961,9 @@ public func scannerEngines(daemon: Daemon)throws  -> ScannerEngines  {
 })
 }
 /**
- * Start the install of an engine (`clamav`) into dedupd's own folder. It
- * runs in the background; the event stream and `scanner_engines` tell how
- * far it is.
- */
-public func scannerInstall(daemon: Daemon, engine: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
-        uniffiCallStatus in
-    uniffi_dedupd_client_fn_func_scanner_install(
-        FfiConverterTypeDaemon_lower(daemon),
-        FfiConverterString.lower(engine),uniffiCallStatus
-    )
-}
-}
-/**
- * Remove an engine and its folder.
- */
-public func scannerRemove(daemon: Daemon, engine: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
-        uniffiCallStatus in
-    uniffi_dedupd_client_fn_func_scanner_remove(
-        FfiConverterTypeDaemon_lower(daemon),
-        FfiConverterString.lower(engine),uniffiCallStatus
-    )
-}
-}
-/**
- * Start fetching newer signatures for an engine.
+ * Start fetching signatures for the scanner (`clamav`) with the owner's
+ * `freshclam`. The first time this sets it up. It runs in the background;
+ * the event stream and `scanner_engines` tell when it ends.
  */
 public func scannerUpdate(daemon: Daemon, engine: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
@@ -2266,16 +2245,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_dedupd_client_checksum_func_scan() != 30215) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_scanner_engines() != 43009) {
+    if (uniffi_dedupd_client_checksum_func_scanner_engines() != 17648) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_scanner_install() != 236) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_dedupd_client_checksum_func_scanner_remove() != 64965) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_dedupd_client_checksum_func_scanner_update() != 47342) {
+    if (uniffi_dedupd_client_checksum_func_scanner_update() != 24167) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_search() != 36713) {

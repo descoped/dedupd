@@ -2415,20 +2415,10 @@ public func FfiConverterTypeDownloads_lower(_ value: Downloads) -> RustBuffer {
 
 
 /**
- * An install, an update or a removal that runs, or the last one that ran.
+ * What dedupd is doing to the scanner: fetching its signatures.
  */
 public struct EngineWork: Equatable, Hashable {
     public var engine: String
-    public var kind: WorkKind
-    public var stage: Stage
-    /**
-     * Bytes received while downloading, else 0.
-     */
-    public var done: UInt64
-    /**
-     * Bytes to receive, when known, else 0.
-     */
-    public var total: UInt64
     public var running: Bool
     /**
      * Why it stopped, in a sentence, when it did not finish.
@@ -2437,21 +2427,11 @@ public struct EngineWork: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(engine: String, kind: WorkKind, stage: Stage, 
-        /**
-         * Bytes received while downloading, else 0.
-         */done: UInt64, 
-        /**
-         * Bytes to receive, when known, else 0.
-         */total: UInt64, running: Bool, 
+    public init(engine: String, running: Bool, 
         /**
          * Why it stopped, in a sentence, when it did not finish.
          */failed: String?) {
         self.engine = engine
-        self.kind = kind
-        self.stage = stage
-        self.done = done
-        self.total = total
         self.running = running
         self.failed = failed
     }
@@ -2473,10 +2453,6 @@ public struct FfiConverterTypeEngineWork: FfiConverterRustBuffer {
         return
             try EngineWork(
                 engine: FfiConverterString.read(from: &buf), 
-                kind: FfiConverterTypeWorkKind.read(from: &buf), 
-                stage: FfiConverterTypeStage.read(from: &buf), 
-                done: FfiConverterUInt64.read(from: &buf), 
-                total: FfiConverterUInt64.read(from: &buf), 
                 running: FfiConverterBool.read(from: &buf), 
                 failed: FfiConverterOptionString.read(from: &buf)
         )
@@ -2484,10 +2460,6 @@ public struct FfiConverterTypeEngineWork: FfiConverterRustBuffer {
 
     public static func write(_ value: EngineWork, into buf: inout [UInt8]) {
         FfiConverterString.write(value.engine, into: &buf)
-        FfiConverterTypeWorkKind.write(value.kind, into: &buf)
-        FfiConverterTypeStage.write(value.stage, into: &buf)
-        FfiConverterUInt64.write(value.done, into: &buf)
-        FfiConverterUInt64.write(value.total, into: &buf)
         FfiConverterBool.write(value.running, into: &buf)
         FfiConverterOptionString.write(value.failed, into: &buf)
     }
@@ -6078,7 +6050,7 @@ public func FfiConverterTypeScanResult_lower(_ value: ScanResult) -> RustBuffer 
 
 
 /**
- * One engine.
+ * One scanner.
  */
 public struct ScannerEngine: Equatable, Hashable {
     /**
@@ -6090,26 +6062,34 @@ public struct ScannerEngine: Equatable, Hashable {
      */
     public var name: String
     /**
-     * The version dedupd carries for this Mac.
-     */
-    public var version: String
-    /**
      * What it is, in a sentence.
      */
     public var about: String
     /**
-     * Whether dedupd has a build of it for this Mac.
+     * Its programs are on this Mac and can be used.
      */
-    public var available: Bool
+    public var found: Bool
     /**
-     * The size of what an install downloads, in bytes.
+     * The version of the programs found.
      */
-    public var downloadBytes: UInt64
-    public var installed: Bool
+    public var version: String?
     /**
-     * The version that is installed.
+     * The folder they were found in.
      */
-    public var installedVersion: String?
+    public var location: String?
+    /**
+     * Why what was found cannot be used (too old, not safe to run), or that
+     * nothing was found, in a sentence the owner can act on.
+     */
+    public var problem: String?
+    /**
+     * dedupd has fetched signatures for it, so it can be started.
+     */
+    public var setUp: Bool
+    /**
+     * About how much the first fetch of signatures downloads, in bytes.
+     */
+    public var signaturesBytes: UInt64
     /**
      * Its process is up now (it starts when a file is to be scanned and
      * stops when it has been idle for a while).
@@ -6134,20 +6114,27 @@ public struct ScannerEngine: Equatable, Hashable {
          * `ClamAV`.
          */name: String, 
         /**
-         * The version dedupd carries for this Mac.
-         */version: String, 
-        /**
          * What it is, in a sentence.
          */about: String, 
         /**
-         * Whether dedupd has a build of it for this Mac.
-         */available: Bool, 
+         * Its programs are on this Mac and can be used.
+         */found: Bool, 
         /**
-         * The size of what an install downloads, in bytes.
-         */downloadBytes: UInt64, installed: Bool, 
+         * The version of the programs found.
+         */version: String?, 
         /**
-         * The version that is installed.
-         */installedVersion: String?, 
+         * The folder they were found in.
+         */location: String?, 
+        /**
+         * Why what was found cannot be used (too old, not safe to run), or that
+         * nothing was found, in a sentence the owner can act on.
+         */problem: String?, 
+        /**
+         * dedupd has fetched signatures for it, so it can be started.
+         */setUp: Bool, 
+        /**
+         * About how much the first fetch of signatures downloads, in bytes.
+         */signaturesBytes: UInt64, 
         /**
          * Its process is up now (it starts when a file is to be scanned and
          * stops when it has been idle for a while).
@@ -6160,12 +6147,13 @@ public struct ScannerEngine: Equatable, Hashable {
          */memoryBytes: UInt64) {
         self.id = id
         self.name = name
-        self.version = version
         self.about = about
-        self.available = available
-        self.downloadBytes = downloadBytes
-        self.installed = installed
-        self.installedVersion = installedVersion
+        self.found = found
+        self.version = version
+        self.location = location
+        self.problem = problem
+        self.setUp = setUp
+        self.signaturesBytes = signaturesBytes
         self.running = running
         self.signaturesAt = signaturesAt
         self.memoryBytes = memoryBytes
@@ -6189,12 +6177,13 @@ public struct FfiConverterTypeScannerEngine: FfiConverterRustBuffer {
             try ScannerEngine(
                 id: FfiConverterString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
-                version: FfiConverterString.read(from: &buf), 
                 about: FfiConverterString.read(from: &buf), 
-                available: FfiConverterBool.read(from: &buf), 
-                downloadBytes: FfiConverterUInt64.read(from: &buf), 
-                installed: FfiConverterBool.read(from: &buf), 
-                installedVersion: FfiConverterOptionString.read(from: &buf), 
+                found: FfiConverterBool.read(from: &buf), 
+                version: FfiConverterOptionString.read(from: &buf), 
+                location: FfiConverterOptionString.read(from: &buf), 
+                problem: FfiConverterOptionString.read(from: &buf), 
+                setUp: FfiConverterBool.read(from: &buf), 
+                signaturesBytes: FfiConverterUInt64.read(from: &buf), 
                 running: FfiConverterBool.read(from: &buf), 
                 signaturesAt: FfiConverterOptionInt64.read(from: &buf), 
                 memoryBytes: FfiConverterUInt64.read(from: &buf)
@@ -6204,12 +6193,13 @@ public struct FfiConverterTypeScannerEngine: FfiConverterRustBuffer {
     public static func write(_ value: ScannerEngine, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
-        FfiConverterString.write(value.version, into: &buf)
         FfiConverterString.write(value.about, into: &buf)
-        FfiConverterBool.write(value.available, into: &buf)
-        FfiConverterUInt64.write(value.downloadBytes, into: &buf)
-        FfiConverterBool.write(value.installed, into: &buf)
-        FfiConverterOptionString.write(value.installedVersion, into: &buf)
+        FfiConverterBool.write(value.found, into: &buf)
+        FfiConverterOptionString.write(value.version, into: &buf)
+        FfiConverterOptionString.write(value.location, into: &buf)
+        FfiConverterOptionString.write(value.problem, into: &buf)
+        FfiConverterBool.write(value.setUp, into: &buf)
+        FfiConverterUInt64.write(value.signaturesBytes, into: &buf)
         FfiConverterBool.write(value.running, into: &buf)
         FfiConverterOptionInt64.write(value.signaturesAt, into: &buf)
         FfiConverterUInt64.write(value.memoryBytes, into: &buf)
@@ -6240,6 +6230,11 @@ public struct ScannerEngines: Equatable, Hashable {
      * `virus_scanner = "off"` in `config.toml`.
      */
     public var off: Bool
+    /**
+     * `clamd_socket` in `config.toml` names a `clamd` the owner runs; dedupd
+     * then uses that one and sets nothing up.
+     */
+    public var ownSocket: Bool
     public var engines: [ScannerEngine]
     /**
      * What is being done, or was done last.
@@ -6251,11 +6246,16 @@ public struct ScannerEngines: Equatable, Hashable {
     public init(
         /**
          * `virus_scanner = "off"` in `config.toml`.
-         */off: Bool, engines: [ScannerEngine], 
+         */off: Bool, 
+        /**
+         * `clamd_socket` in `config.toml` names a `clamd` the owner runs; dedupd
+         * then uses that one and sets nothing up.
+         */ownSocket: Bool, engines: [ScannerEngine], 
         /**
          * What is being done, or was done last.
          */work: EngineWork?) {
         self.off = off
+        self.ownSocket = ownSocket
         self.engines = engines
         self.work = work
     }
@@ -6277,6 +6277,7 @@ public struct FfiConverterTypeScannerEngines: FfiConverterRustBuffer {
         return
             try ScannerEngines(
                 off: FfiConverterBool.read(from: &buf), 
+                ownSocket: FfiConverterBool.read(from: &buf), 
                 engines: FfiConverterSequenceTypeScannerEngine.read(from: &buf), 
                 work: FfiConverterOptionTypeEngineWork.read(from: &buf)
         )
@@ -6284,6 +6285,7 @@ public struct FfiConverterTypeScannerEngines: FfiConverterRustBuffer {
 
     public static func write(_ value: ScannerEngines, into buf: inout [UInt8]) {
         FfiConverterBool.write(value.off, into: &buf)
+        FfiConverterBool.write(value.ownSocket, into: &buf)
         FfiConverterSequenceTypeScannerEngine.write(value.engines, into: &buf)
         FfiConverterOptionTypeEngineWork.write(value.work, into: &buf)
     }
@@ -9652,109 +9654,6 @@ public func FfiConverterTypeSettingValue_lower(_ value: SettingValue) -> RustBuf
 
 
 /**
- * How far an install or an update is.
- */
-
-public enum Stage: Equatable, Hashable, CaseIterable {
-    
-    /**
-     * The engine's package is coming in; `done` and `total` are bytes.
-     */
-    case downloading
-    /**
-     * The package is compared with what dedupd expects and its maker's
-     * signature is checked.
-     */
-    case checking
-    case unpacking
-    /**
-     * The files are put in place and the engine is tried once.
-     */
-    case preparing
-    /**
-     * Its signatures are being fetched.
-     */
-    case signatures
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension Stage: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeStage: FfiConverterRustBuffer {
-    typealias SwiftType = Stage
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Stage {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .downloading
-        
-        case 2: return .checking
-        
-        case 3: return .unpacking
-        
-        case 4: return .preparing
-        
-        case 5: return .signatures
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: Stage, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .downloading:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .checking:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .unpacking:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .preparing:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .signatures:
-            writeInt(&buf, Int32(5))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeStage_lift(_ buf: RustBuffer) throws -> Stage {
-    return try FfiConverterTypeStage.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeStage_lower(_ value: Stage) -> RustBuffer {
-    return FfiConverterTypeStage.lower(value)
-}
-
-
-
-/**
  * Whether the provider still has a model.
  */
 
@@ -10092,85 +9991,6 @@ public func FfiConverterTypeVersionState_lift(_ buf: RustBuffer) throws -> Versi
 #endif
 public func FfiConverterTypeVersionState_lower(_ value: VersionState) -> RustBuffer {
     return FfiConverterTypeVersionState.lower(value)
-}
-
-
-
-/**
- * What is being done to an engine.
- */
-
-public enum WorkKind: Equatable, Hashable, CaseIterable {
-    
-    case install
-    /**
-     * Fetching newer signatures.
-     */
-    case update
-    case remove
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension WorkKind: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeWorkKind: FfiConverterRustBuffer {
-    typealias SwiftType = WorkKind
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WorkKind {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .install
-        
-        case 2: return .update
-        
-        case 3: return .remove
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: WorkKind, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .install:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .update:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .remove:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeWorkKind_lift(_ buf: RustBuffer) throws -> WorkKind {
-    return try FfiConverterTypeWorkKind.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeWorkKind_lower(_ value: WorkKind) -> RustBuffer {
-    return FfiConverterTypeWorkKind.lower(value)
 }
 
 

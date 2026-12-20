@@ -1,19 +1,21 @@
 {
   "engines": [
     {
-      "about": "An open source virus scanner. It looks at files that can hold code (scripts, pickled weights, archives, programs) and never at GGUF or safetensors weights.",
-      "available": true,
-      "download_bytes": 153556707,
+      "about": "An open source virus scanner that you install yourself. It looks at files that can hold code (scripts, pickled weights, archives, programs) and never at GGUF or safetensors weights.",
+      "found": false,
       "id": "clamav",
-      "installed": false,
-      "installed_version": null,
+      "location": null,
       "memory_bytes": 1700000000,
       "name": "ClamAV",
+      "problem": "ClamAV is not installed on this Mac (brew install clamav installs it), or its programs clamd and freshclam are not in a usual place (clamav_dir in config.toml names the folder)",
       "running": false,
+      "set_up": false,
       "signatures_at": null,
-      "version": "0.0.0"
+      "signatures_bytes": 115000000,
+      "version": null
     }
   ],
   "off": false,
+  "own_socket": false,
   "work": null
 }

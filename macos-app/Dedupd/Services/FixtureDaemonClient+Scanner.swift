@@ -5,73 +5,45 @@ extension FixtureDaemonClient {
     func scannerEngines(at address: String) async throws -> ScannerEngines {
         try await answering(address)
         return ScannerEngines(
-            off: false,
-            engines: [FixtureData.engine(installed: scannerInstalled, signaturesAt: scannerSignatures)],
+            off: false, ownSocket: false,
+            engines: [FixtureData.engine(found: scannerFound, signaturesAt: scannerSignatures)],
             work: scannerWorkNow
         )
     }
 
-    /// What the status says of the scanner: nothing before an engine is
-    /// installed, then that it starts when a file needs it.
+    /// What the status says of the scanner: nothing before it is set up,
+    /// then that it starts when a file needs it.
     var scannerInfo: ScannerInfo {
-        scannerInstalled
+        scannerSignatures != nil
             ? ScannerInfo(name: "ClamAV", state: .idle, signaturesAt: scannerSignatures)
             : ScannerInfo(name: "", state: .absent, signaturesAt: nil)
     }
 
-    /// Start an install, an update or a removal, as the daemon does: the
-    /// answer is that it started, and the stages follow in the event stream.
-    func scannerWork(_ action: ScannerAction, engine: String, at address: String) async throws {
+    /// Start fetching signatures, as the daemon does: the answer is that it
+    /// started, and the end follows in the event stream.
+    func scannerUpdate(engine: String, at address: String) async throws {
         try await answering(address)
         guard engine == "clamav" else {
-            throw ClientError.Failed(message: "there is no scanning engine called \(engine)")
+            throw ClientError.Failed(message: "there is no scanner called \(engine)")
+        }
+        guard scannerFound else {
+            throw ClientError.Failed(message: FixtureData.clamAVNotFound)
         }
         guard scannerWorkNow?.running != true else {
             throw ClientError.Failed(
-                message: "dedupd is already working on a scanning engine; try again when that has finished"
+                message: "dedupd is already fetching signatures; try again when that has finished"
             )
         }
-        let kind: WorkKind = switch action {
-        case .install: .install
-        case .update: .update
-        case .remove: .remove
-        }
-        scannerWorkNow = EngineWork(
-            engine: engine, kind: kind, stage: action == .update ? .signatures : .downloading, done: 0, total: 0,
-            running: true, failed: nil
-        )
+        scannerWorkNow = EngineWork(engine: engine, running: true, failed: nil)
         changed()
-        Task { await self.runScannerStages(action, kind: kind, engine: engine) }
+        Task { await self.finishFetchingSignatures(engine: engine) }
     }
 
-    /// The stages of the work in the background, ending installed, updated
-    /// or removed.
-    private func runScannerStages(_ action: ScannerAction, kind: WorkKind, engine: String) async {
-        let steps: [(Stage, UInt64)] = switch action {
-        case .install:
-            [(.downloading, 40), (.downloading, 100), (.checking, 0), (.unpacking, 0), (.preparing, 0), (.signatures, 0)]
-        case .update: [(.signatures, 0)]
-        case .remove: [(.preparing, 0)]
-        }
-        for (stage, percent) in steps {
-            let total: UInt64 = stage == .downloading ? 153_556_707 : 0
-            scannerWorkNow = EngineWork(
-                engine: engine, kind: kind, stage: stage, done: total / 100 * percent, total: total, running: true, failed: nil
-            )
-            changed()
-            try? await Task.sleep(for: .milliseconds(120))
-        }
-        switch action {
-        case .install, .update:
-            scannerInstalled = true
-            scannerSignatures = FixtureData.signaturesAt
-        case .remove:
-            scannerInstalled = false
-            scannerSignatures = nil
-        }
-        scannerWorkNow = EngineWork(
-            engine: engine, kind: kind, stage: steps[steps.count - 1].0, done: 0, total: 0, running: false, failed: nil
-        )
+    /// The fetch in the background, ending with signatures.
+    private func finishFetchingSignatures(engine: String) async {
+        try? await Task.sleep(for: .milliseconds(250))
+        scannerSignatures = FixtureData.signaturesAt
+        scannerWorkNow = EngineWork(engine: engine, running: false, failed: nil)
         changed()
     }
 }

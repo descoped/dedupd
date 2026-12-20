@@ -650,41 +650,20 @@ pub fn consent_give(daemon: Daemon, id: i64, given: ConsentGiven) -> Result<(), 
     post::<JobRef>(&daemon, &format!("downloads/{id}/override"), &given, QUICK).map(|_| ())
 }
 
-/// The scanning engines dedupd carries, whether each is installed, and what
-/// is being done to one.
+/// The virus scanner: whether ClamAV is on this Mac, whether dedupd has set
+/// it up, and whether signatures are being fetched. Looks for the programs
+/// again, so what the owner just installed shows.
 #[uniffi::export]
 pub fn scanner_engines(daemon: Daemon) -> Result<ScannerEngines, ClientError> {
     get(&daemon, "scanner", QUICK)
 }
 
-/// Start the install of an engine (`clamav`) into dedupd's own folder. It
-/// runs in the background; the event stream and `scanner_engines` tell how
-/// far it is.
-#[uniffi::export]
-pub fn scanner_install(daemon: Daemon, engine: String) -> Result<(), ClientError> {
-    engine_work(&daemon, "install", engine)
-}
-
-/// Start fetching newer signatures for an engine.
+/// Start fetching signatures for the scanner (`clamav`) with the owner's
+/// `freshclam`. The first time this sets it up. It runs in the background;
+/// the event stream and `scanner_engines` tell when it ends.
 #[uniffi::export]
 pub fn scanner_update(daemon: Daemon, engine: String) -> Result<(), ClientError> {
-    engine_work(&daemon, "update", engine)
-}
-
-/// Remove an engine and its folder.
-#[uniffi::export]
-pub fn scanner_remove(daemon: Daemon, engine: String) -> Result<(), ClientError> {
-    engine_work(&daemon, "remove", engine)
-}
-
-fn engine_work(daemon: &Daemon, action: &str, engine: String) -> Result<(), ClientError> {
-    post::<Started>(
-        daemon,
-        &format!("scanner/{action}"),
-        &EngineBody { engine },
-        QUICK,
-    )
-    .map(|_| ())
+    post::<Started>(&daemon, "scanner/update", &EngineBody { engine }, QUICK).map(|_| ())
 }
 
 /// Have the daemon stop and start again, which makes it read its settings.
