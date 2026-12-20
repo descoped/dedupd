@@ -469,15 +469,6 @@ main {
   text-align: center;
 }
 
-.eyebrow {
-  color: var(--accent);
-  font-size: 0.85rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  margin: 0 0 1.25rem;
-  text-transform: uppercase;
-}
-
 .hero h1 {
   font-size: clamp(2.5rem, 6.2vw, 4.4rem);
   font-weight: 700;
@@ -553,18 +544,6 @@ html {
   line-height: 1.65;
   margin: 0 0 1.1rem;
   max-width: 38rem;
-}
-
-.part-head {
-  margin: 0 auto 3rem;
-  max-width: 44rem;
-  text-align: center;
-}
-
-.part-head p {
-  color: var(--muted);
-  margin-left: auto;
-  margin-right: auto;
 }
 
 .part-wide {
@@ -729,16 +708,6 @@ html {
   margin: 0;
 }
 
-.aside {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  color: var(--muted);
-  margin: 3.5rem auto 0 !important;
-  max-width: 46rem !important;
-  padding: 1.5rem 1.75rem;
-}
-
 /* The apps, each with one sentence */
 .apps {
   display: grid;
@@ -758,23 +727,6 @@ html {
   }
 }
 
-.apps div {
-  border-top: 1px solid var(--line);
-  padding-top: 1.25rem;
-}
-
-.apps dt {
-  font-size: 1.15rem;
-  font-weight: 650;
-  margin-bottom: 0.4rem;
-}
-
-.apps dd {
-  color: var(--muted);
-  line-height: 1.6;
-  margin: 0;
-}
-
 /* The command line, as a terminal */
 .terminal {
   background: #0f1319;
@@ -785,61 +737,6 @@ html {
   font-size: 0.92rem;
   line-height: 1.7;
   padding: 1.5rem 1.75rem;
-}
-
-.terminal > div + div {
-  margin-top: 1.25rem;
-}
-
-.terminal-note {
-  color: #9aa3ad;
-  margin: 0 !important;
-}
-
-.terminal-cmd {
-  background: none;
-  display: block;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  overflow-x: auto;
-  white-space: pre;
-}
-
-.terminal:focus-visible,
-.top-nav a:focus-visible,
-.button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.needs {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  padding: 1.75rem;
-}
-
-.needs h3 {
-  font-size: 0.8rem;
-  letter-spacing: 0.07em;
-  margin: 0 0 0.75rem;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.needs h3:not(:first-child) {
-  margin-top: 1.75rem;
-}
-
-.needs ul {
-  margin: 0;
-  padding-left: 1.2rem;
-}
-
-.needs li,
-.needs p {
-  font-size: 1rem !important;
-  line-height: 1.6;
-  margin-bottom: 0.4rem;
 }
 
 .cta {
@@ -1004,12 +901,6 @@ html {
   left: 1rem;
 }
 
-.part-head p,
-.eyebrow,
-.hero-lead {
-  text-wrap: balance;
-}
-
 /* The menu bar panel is a small window: show it at its own size */
 #control .shot {
   justify-self: center;
@@ -1034,5 +925,81 @@ html {
   .terminal {
     font-size: 0.8rem;
     padding: 1.25rem;
+  }
+}
+
+/* A section of one column of text */
+.part-narrow {
+  max-width: 46rem;
+}
+
+.part-narrow p {
+  color: var(--fg);
+  font-size: 1.1rem;
+  line-height: 1.65;
+}
+
+/* The steps sit under the example, across the page */
+.part-wide .steps {
+  grid-column: 1 / -1;
+  margin-top: 1rem;
+}
+
+/* The header's current section */
+.top-nav a[aria-current='location'] {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* The headings of the page being read, at its right edge */
+.on-this-page {
+  display: none;
+}
+
+@media (min-width: 84rem) {
+  .site-body {
+    grid-template-columns: 16rem minmax(0, 1fr) 14rem;
+    max-width: 80rem;
+  }
+
+  .on-this-page {
+    align-self: start;
+    display: block;
+    font-size: 0.88rem;
+    max-height: calc(100vh - 5rem);
+    overflow-y: auto;
+    padding: 2rem 1rem 1rem;
+    position: sticky;
+    top: 4.5rem;
+  }
+
+  .on-this-page h2 {
+    color: var(--muted);
+    font-size: 0.78rem;
+    letter-spacing: 0.07em;
+    margin: 0 0 0.6rem;
+    text-transform: uppercase;
+  }
+
+  .on-this-page ul {
+    border-left: 1px solid var(--line);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .on-this-page li a {
+    border-left: 2px solid transparent;
+    color: var(--muted);
+    display: block;
+    margin-left: -1px;
+    padding: 0.25rem 0 0.25rem 0.8rem;
+    text-decoration: none;
+  }
+
+  .on-this-page li a:hover,
+  .on-this-page li a[aria-current='location'] {
+    border-left-color: var(--accent);
+    color: var(--fg);
   }
 }

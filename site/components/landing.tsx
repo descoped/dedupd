@@ -3,44 +3,11 @@ import type { Home } from '../content/home-types'
 import { downloadHref } from '../lib/download'
 import { Shot } from './shot'
 
-// The landing page. The words are in content/home.ts; this decides how they
-// look. Each part is one row of the page and answers one question.
+// The landing page: a hero and four sections, each one thing dedupd does for
+// the reader. The words are in content/home.ts; this decides how they look.
 
-const shots: Record<
-  Exclude<Home['tour'][number]['id'], 'safe'>,
-  { name: string; alt: string; width: number; height: number; crop?: { ratio: number; position: string } }
-> = {
-  download: {
-    name: 'downloads',
-    alt: 'The Downloads screen: a model downloading, one waiting, one that needs attention and one finished',
-    width: 2880,
-    height: 1720,
-    crop: { ratio: 2880 / 1300, position: '50% 0%' },
-  },
-  fit: {
-    name: 'discover',
-    alt: 'The Discover screen: models from Hugging Face, each marked as running on this Mac or tight, with the apps it can go into',
-    width: 1440,
-    height: 860,
-    crop: { ratio: 1440 / 700, position: '50% 0%' },
-  },
-  keep: {
-    name: 'archive',
-    alt: 'The archive dialog of the app: what will happen to one model before it is moved to another disk',
-    width: 1440,
-    height: 860,
-    crop: { ratio: 1440 / 560, position: '50% 45%' },
-  },
-  control: {
-    name: 'menu-panel',
-    alt: 'The dedupd menu bar panel: downloads in progress, the size of the store and how much of it the apps share',
-    width: 680,
-    height: 800,
-  },
-}
-
-/** The example in numbers: the same model held by each app, and held once */
-function Example({ example }: Readonly<{ example: Home['problem']['example'] }>): React.ReactElement {
+/** The same model held by each app, and held once */
+function Example({ example }: Readonly<{ example: Home['save']['example'] }>): React.ReactElement {
   const total = example.gb * example.apps.length
   return (
     <figure className="example">
@@ -73,25 +40,17 @@ function Example({ example }: Readonly<{ example: Home['problem']['example'] }>)
           <strong>{example.gb} GB</strong> of disk
         </p>
       </div>
-      <figcaption>
-        {example.caption}
-      </figcaption>
+      <figcaption>{example.caption}</figcaption>
     </figure>
   )
 }
 
-/** The checks a model goes through, as a sequence; the words are the figure's own labels */
-function Checks(): React.ReactElement {
-  const steps = [
-    { title: 'Before the download', text: 'File names, file layout, chat template, Hugging Face’s own scan' },
-    { title: 'The files are fetched', text: 'Each one is checked against its checksum' },
-    { title: 'After the download', text: 'The same look again, and your virus scanner if you set one up' },
-    { title: 'Activated in your apps', text: 'Only when nothing forbidden was found' },
-  ]
+/** The checks a model goes through, in order */
+function Checks({ checks, caption }: Readonly<{ checks: Home['security']['checks']; caption: string }>): React.ReactElement {
   return (
     <figure className="checks">
       <ol role="list" aria-label="The checks a model goes through, in order">
-        {steps.map((step) => (
+        {checks.map((step) => (
           <li key={step.title} role="listitem">
             <strong>
               {step.title}
@@ -101,25 +60,24 @@ function Checks(): React.ReactElement {
           </li>
         ))}
       </ol>
-      <figcaption>A model with a forbidden finding waits where it is. Nothing is placed in an app until you decide.</figcaption>
+      <figcaption>{caption}</figcaption>
     </figure>
   )
 }
 
 export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React.ReactElement> {
   const download = await downloadHref()
-  const { hero, problem, how, tour, apps, cli, status, cta } = home
+  const { hero, save, security, fit, keep, cta } = home
   return (
     <>
       <section className="hero">
-        <p className="eyebrow">{hero.eyebrow}</p>
         <h1>{hero.title}</h1>
         <p className="hero-lead">{hero.lead}</p>
         <div className="hero-actions">
           <a className="button" href={download}>
             {hero.primary}
           </a>
-          <a className="button button-quiet" href="#how">
+          <a className="button button-quiet" href="#save">
             {hero.secondary}
           </a>
         </div>
@@ -137,23 +95,16 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
         </div>
       </section>
 
-      <section className="part part-wide" id="why">
+      <section className="part part-wide" id="save">
         <div className="part-text">
-          <h2>{problem.heading}</h2>
-          {problem.paragraphs.map((text) => (
+          <h2>{save.heading}</h2>
+          {save.paragraphs.map((text) => (
             <p key={text}>{text}</p>
           ))}
         </div>
-        <Example example={problem.example} />
-      </section>
-
-      <section className="part" id="how">
-        <div className="part-head">
-          <h2>{how.heading}</h2>
-          <p>{how.intro}</p>
-        </div>
+        <Example example={save.example} />
         <ol className="steps" role="list">
-          {how.steps.map((step, i) => (
+          {save.steps.map((step, i) => (
             <li key={step.heading}>
               <span className="step-number" aria-hidden="true">
                 {i + 1}
@@ -163,98 +114,56 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
             </li>
           ))}
         </ol>
-        <p className="aside">{how.clone}</p>
       </section>
 
-      <div id="tour">
-        {tour.map((item, i) => {
-          const shot = item.id === 'safe' ? undefined : shots[item.id]
-          return (
-            <section className={`part part-wide feature${i % 2 ? ' feature-flip' : ''}`} key={item.id} id={item.id}>
-              <div className="part-text">
-                <h2>{item.heading}</h2>
-                {item.paragraphs.map((text) => (
-                  <p key={text}>{text}</p>
-                ))}
-                <p className="detail">{item.detail}</p>
-              </div>
-              {shot === undefined ? (
-                <Checks />
-              ) : (
-                <Shot
-                  name={shot.name}
-                  alt={shot.alt}
-                  width={shot.width}
-                  height={shot.height}
-                  sizes="(min-width: 76rem) 40rem, 94vw"
-                  crop={shot.crop}
-                />
-              )}
-            </section>
-          )
-        })}
-      </div>
-
-      <section className="part" id="apps">
-        <div className="part-head">
-          <h2>{apps.heading}</h2>
-          <p>{apps.intro}</p>
-        </div>
-        <dl className="apps">
-          {apps.items.map((item) => (
-            <div key={item.name}>
-              <dt>{item.name}</dt>
-              <dd>{item.text}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="part part-wide" id="cli">
+      <section className="part part-wide" id="security">
         <div className="part-text">
-          <h2>{cli.heading}</h2>
-          {cli.paragraphs.map((text) => (
+          <h2>{security.heading}</h2>
+          {security.paragraphs.map((text) => (
             <p key={text}>{text}</p>
           ))}
-        </div>
-        <div className="terminal" role="region" aria-label="Command line examples" tabIndex={0}>
-          {cli.commands.map((c) => (
-            <div key={c.cmd}>
-              <p className="terminal-note"># {c.explains}</p>
-              <code className="terminal-cmd">$ {c.cmd}</code>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="part part-wide" id="status">
-        <div className="part-text">
-          <h2>{status.heading}</h2>
-          {status.paragraphs.map((text) => (
-            <p key={text}>{text}</p>
-          ))}
-        </div>
-        <div className="needs">
-          <h3>What it needs</h3>
-          <ul>
-            {status.requirements.map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-          <h3>Planned</h3>
-          <p>{status.planned}</p>
           <p>
-            <Link href="/roadmap/">The roadmap</Link> says what is decided and what is open.
+            <Link href={security.link.href}>{security.link.label}</Link>
           </p>
         </div>
+        <Checks checks={security.checks} caption={security.caption} />
+      </section>
+
+      <section className="part part-wide feature-flip" id="fit">
+        <div className="part-text">
+          <h2>{fit.heading}</h2>
+          {fit.paragraphs.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+        <Shot
+          name="discover"
+          alt="The Discover screen: models from Hugging Face, each marked as running on this Mac or tight, with the apps it can go into"
+          width={1440}
+          height={860}
+          sizes="(min-width: 76rem) 40rem, 94vw"
+          crop={{ ratio: 1440 / 700, position: '50% 0%' }}
+        />
+      </section>
+
+      <section className="part part-narrow" id="keep">
+        <h2>{keep.heading}</h2>
+        {keep.paragraphs.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
       </section>
 
       <section className="cta">
         <h2>{cta.heading}</h2>
         <p>{cta.text}</p>
-        <a className="button" href={download}>
-          {cta.button}
-        </a>
+        <div className="hero-actions">
+          <a className="button" href={download}>
+            {cta.button}
+          </a>
+          <Link className="button button-quiet" href="/introduction/">
+            {cta.docs}
+          </Link>
+        </div>
       </section>
     </>
   )

@@ -1,17 +1,27 @@
-// The shape of the landing page's copy (content/home.ts). The words live there;
-// components/landing.tsx decides how they look.
+// The words of the landing page. Four sections, each a thing dedupd does for
+// the reader; components/landing.tsx decides how they look.
+
+export interface Step {
+  heading: string
+  text: string
+}
 
 export interface Home {
-  hero: { eyebrow: string; title: string; lead: string; primary: string; secondary: string; note: string }
-  problem: {
+  hero: { title: string; lead: string; primary: string; secondary: string; note: string }
+  save: {
     heading: string
     paragraphs: string[]
-    example: { model: string; gb: number; apps: string[]; caption: string }
+    steps: Step[]
+    example: { gb: number; apps: string[]; caption: string }
   }
-  how: { heading: string; intro: string; steps: { heading: string; text: string }[]; clone: string }
-  tour: { id: 'download' | 'fit' | 'safe' | 'keep' | 'control'; heading: string; paragraphs: string[]; detail: string }[]
-  apps: { heading: string; intro: string; items: { name: string; text: string }[] }
-  cli: { heading: string; paragraphs: string[]; commands: { cmd: string; explains: string }[] }
-  status: { heading: string; paragraphs: string[]; requirements: string[]; planned: string }
-  cta: { heading: string; text: string; button: string }
+  security: {
+    heading: string
+    paragraphs: string[]
+    checks: { title: string; text: string }[]
+    caption: string
+    link: { label: string; href: string }
+  }
+  fit: { heading: string; paragraphs: string[] }
+  keep: { heading: string; paragraphs: string[] }
+  cta: { heading: string; text: string; button: string; docs: string }
 }

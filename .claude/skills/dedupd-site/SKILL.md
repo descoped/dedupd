@@ -11,6 +11,8 @@ The method is the `krantho-docs-site` skill. This file holds the owner's decisio
 
 - `/` is a landing page for a newcomer. Words: `site/content/home.ts` (typed by `home-types.ts`). Layout: `site/components/landing.tsx`, rules in `site/app/globals.css`, route group `site/app/(home)`. Screenshots are `docs/images/*.png` through `site/components/shot.tsx`.
 - `/introduction/` and every other page are the Markdown of `docs/`, shown as GitHub shows it (`site/app/(docs)`). `docs/README.md` is the Introduction.
+- The landing page is short on purpose: a hero and four sections (disk space, security, fit, keeping models), each a thing dedupd does for the reader, with a plain heading. The owner's rule: 3 to 5 dead-clear selling points that solve something for the reader; everything else is fluff and goes to the documentation. Security stays prominent.
+- One header on every page (`site/components/site-header.tsx`). The landing page marks the section in view and the docs list the page's headings (`section-nav.tsx`, `on-this-page.tsx`); docs headings get GitHub's ids (`site/lib/headings.ts`).
 - Readers: one. A person with a Mac who runs local models. Developers read `development.md`.
 
 ## Voice
