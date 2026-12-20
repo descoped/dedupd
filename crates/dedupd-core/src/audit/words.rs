@@ -67,7 +67,11 @@ pub fn stopped(findings: &[Finding]) -> String {
     else {
         return "Not downloaded.".to_string();
     };
-    let more = findings.len() - 1;
+    // Only other findings that would stop the model count: a caution is not "more" of the problem.
+    let more = findings
+        .iter()
+        .filter(|f| f.level == super::Level::Forbidden && !std::ptr::eq(*f, first))
+        .count();
     let tail = match more {
         0 => String::new(),
         n => format!(" (and {n} more)"),
@@ -122,7 +126,22 @@ mod tests {
             text.starts_with("Not downloaded: m.gguf has 9 bytes"),
             "{text}"
         );
-        assert!(text.contains("(and 1 more)"));
+        assert!(
+            !text.contains("more"),
+            "a caution is not another reason to stop: {text}"
+        );
+    }
+
+    #[test]
+    fn the_stop_counts_only_the_other_forbidden_findings() {
+        let list = [
+            f(Level::Forbidden, Kind::KnownMalware, "eicar.py", 0),
+            f(Level::Caution, Kind::CodeFile, "eicar.py", 0),
+            f(Level::Forbidden, Kind::BytesAfterTensors, "m.gguf", 9),
+        ];
+        let text = stopped(&list);
+        assert!(text.contains("(and 1 more)"), "{text}");
+        assert!(text.starts_with("Not activated:"), "{text}");
     }
 
     #[test]
