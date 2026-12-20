@@ -221,6 +221,92 @@ fn the_agents_state_is_printed_as_the_type_the_app_reads() {
     );
 }
 
+/// `shell-command` makes a link to the program inside an app, in a folder
+/// the owner names, and the link runs the same program. A program that is
+/// not inside an app is refused, and a file of the owner's is never touched.
+#[test]
+fn the_shell_command_is_a_link_to_the_program_inside_the_app() {
+    let s = Scratch::new();
+    let links = s.dir.path().join("bin");
+    std::fs::create_dir(&links).unwrap();
+    let dir = links.to_string_lossy().into_owned();
+
+    // The built program is not inside an app: refused, nothing made.
+    let (ok, said) = s.run(&["shell-command", "install", "--dir", &dir]);
+    assert!(!ok && said.contains("not the one inside an app"), "{said}");
+    assert_eq!(std::fs::read_dir(&links).unwrap().count(), 0);
+
+    // The same program in an app's layout.
+    let helpers = s.dir.path().join("Dedupd.app/Contents/Helpers");
+    std::fs::create_dir_all(&helpers).unwrap();
+    let inside = helpers.join("dedupd");
+    std::fs::copy(env!("CARGO_BIN_EXE_dedupd"), &inside).unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(&inside).args(args).output().unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr),
+        )
+    };
+    let (ok, said) = run(&["shell-command", "install", "--dir", &dir]);
+    assert!(ok, "{said}");
+    let link = links.join("dedupd");
+    assert_eq!(
+        std::fs::read_link(&link).unwrap(),
+        inside.canonicalize().unwrap()
+    );
+    let version = Command::new(&link).arg("--version").output().unwrap();
+    assert!(version.status.success());
+    assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+
+    let (_, said) = run(&["shell-command", "status", "--json", "--dir", &dir]);
+    let state: dedupd_api::daemon::ShellCommandState = serde_json::from_str(&said).unwrap();
+    assert_eq!(state.link, dedupd_api::daemon::ShellCommandLink::Linked);
+    assert!(state.in_app);
+
+    // Through the link, the command still finds the app's program.
+    let again = Command::new(&link)
+        .args(["shell-command", "remove", "--dir", &dir])
+        .output()
+        .unwrap();
+    assert!(again.status.success());
+    assert!(!link.exists() && link.symlink_metadata().is_err());
+
+    // A file of the owner's is left as it is.
+    std::fs::write(&link, b"mine").unwrap();
+    let (ok, said) = run(&["shell-command", "install", "--dir", &dir]);
+    assert!(!ok && said.contains("did not make it"), "{said}");
+    let (ok, _) = run(&["shell-command", "remove", "--dir", &dir]);
+    assert!(!ok);
+    assert_eq!(std::fs::read(&link).unwrap(), b"mine");
+}
+
+/// The app reads `shell-command status --json` with a decoder of its own;
+/// an example is kept beside the other recorded answers, like the agent's.
+#[test]
+fn the_recorded_example_of_the_shell_commands_state_is_what_the_type_writes() {
+    let example = dedupd_api::daemon::ShellCommandState {
+        path: "/Users/example/.local/bin/dedupd".into(),
+        link: dedupd_api::daemon::ShellCommandLink::Linked,
+        target: Some("/Applications/Dedupd.app/Contents/Helpers/dedupd".into()),
+        program: "/Applications/Dedupd.app/Contents/Helpers/dedupd".into(),
+        in_app: true,
+        on_path: false,
+    };
+    let written = serde_json::to_string_pretty(&example).unwrap() + "\n";
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../dedupd-server/tests/fixtures/control/shell-command.json");
+    if std::env::var_os("DEDUPD_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &written).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        written,
+        "run `just fixtures`"
+    );
+}
+
 /// A model the safety check forbids can be agreed to in the app only: the
 /// command line has no flag, in any spelling, that downloads or activates
 /// one, so a script or an agent cannot do it either.

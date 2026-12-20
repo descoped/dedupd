@@ -243,3 +243,9 @@ the key it carries. A check sends GitHub the app's version and nothing about the
 After an update, the app brings the installed daemon to the same version by itself, and the Daemon screen says
 so. It waits while a model is being archived or restored; downloads continue after the daemon has started again.
 A debug build of the app made from the source does not check for updates.
+
+## The command in Terminal
+
+Under Settings, General, **Command line** installs `dedupd` as a command in Terminal, as a link in `~/.local/bin` to the
+copy inside the app, and removes it again. It is offered in the copy installed in `/Applications`. The command line
+page says what it does and what it leaves alone.

@@ -1,0 +1,8 @@
+{
+  "path": "/Users/example/.local/bin/dedupd",
+  "link": "linked",
+  "target": "/Applications/Dedupd.app/Contents/Helpers/dedupd",
+  "program": "/Applications/Dedupd.app/Contents/Helpers/dedupd",
+  "in_app": true,
+  "on_path": false
+}

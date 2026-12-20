@@ -371,6 +371,43 @@ pub struct AgentState {
     pub log: String,
 }
 
+/// How the `dedupd` command stands on the owner's search path (`dedupd
+/// shell-command status --json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShellCommandLink {
+    /// Nothing is at the path.
+    Absent,
+    /// A link to the program asked.
+    Linked,
+    /// A link dedupd made, to the program of another copy of the app.
+    Elsewhere,
+    /// A link dedupd made, to a program that is no longer there.
+    Broken,
+    /// Something that dedupd did not make is at the path; it is never
+    /// written over or removed.
+    Occupied,
+}
+
+/// What `dedupd shell-command status --json` prints. The app's Settings read
+/// it from the command they carry, not from the daemon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShellCommandState {
+    /// Where the link is, or would be made: `dedupd` in the chosen folder.
+    pub path: String,
+    pub link: ShellCommandLink,
+    /// What the link points at, when it is a link dedupd made.
+    pub target: Option<String>,
+    /// The program asked, with its links followed.
+    pub program: String,
+    /// That program is the one inside an app (`Contents/Helpers/dedupd`),
+    /// which is the only kind a link is made to.
+    pub in_app: bool,
+    /// The folder is on the search path of the command's caller. From the
+    /// app that is the login session's, not the owner's shell's.
+    pub on_path: bool,
+}
+
 /// One line of the daemon's event stream: everything that changes often.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]

@@ -130,6 +130,7 @@ struct SettingsView: View {
                 Toggle("Tell me when a download is done or needs me", isOn: $settings.notifications)
                 LoginItemToggle()
             }
+            ShellCommandSettings()
         }
         .formStyle(.grouped)
         .frame(width: 520)

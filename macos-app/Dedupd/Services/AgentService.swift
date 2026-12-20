@@ -123,7 +123,8 @@ struct BundledAgent: AgentControl {
         return arguments
     }
 
-    private func run(_ command: [String]) async throws -> String {
+    /// Run the bundled command with these arguments; `BundledShellCommand` uses it too.
+    func run(_ command: [String]) async throws -> String {
         let executable = Self.executable
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw AgentError.notBundled

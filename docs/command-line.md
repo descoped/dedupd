@@ -79,8 +79,16 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | `dedupd stop` / `dedupd start` | Stop the daemon until the next login, and start it again. `stop` and `uninstall` also take `HF_ENDPOINT` out of the login session when it names the daemon's address. |
 | `dedupd agent` | Whether the agent is installed and running. `--json` for scripts. |
 | `dedupd env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
+| `dedupd shell-command install` | Put `dedupd` on your search path: a symbolic link, `~/.local/bin/dedupd` unless `--dir` names another folder, to the program inside the app. `remove` takes the link away and `status` says where it leads (`--json` for scripts). |
 | `dedupd scanner status` | Whether ClamAV is on this Mac, whether dedupd has set it up, and the date of its signatures. |
 | `dedupd scanner update` | Fetch signatures with your ClamAV's `freshclam` into dedupd's own folder (`<home>/scanners/clamav`). The first time this sets ClamAV up for dedupd (about 115 MB); the daemon then does it about once a day. dedupd installs nothing. |
+
+The app's Settings (General, Command line) does the same as `dedupd shell-command install`. The link points at the
+program inside the app (`Dedupd.app/Contents/Helpers/dedupd`), so it follows the app when the app updates itself, and no
+password is asked because the folder is the owner's own. The command makes a link only to a program that is inside an
+app, never to a build folder's, and it never writes over or removes a file it did not make. If the shell does not find
+`dedupd` afterwards, add the folder to the search path (`export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`); the
+command prints the line when the folder is not on the path it was run with.
 
 When the daemon runs, `pull`, `activate`, `deactivate --apply`, `archive --apply`, `restore`, `delete --apply`,
 `forget --apply` and `gc --apply` are sent to it, so one process downloads and removes. Without a daemon the command does the work itself.
