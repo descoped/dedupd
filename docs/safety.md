@@ -200,6 +200,10 @@ defend against that. The routes that other apps use (the Hugging Face API and th
 ask for no token, since those apps cannot send one. `localhost` as the daemon's address is held and asked as `127.0.0.1`,
 because the name may resolve to `[::1]` first, where another user's program could listen.
 
+dedupd's own folder (`~/.dedupd`, or the home named) is made readable by its owner only when the store is opened: it
+holds the history of what was activated, the favorites and the database, which are nobody else's on a Mac with other
+accounts. The stored model files keep their own modes, since the apps' clones share them.
+
 If the app shows that the daemon does not take it, stop the daemon and start it again on the Daemon screen. A trial
 against a daemon on another home folder needs that home named (`-daemonHome`; `just app-live` takes it as its second
 argument).
