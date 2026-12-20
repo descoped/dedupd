@@ -369,10 +369,24 @@ impl HubClient {
                     None => crate::names::is_git_oid(&raw.oid),
                 };
                 if !crate::names::is_file_path(&raw.path) || !hash_ok {
-                    return Err(HubError::Malformed(format!(
-                        "the file listing of {repo} holds a path or hash that is not one: {:?}",
-                        raw.path
-                    )));
+                    let hash = raw
+                        .lfs
+                        .as_ref()
+                        .map_or(raw.oid.as_str(), |l| l.oid.as_str());
+                    // Hugging Face shows a file it has blocked with its hash
+                    // replaced by asterisks: nothing to verify it against.
+                    let withheld = !hash.is_empty() && hash.bytes().all(|b| b == b'*');
+                    return Err(HubError::Malformed(if withheld {
+                        format!(
+                            "Hugging Face withholds the hash of {:?} in {repo} (it shows a file it has blocked that way), so there is nothing to verify it against and dedupd does not download this model",
+                            raw.path
+                        )
+                    } else {
+                        format!(
+                            "the file listing of {repo} holds a path or hash that is not one: {:?}",
+                            raw.path
+                        )
+                    }));
                 }
                 entries.push(TreeEntry {
                     path: raw.path,
@@ -742,6 +756,33 @@ mod tests {
             hub.snapshot("gpt2", "refs/pr/3").await,
             Err(HubError::NotAvailable { .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn a_file_whose_hash_is_withheld_is_refused_and_the_reason_is_said() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/models/org/repo/revision/main"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"sha": COMMIT})))
+            .mount(&server)
+            .await;
+        let blocked = "*".repeat(64);
+        Mock::given(method("GET"))
+            .and(path(format!("/api/models/org/repo/tree/{COMMIT}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {"type": "file", "path": "pytorch_model.bin", "size": 5, "oid": "*".repeat(40),
+                 "lfs": {"oid": blocked, "size": 5, "pointerSize": 130}}
+            ])))
+            .mount(&server)
+            .await;
+        let hub = HubClient::new(server.uri(), None).unwrap();
+        let Err(HubError::Malformed(why)) = hub.snapshot("org/repo", "main").await else {
+            panic!("a listing with a withheld hash was taken");
+        };
+        assert!(
+            why.contains("withholds the hash of \"pytorch_model.bin\""),
+            "{why}"
+        );
     }
 
     #[tokio::test]

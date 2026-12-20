@@ -89,6 +89,21 @@ impl Fingerprint {
     }
 }
 
+/// Dedupd's own folder is the owner's alone: what it holds (the history of
+/// what was activated, the favorites, the database, the control token) is
+/// nobody else's to read on a Mac with other accounts. Models are not
+/// secret, but where they came from and when is; the files inside keep
+/// their own modes, which the apps' clones share. Best effort: a folder on
+/// a disk that has no modes (an exFAT archive) is left as it is.
+fn keep_private(root: &Path) {
+    let Ok(meta) = fs::metadata(root) else { return };
+    // SAFETY: `geteuid` takes no arguments and cannot fail.
+    let me = unsafe { libc::geteuid() };
+    if meta.uid() == me && meta.permissions().mode() & 0o077 != 0 {
+        let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
+    }
+}
+
 impl Store {
     /// The store in `home`, with its folders made. No archive disk yet;
     /// see `with_archive`.
@@ -97,6 +112,7 @@ impl Store {
             .with_context(|| format!("creating {}", home.store_dir().display()))?;
         fs::create_dir_all(home.tmp_dir())
             .with_context(|| format!("creating {}", home.tmp_dir().display()))?;
+        keep_private(home.root());
         let primary = StoreRoot {
             name: PRIMARY_STORE.to_string(),
             home: home.clone(),
@@ -646,6 +662,19 @@ fn leftover_copy_of(name: &str) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::hash::hash_file;
+
+    #[test]
+    fn dedupds_own_folder_is_the_owners_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("home");
+        fs::create_dir_all(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        Store::open(&Home::new(&root)).unwrap();
+        assert_eq!(
+            fs::metadata(&root).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
 
     #[test]
     fn add_clone_is_idempotent_and_read_only() {
