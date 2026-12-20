@@ -77,7 +77,11 @@ warning-triangle button (its tooltip says Download Anyway…; the job's right-cl
 menu bar panel does not offer it. Three steps stand between a click and the download, and none of
 them can be passed by a key press:
 
-1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous".
+1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous". Each finding
+   has its sentence (which file, and what is wrong with it), who found it (dedupd's own look before anything was run,
+   Hugging Face's scan of the revision, or the virus scanner on this Mac with the name it gave the file) and what that
+   kind of thing could do to the Mac. The last line describes the kind of danger, not what this file does: a finding
+   is a reason for caution, not proof of an attack.
 2. A second sheet asks for the model's name and for a sentence ("I accept the risk of contaminating this Mac") to be
    typed exactly, in two fields.
 3. The system asks for Touch ID or the login password. This is not `sudo` and needs no administrator rights.

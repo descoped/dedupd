@@ -62,6 +62,54 @@ extension Finding {
     }
 }
 
+extension Finding {
+    /// Who found it, as a fact: dedupd's own look at the file, Hugging Face's
+    /// scan, or the virus scanner on this Mac (with the name it gave).
+    var foundBy: String {
+        switch kind {
+        case .knownMalware:
+            name.isEmpty ? "Found by the virus scanner on this Mac." : "Found by the virus scanner on this Mac, as \(name)."
+        case .hubMalware, .hubUnsafe, .hubFlagged:
+            "Reported by Hugging Face's own scan of this revision."
+        default:
+            "Found by dedupd's look at the file, before anything was run."
+        }
+    }
+
+    /// What it could do to this Mac, in plain words: the danger of the kind
+    /// of thing found, not a claim that this file does it.
+    var risk: String {
+        switch kind {
+        case .knownMalware:
+            "Malware is a program built to harm: steal files and passwords, encrypt your files, or give someone else control."
+        case .hubMalware:
+            "Hugging Face's scan found a virus in this file. Opening it could run it on this Mac."
+        case .hubUnsafe:
+            "Hugging Face marks this file unsafe: it may run code when a program loads it."
+        case .hubFlagged:
+            "Hugging Face lists an issue with this file. It has not said how serious it is."
+        case .executableFile:
+            "A program among the model's files can run as soon as something opens it, with your permissions."
+        case .codeFile:
+            "Code can run when a loader is told to trust the repository, and then acts as you."
+        case .pickleWeights:
+            "Pickle files run code while they are loaded, so loading one can do anything you can."
+        case .archiveFile:
+            "An archive can hold files nobody has listed, which dedupd has not looked at."
+        case .templateCommand, .templateCodeAccess:
+            "A chat template that reaches the engine's internals or names a command is how an attack on the template engine is written."
+        case .templateInstruction:
+            "A template that gives the model orders can steer what it answers, to the people using it."
+        case .templateUrl, .templateEncoded:
+            "A template can send the model, and so you, to an address or hide an instruction in encoded data."
+        case .bytesAfterTensors, .endsInsideTheTensors, .notTheFormatItIsNamedAs, .headerNotUnderstood, .unknownTensorType:
+            "A model file that is not what its layout says may hide data after the weights, or may not load as a model."
+        case .scanSkipped:
+            "A file this large was not scanned, so nothing has looked inside it."
+        }
+    }
+}
+
 extension [Finding] {
     /// The finding the sign is taken from: the worst one.
     var worst: Finding? {

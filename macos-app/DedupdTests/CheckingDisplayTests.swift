@@ -29,4 +29,16 @@ struct CheckingDisplayTests {
         #expect(unrecorded.checkSummary == nil)
         #expect(unrecorded.statusText == "Activated in Bionic and Ollama")
     }
+
+    @Test("The danger sheet says who found each thing and what it could do, for every kind")
+    func dangerDetail() {
+        for kind in Kind.allCases {
+            let finding = Finding(level: .forbidden, kind: kind, file: "f.bin", amount: 1, name: "")
+            #expect(!finding.risk.isEmpty && !finding.foundBy.isEmpty, "\(kind)")
+        }
+        let virus = Finding(level: .forbidden, kind: .knownMalware, file: "f.bin", amount: 0, name: "Win.Test.EICAR_HDB-1")
+        #expect(virus.foundBy == "Found by the virus scanner on this Mac, as Win.Test.EICAR_HDB-1.")
+        let hub = Finding(level: .forbidden, kind: .hubUnsafe, file: "f.bin", amount: 0, name: "")
+        #expect(hub.foundBy == "Reported by Hugging Face's own scan of this revision.")
+    }
 }
