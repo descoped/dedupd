@@ -66,6 +66,7 @@ final class AppEnvironment {
     let favorites: FavoritesStore
     let override: OverrideStore
     let service: ServiceStore
+    let shellCommand: ShellCommandStore
     let scanner: ScannerStore
     let loginItem: LoginItemStore
     let notifier: Notifier
@@ -80,6 +81,7 @@ final class AppEnvironment {
         self.options = options
         let client: any DaemonClient
         let control: any AgentControl
+        let shellControl: any ShellCommandControl
         // Before any window is made; the app has no other say over this.
         if let appearance = options.appearance {
             NSApplication.shared.appearance = NSAppearance(named: appearance)
@@ -93,6 +95,7 @@ final class AppEnvironment {
             settings = AppSettings(defaults: defaults, defaultAddress: FixtureData.address)
             client = FixtureDaemonClient(scenario: scenario)
             control = FixtureAgent(installed: scenario != .notRunning)
+            shellControl = FixtureShellCommand()
         } else {
             // The app that hosts the unit tests must not use up the owner's
             // first launch, so it keeps preferences of its own too.
@@ -110,6 +113,7 @@ final class AppEnvironment {
                 ? BundledAgent(home: options.agentHome, label: options.agentLabel)
                 : RefusingAgent(why: "The app was started with \(unfinished.joined(separator: " and ")) and no value "
                     + "after it. Nothing is installed or changed; start it again with a value for each.")
+            shellControl = options.isHostingUnitTests ? FixtureShellCommand() : BundledShellCommand()
         }
         navigation = Navigation(pane: options.pane ?? .library)
         windows = WindowControl(navigation: navigation)
@@ -145,8 +149,11 @@ final class AppEnvironment {
             publicKey: Bundle.main.infoDictionary?["SUPublicEDKey"] as? String,
             feedOverride: options.updateFeed
         )
-        followsDaemon = isReal && control is BundledAgent && options.agentHome == nil && options.agentLabel == nil
+        let isInstalledCopy = isReal && control is BundledAgent && options.agentHome == nil && options.agentLabel == nil
             && Bundle.main.bundleURL.deletingLastPathComponent().path == "/Applications"
+        followsDaemon = isInstalledCopy
+        // A canned daemon shows the section too, so a UI test can drive it.
+        shellCommand = ShellCommandStore(control: shellControl, isOffered: isInstalledCopy || options.fixture != nil)
         daemon.onJobsChanged = { [notifier, settings] before, after in
             if settings.notifications {
                 notifier.jobsChanged(from: before, to: after)
@@ -186,6 +193,7 @@ extension View {
             .environment(environment.favorites)
             .environment(environment.override)
             .environment(environment.service)
+            .environment(environment.shellCommand)
             .environment(environment.scanner)
             .environment(environment.loginItem)
             .environment(environment.windows)

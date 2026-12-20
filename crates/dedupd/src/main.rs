@@ -26,6 +26,7 @@ mod lifecycle;
 mod maintenance;
 mod scanner;
 mod serve;
+mod shell_command;
 
 #[derive(Parser)]
 #[command(
@@ -228,6 +229,12 @@ enum Command {
     },
     /// Print the settings that point Hugging Face tools and Ollama at the daemon
     Env,
+    /// Put `dedupd` on your search path as a link to the program inside the app
+    #[command(name = "shell-command")]
+    Link {
+        #[command(subcommand)]
+        action: shell_command::Action,
+    },
 }
 
 /// The first twelve characters of a commit id, as people quote it.
@@ -736,6 +743,10 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     // The agent is looked at and stopped without opening the store, so
     // asking about a daemon that was never installed creates nothing.
+    // A link in a folder of the owner's: no home, no store.
+    if let Command::Link { action } = &cli.command {
+        return shell_command::cmd_shell_command(action);
+    }
     if let Command::Uninstall { label }
     | Command::Start { label }
     | Command::Stop { label }
@@ -805,6 +816,7 @@ async fn main() -> Result<()> {
         | Command::Stop { .. }
         | Command::Agent { .. } => unreachable!("handled before the store was opened"),
         Command::Env => serve::cmd_env(&o),
+        Command::Link { .. } => unreachable!("handled before the store was opened"),
     };
     let stopping = tokio::task::spawn_blocking(move || engines.stop_all());
     let _ = stopping.await;

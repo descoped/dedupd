@@ -237,6 +237,12 @@ The app checks for a new release once a day, starting with the first release tha
 version is offered with what changed, and installed only when you say so. **Check for Updates…** in the app menu
 checks at once. Under Settings, Updates shows the app's version and lets you turn the daily check off.
 
+## The command in Terminal
+
+Under Settings, General, **Command line** installs `dedupd` as a command in Terminal, as a link in `~/.local/bin` to the
+copy inside the app, and removes it again. It is offered in the copy installed in `/Applications`. The command line
+page says what it does and what it leaves alone.
+
 The feed the app reads and every update in it are signed; the app installs nothing whose signature does not match
 the key it carries. A check sends GitHub the app's version and nothing about the Mac.
 
