@@ -19,7 +19,8 @@
 #   - it is not greater than the latest published release on GitHub;
 #   - the tag v<version> exists already;
 #   - the working tree has changes, or HEAD is not on origin/main;
-#   - there are no release notes in macos-app/release-notes/<version>.md;
+#   - there are no release notes in macos-app/release-notes/<version>.md, or the
+#     notes of an earlier tagged version differ from what its tag holds;
 #   - the app has no update key, or it is not the one in the keychain.
 # After the build it checks that the app's version and build number are that
 # version.
@@ -168,6 +169,20 @@ git merge-base --is-ancestor HEAD origin/main 2>/dev/null ||
   refuse "HEAD is not on origin/main; a release is built from main."
 notes=$app_dir/release-notes/$version.md
 [ -s "$notes" ] || refuse "there are no release notes in macos-app/release-notes/$version.md; the update offer shows them."
+# The notes of a release that is out are part of it: the update offer and the
+# GitHub release show them. Changing them later would leave the notes of a
+# published release different from what its users were shown, so each tagged
+# version's notes must be what the tag holds.
+# v0.5.1 is tagged but was never published (0.5.2 replaced it; its release is a
+# draft), so its notes were removed with it.
+unpublished=" v0.5.1 "
+for tag in $(git tag --list 'v[0-9]*'); do
+  case "$unpublished" in *" $tag "*) continue ;; esac
+  old=macos-app/release-notes/${tag#v}.md
+  git cat-file -e "$tag:$old" 2>/dev/null || continue
+  git diff --quiet "$tag" HEAD -- "$old" ||
+    refuse "the release notes of $tag ($old) differ from what the tag holds; the notes of a release that is out are not changed. Restore it with: git checkout $tag -- $old"
+done
 
 # The update key: the app's public half (Developer.xcconfig, or a
 # Local.xcconfig over it) and the private half must match, or installed
