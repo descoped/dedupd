@@ -25,9 +25,11 @@ struct JobActionButtons: View {
                     windows.show()
                     override.begin(job)
                 }
-                .labelStyle(.titleAndIcon)
+                // The glyph only, like the other buttons of the row: a wide red
+                // label invites a click. The title is still the button's
+                // accessibility label and its tooltip names the whole way.
                 .foregroundStyle(.red)
-                .help("Agree, with Touch ID or your password, to use this model although it was flagged as dangerous")
+                .help("\(job.anywayTitle): agree, with Touch ID or your password, to use this model although it was flagged as dangerous")
                 .accessibilityIdentifier("anyway-\(job.id)")
             }
         }
