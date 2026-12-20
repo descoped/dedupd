@@ -101,25 +101,33 @@ fn now() -> i64 {
 }
 
 /// How long a result stays good when the scanner does not say how old its
-/// signatures are.
+/// signatures are, and how long a file too large for the scanner is not
+/// offered again.
 const UNDATED_FOR: i64 = 7 * 24 * 3600;
+/// How long after a failed scan the file is left alone.
+const FAILED_FOR: i64 = 15 * 60;
 
-/// Whether `record` still answers for what `scanner` knows now.
+/// Whether `record` still answers for what `scanner` knows now. A result
+/// made with newer signatures than the scanner has (it was replaced) is good.
 fn still_good(record: &Record, info: &ScannerInfo) -> bool {
-    if record.scanner != info.name {
-        return false;
-    }
-    match (&record.outcome, info.signatures_at) {
-        // A file found is found until someone says otherwise.
-        (Outcome::Found(_), _) => true,
-        (_, Some(at)) => record.signatures_at >= at,
-        (_, None) => now() - record.scanned_at < UNDATED_FOR,
+    let age = now() - record.scanned_at;
+    match record.outcome {
+        // A matter of size and of the scanner's settings, not of signatures.
+        Outcome::Skipped => age < UNDATED_FOR && record.scanner == info.name,
+        Outcome::Failed => age < FAILED_FOR && record.scanner == info.name,
+        Outcome::Clean | Outcome::Found(_) => {
+            record.scanner == info.name
+                && match info.signatures_at {
+                    Some(at) => record.signatures_at >= at,
+                    None => age < UNDATED_FOR,
+                }
+        }
     }
 }
 
 fn finding(file: &str, outcome: &Outcome, size: u64) -> Option<Finding> {
     match outcome {
-        Outcome::Clean => None,
+        Outcome::Clean | Outcome::Failed => None,
         Outcome::Found(name) => Some(Finding {
             level: Level::Forbidden,
             kind: Kind::KnownMalware,
@@ -140,7 +148,12 @@ fn finding(file: &str, outcome: &Outcome, size: u64) -> Option<Finding> {
 /// What the scanner says about the stored file `sha` (named `file` in the
 /// repository), scanning it now when no result is good. Blocking.
 ///
-/// An empty answer is not "clean": it is also what no scanner gives.
+/// A file once found is held against whether or not the scanner answers
+/// now. It is let go only when the scanner, with newer signatures, calls it
+/// clean (a signature that was withdrawn); with no scanner it stays held.
+///
+/// An empty answer is not "clean": it is also what no scanner gives, and
+/// what a failed scan gives.
 pub fn look(
     scanner: &dyn Scanner,
     home: &Home,
@@ -150,17 +163,18 @@ pub fn look(
     stored: &Path,
 ) -> Vec<Finding> {
     let records = Records::load(home);
-    // A file once found stays found, whether or not the scanner answers now.
-    if let Some(record) = records.find(sha)
-        && matches!(record.outcome, Outcome::Found(_))
-    {
-        return finding(file, &record.outcome, size).into_iter().collect();
-    }
+    let earlier = records.find(sha);
+    let held = earlier.filter(|r| matches!(r.outcome, Outcome::Found(_)));
+    let held_finding = || {
+        held.and_then(|r| finding(file, &r.outcome, size))
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
     let info = scanner.info();
     if !matches!(info.state, ScannerState::Ready | ScannerState::Stale) {
-        return Vec::new();
+        return held_finding();
     }
-    if let Some(record) = records.find(sha)
+    if let Some(record) = earlier
         && still_good(record, &info)
     {
         return finding(file, &record.outcome, size).into_iter().collect();
@@ -173,12 +187,23 @@ pub fn look(
             Ok(Verdict::Found(name)) => Outcome::Found(name),
             Err(ScanError::TooLarge) => Outcome::Skipped,
             Err(ScanError::Failed(why)) => {
-                // Not kept, and nothing is claimed: the next look asks again.
-                eprintln!("dedupd: scanning {file}: {why}");
-                return Vec::new();
+                eprintln!("dedupd: scanning {file} failed, trying again later: {why}");
+                // What was known stays; a file with no result gets a
+                // back-off, so one that keeps failing does not use every
+                // pass.
+                if held.is_none() {
+                    keep(home, sha, &info, Outcome::Failed, file);
+                }
+                return held_finding();
             }
         }
     };
+    let found = finding(file, &outcome, size);
+    keep(home, sha, &info, outcome, file);
+    found.into_iter().collect()
+}
+
+fn keep(home: &Home, sha: &str, info: &ScannerInfo, outcome: Outcome, file: &str) {
     let record = Record {
         sha256: sha.to_string(),
         scanner: info.name.clone(),
@@ -186,11 +211,9 @@ pub fn look(
         scanned_at: now(),
         outcome,
     };
-    let found = finding(file, &record.outcome, size);
     if let Err(e) = Records::record(home, record) {
         eprintln!("dedupd: keeping the result of scanning {file}: {e:#}");
     }
-    found.into_iter().collect()
 }
 
 /// What is already known about `sha`, with no scan: for the front ends,
@@ -240,16 +263,15 @@ pub fn rescan(scanner: &dyn Scanner, db: &std::sync::Mutex<Db>, store: &Store) -
     let home = store.home();
     let known = Records::load(home);
     let rows = held(db).scannable_files()?;
+    let live: std::collections::HashSet<&str> = rows.iter().map(|r| r.sha256.as_str()).collect();
     let mut seen = std::collections::HashSet::new();
     let mut bytes = 0u64;
-    for row in rows {
+    for row in &rows {
         if !wants(&row.path) || !seen.insert(row.sha256.clone()) {
             continue;
         }
-        if known
-            .find(&row.sha256)
-            .is_some_and(|r| still_good(r, &info))
-        {
+        let earlier = known.find(&row.sha256);
+        if earlier.is_some_and(|r| still_good(r, &info)) {
             continue;
         }
         let Some(stored) = store.find(&row.sha256) else {
@@ -259,17 +281,34 @@ pub fn rescan(scanner: &dyn Scanner, db: &std::sync::Mutex<Db>, store: &Store) -
             pass.left += 1;
             continue;
         }
-        bytes = bytes.saturating_add(row.size);
+        // A file too large for the scanner costs no reading.
+        if row.size <= MAX_FILE {
+            bytes = bytes.saturating_add(row.size);
+        }
         pass.scanned += 1;
         let findings = look(scanner, home, &row.path, &row.sha256, row.size, &stored);
-        if let Some(f) = findings.iter().find(|f| f.kind == Kind::KnownMalware) {
+        let was_found = earlier.is_some_and(|r| matches!(r.outcome, Outcome::Found(_)));
+        if !was_found && let Some(f) = findings.iter().find(|f| f.kind == Kind::KnownMalware) {
+            // The models are named for the history; a failed lookup does
+            // not lose the find, which is already kept.
+            let repos = held(db).repos_holding(&row.sha256).unwrap_or_else(|e| {
+                eprintln!("dedupd: naming the models that hold {}: {e:#}", row.path);
+                Vec::new()
+            });
             pass.found.push(NewlyFound {
                 sha256: row.sha256.clone(),
                 name: f.name.clone(),
                 file: row.path.clone(),
-                repos: held(db).repos_holding(&row.sha256)?,
+                repos,
             });
         }
+    }
+    // What is no longer stored (removed by `gc` or a delete) is forgotten,
+    // except a find, which is the only memory that the file was bad.
+    if let Err(e) = Records::retain(home, |r| {
+        matches!(r.outcome, Outcome::Found(_)) || live.contains(r.sha256.as_str())
+    }) {
+        eprintln!("dedupd: tidying the scan results: {e:#}");
     }
     Ok(pass)
 }

@@ -209,6 +209,7 @@ struct Scripted {
     knows: AtomicBool,
     asked: AtomicUsize,
     skipped: AtomicBool,
+    fails: AtomicBool,
 }
 
 impl Scripted {
@@ -218,6 +219,7 @@ impl Scripted {
             knows: AtomicBool::new(knows),
             asked: AtomicUsize::new(0),
             skipped: AtomicBool::new(false),
+            fails: AtomicBool::new(false),
         })
     }
 }
@@ -235,6 +237,9 @@ impl Scanner for Scripted {
     }
     fn scan(&self, path: &Path) -> Result<Verdict, ScanError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        if self.fails.load(Ordering::SeqCst) {
+            return Err(ScanError::Failed("the scanner stopped".into()));
+        }
         if self.skipped.load(Ordering::SeqCst) {
             return Err(ScanError::TooLarge);
         }
@@ -480,4 +485,106 @@ async fn a_file_found_stays_found_when_the_scanner_is_gone() {
             .iter()
             .any(|f| f.kind == Kind::KnownMalware)
     );
+}
+
+#[tokio::test]
+async fn a_signature_that_is_withdrawn_lets_the_file_go() {
+    let hub = hub(&[("run.py", marked())]).await;
+    let scanner = Scripted::new(true, 1_000);
+    let (_dir, e) = scratch(&hub, scanner.clone());
+    refusal(
+        pull::pull(&e, &request(), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
+    // Held while the signatures are the same, however often it is asked.
+    refusal(
+        pull::pull(&e, &request(), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
+    // Newer signatures no longer know it (a false positive withdrawn): the
+    // pass scans it again, finds nothing new to tell, and the model goes on.
+    scanner.knows.store(false, Ordering::SeqCst);
+    scanner.signatures.store(2_000, Ordering::SeqCst);
+    let pass = scan::rescan(&*e.scanner, &e.db, &e.store).unwrap();
+    assert_eq!((pass.scanned, pass.found.len()), (1, 0));
+    pull::pull(&e, &request(), &Arc::default()).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_scan_that_fails_claims_nothing_and_is_left_alone_for_a_while() {
+    let hub = hub(&[("run.py", b"x = 1\n".repeat(100))]).await;
+    let scanner = Scripted::new(true, 1_000);
+    scanner.fails.store(true, Ordering::SeqCst);
+    let (_dir, e) = scratch(&hub, scanner.clone());
+    // The pull goes on, with no word about scanning.
+    let done = pull::pull(&e, &request(), &Arc::default()).await.unwrap();
+    assert_eq!(done.files, 1);
+    let asked = scanner.asked.load(Ordering::SeqCst);
+    assert_eq!(asked, 1);
+    // Not asked again at once, by a pull or by a pass.
+    pull::pull(&e, &request(), &Arc::default()).await.unwrap();
+    let pass = scan::rescan(&*e.scanner, &e.db, &e.store).unwrap();
+    assert_eq!(pass.scanned, 0);
+    assert_eq!(scanner.asked.load(Ordering::SeqCst), asked);
+}
+
+#[tokio::test]
+async fn a_file_too_large_for_the_scanner_is_not_offered_again_when_signatures_change() {
+    let hub = hub(&[("run.py", b"x = 1\n".repeat(100))]).await;
+    let scanner = Scripted::new(true, 1_000);
+    scanner.skipped.store(true, Ordering::SeqCst);
+    let (_dir, e) = scratch(&hub, scanner.clone());
+    pull::pull(&e, &request(), &Arc::default()).await.unwrap();
+    scanner.signatures.store(2_000, Ordering::SeqCst);
+    let pass = scan::rescan(&*e.scanner, &e.db, &e.store).unwrap();
+    assert_eq!(pass.scanned, 0);
+    assert_eq!(scanner.asked.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn the_results_of_files_no_longer_stored_are_forgotten_but_a_find_is_kept() {
+    let hub = hub(&[("run.py", b"x = 1\n".repeat(100))]).await;
+    let (_dir, e) = scratch(&hub, Scripted::new(true, 1_000));
+    pull::pull(&e, &request(), &Arc::default()).await.unwrap();
+    let home = e.store.home();
+    let record = |sha: &str, outcome| scan::Record {
+        sha256: sha.into(),
+        scanner: "Scripted".into(),
+        signatures_at: 1_000,
+        scanned_at: 1,
+        outcome,
+    };
+    // Two files that no model names any more: one called clean, one found.
+    scan::Records::record(home, record("gone-clean", scan::Outcome::Clean)).unwrap();
+    scan::Records::record(
+        home,
+        record("gone-found", scan::Outcome::Found(NAME.into())),
+    )
+    .unwrap();
+    scan::rescan(&*e.scanner, &e.db, &e.store).unwrap();
+    let kept = scan::Records::load(home);
+    assert!(kept.find("gone-clean").is_none());
+    assert!(kept.find("gone-found").is_some());
+    // And the file that is still named keeps its result.
+    assert!(kept.find(&sha256(&b"x = 1\n".repeat(100))).is_some());
+}
+
+#[test]
+fn a_clamd_that_does_not_answer_is_not_waited_for_long() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("silent.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    // Accepts and says nothing, as a `clamd` busy reloading its signatures.
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming().flatten() {
+            held.push(stream);
+        }
+    });
+    let started = std::time::Instant::now();
+    let info = ClamAv::new(Some(socket)).info();
+    assert_eq!(info.state, ScannerState::Absent);
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
 }

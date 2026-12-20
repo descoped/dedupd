@@ -7606,8 +7606,8 @@ public enum Kind: Equatable, Hashable, CaseIterable {
     case knownMalware
     /**
      * A file that can hold code was not scanned, though a scanner is
-     * there: it is larger than the scanner takes, or the scanner failed.
-     * The finding's `amount` is the file's size.
+     * there, because it is larger than the scanner takes. The finding's
+     * `amount` is the file's size. A scan that failed says nothing.
      */
     case scanSkipped
 

@@ -18,6 +18,9 @@ pub enum Outcome {
     Found(String),
     /// Not scanned, because the scanner does not take a file this large.
     Skipped,
+    /// The scan itself failed (the scanner stopped, a read error). Nothing
+    /// is claimed about the file; it is tried again after a while.
+    Failed,
 }
 
 /// One file's result.
@@ -74,8 +77,9 @@ impl Records {
         Ok(())
     }
 
-    /// Forget the result for a file that is gone from the store.
-    pub fn forget(home: &Home, sha256: &str) -> Result<()> {
+    /// Keep only the results `keep` says yes to. Read, change and write are
+    /// one step under the lock; the file is written only when something goes.
+    pub fn retain(home: &Home, keep: impl Fn(&Record) -> bool) -> Result<()> {
         let lock = std::fs::File::options()
             .create(true)
             .truncate(false)
@@ -85,7 +89,7 @@ impl Records {
         lock.lock().context("waiting for the scans lock")?;
         let mut known = Self::load(home);
         let before = known.list.len();
-        known.list.retain(|r| r.sha256 != sha256);
+        known.list.retain(|r| keep(r));
         if known.list.len() != before {
             let target = home.scans_path();
             crate::paths::write_in_one_step(&target, &serde_json::to_vec_pretty(&known.list)?)

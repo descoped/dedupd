@@ -311,6 +311,7 @@ async fn scan_stored(server: &Arc<Server>, report: &mut ScanResult) {
     match looked {
         Ok(pass) => {
             let scanner = server.engine.scanner.name().to_string();
+            let mut entries = Vec::new();
             for found in &pass.found {
                 let words =
                     dedupd_core::activity::malware_found(&scanner, &found.file, &found.name);
@@ -320,18 +321,24 @@ async fn scan_stored(server: &Arc<Server>, report: &mut ScanResult) {
                     found.repos.clone()
                 };
                 for repo in repos {
-                    dedupd_core::activity::record(
-                        &server.home,
-                        dedupd_core::activity::Happened {
-                            action: dedupd_api::activity::ActivityAction::Scan,
-                            repo,
-                            app: None,
-                            result: Err(words.clone()),
-                        },
-                    );
+                    entries.push(dedupd_core::activity::Happened {
+                        action: dedupd_api::activity::ActivityAction::Scan,
+                        repo,
+                        app: None,
+                        result: Err(words.clone()),
+                    });
                 }
             }
-            if !pass.found.is_empty() {
+            if !entries.is_empty() {
+                // The history is a file under a lock: off the runtime.
+                let home = server.home.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || {
+                    dedupd_core::activity::record_all(&home, entries)
+                })
+                .await
+                {
+                    report.errors.push(format!("virus scan history: {e}"));
+                }
                 server.touch();
             }
         }

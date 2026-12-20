@@ -905,10 +905,12 @@ impl Db {
     /// name: what a scan of the files that can hold code starts from.
     pub fn scannable_files(&self) -> Result<Vec<NamedBlob>> {
         let mut stmt = self.conn.prepare(
-            "SELECT DISTINCT b.sha256, b.size, rf.path
-             FROM revision_files rf
-             JOIN blobs b ON (rf.lfs_sha256 IS NOT NULL AND b.sha256 = rf.lfs_sha256)
-                          OR (rf.lfs_sha256 IS NULL AND b.git_oid = rf.git_oid)",
+            "SELECT b.sha256, b.size, rf.path
+               FROM revision_files rf JOIN blobs b ON b.sha256 = rf.lfs_sha256
+             UNION
+             SELECT b.sha256, b.size, rf.path
+               FROM revision_files rf JOIN blobs b ON b.git_oid = rf.git_oid
+              WHERE rf.lfs_sha256 IS NULL",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(NamedBlob {

@@ -22,6 +22,10 @@ const STALE_AFTER: i64 = 7 * 24 * 3600;
 /// How long an answer of `info` is reused.
 const INFO_FOR: Duration = Duration::from_secs(30);
 const CHUNK: usize = 64 * 1024;
+/// How long `PING` and `VERSION` wait for an answer.
+const ASK_WITHIN: Duration = Duration::from_secs(5);
+/// How long the scanner has to answer after a whole file was sent.
+const SCAN_WITHIN: Duration = Duration::from_secs(600);
 /// The longest reply that is read.
 const REPLY_MAX: u64 = 64 * 1024;
 const NAME: &str = "ClamAV";
@@ -41,12 +45,12 @@ impl ClamAv {
         }
     }
 
-    fn connect(&self) -> io::Result<UnixStream> {
+    fn connect(&self, reply_within: Duration) -> io::Result<UnixStream> {
         let mut last = io::Error::new(io::ErrorKind::NotFound, "no clamd socket");
         for path in candidates(self.socket.as_deref()) {
             match UnixStream::connect(&path) {
                 Ok(stream) => {
-                    stream.set_read_timeout(Some(Duration::from_secs(600)))?;
+                    stream.set_read_timeout(Some(reply_within))?;
                     stream.set_write_timeout(Some(Duration::from_secs(60)))?;
                     return Ok(stream);
                 }
@@ -57,7 +61,9 @@ impl ClamAv {
     }
 
     fn ask(&self, command: &str) -> io::Result<String> {
-        let mut stream = self.connect()?;
+        // A `clamd` that is reloading its signatures may not answer for a
+        // while: the status and every preflight wait only a few seconds.
+        let mut stream = self.connect(ASK_WITHIN)?;
         stream.write_all(format!("z{command}\0").as_bytes())?;
         read_reply(&mut stream)
     }
@@ -227,7 +233,7 @@ impl Scanner for ClamAv {
     fn scan(&self, path: &Path) -> Result<Verdict, ScanError> {
         let failed = |e: io::Error| ScanError::Failed(e.to_string());
         let mut file = std::fs::File::open(path).map_err(failed)?;
-        let mut stream = self.connect().map_err(failed)?;
+        let mut stream = self.connect(SCAN_WITHIN).map_err(failed)?;
         stream.write_all(b"zINSTREAM\0").map_err(failed)?;
         let mut buf = vec![0u8; CHUNK];
         loop {

@@ -65,6 +65,11 @@ scanner on its local socket.
   made it (`scans.json` in dedupd's home folder), and the daemon scans again, a few files at a time, what older
   signatures called clean. A file that the scanner now knows is listed in Activity, with the model that holds it.
   dedupd does not deactivate or delete anything by itself; the owner decides.
+- A file once found stays held against, also when the scanner is off or gone. It is let go when the scanner, with
+  newer signatures, calls it clean (a signature that was withdrawn). To clear one by hand, remove its entry from
+  `scans.json`; the file is scanned again the next time it is looked at.
+- A scan that fails says nothing about the file and is tried again after 15 minutes. A file that is too large
+  for the scanner is not offered again for a week.
 - A file larger than the scanner takes is a caution ("was not scanned"), never a "clean".
 - With no scanner, nothing is said about scanning. The Daemon screen shows "None found", and no file is ever shown
   as scanned or clean without a scanner and the date of its signatures. When the signatures are more than a week
