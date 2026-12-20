@@ -125,14 +125,18 @@ actor FixtureDaemonClient: DaemonClient {
 
     // MARK: - Following
 
-    nonisolated func events(at address: String) -> AsyncStream<DaemonSignal> {
+    nonisolated func events(at _: String) -> AsyncStream<DaemonSignal> {
         AsyncStream { continuation in
-            let id = UUID()
-            continuation.onTermination = { _ in
-                Task { await self.detach(id) }
-            }
-            Task { await self.attach(id, continuation) }
+            self.follow(continuation)
         }
+    }
+
+    nonisolated private func follow(_ continuation: AsyncStream<DaemonSignal>.Continuation) {
+        let id = UUID()
+        continuation.onTermination = { _ in
+            Task { await self.detach(id) }
+        }
+        Task { await self.attach(id, continuation) }
     }
 
     private func attach(_ id: UUID, _ continuation: AsyncStream<DaemonSignal>.Continuation) {
@@ -372,7 +376,7 @@ actor FixtureDaemonClient: DaemonClient {
         return true
     }
 
-    func logTail(lines: UInt32, at address: String) async throws -> LogTail {
+    func logTail(lines _: UInt32, at address: String) async throws -> LogTail {
         try await answering(address)
         return FixtureData.log
     }

@@ -17,7 +17,7 @@ enum UpdateWords {
     static let notChecking = "This copy does not check for updates: it is a build of its own, not a release."
 
     /// When the last check was made.
-    static func lastChecked(_ date: Date, now: Date = .now) -> String {
+    static func lastChecked(_ date: Date) -> String {
         "Last checked \(date.formatted(.relative(presentation: .named, unitsStyle: .wide)))"
     }
 }

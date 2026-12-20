@@ -17,7 +17,7 @@ export async function docMetadata(slug: string): Promise<Metadata> {
 }
 
 /** A docs page: its title, description, markdown body and the pages before and after it */
-export async function DocPage({ slug }: { slug: string }): Promise<React.ReactElement> {
+export async function DocPage({ slug }: Readonly<{ slug: string }>): Promise<React.ReactElement> {
   const doc = await site.loader.getPublished({ collection: 'docs', slug })
   if (!doc) notFound()
   const links = await docLinks()

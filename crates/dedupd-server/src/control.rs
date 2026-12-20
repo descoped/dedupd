@@ -398,7 +398,7 @@ fn log_tail(server: &Server, lines: usize) -> anyhow::Result<LogTail> {
     let from = all.len().saturating_sub(lines);
     Ok(LogTail {
         path: path_text(&path),
-        lines: all[from..].iter().map(|l| l.to_string()).collect(),
+        lines: all[from..].iter().map(ToString::to_string).collect(),
     })
 }
 

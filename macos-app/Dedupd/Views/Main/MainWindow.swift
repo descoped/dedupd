@@ -27,7 +27,9 @@ struct MainWindow: View {
         }
         .frame(minWidth: 1300, minHeight: 560)
         .alert("That did not work", isPresented: showsProblem) {
-            Button("OK", role: .cancel) {}
+            Button("OK", role: .cancel) {
+                // Closing the alert is all it does.
+            }
         } message: {
             Text(daemon.problem ?? "")
         }

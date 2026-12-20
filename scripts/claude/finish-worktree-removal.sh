@@ -49,7 +49,7 @@ for d in "$wts"/*/; do
   [ -d "$d/.git" ] && continue
   if [ -f "$d/.git" ]; then
     g=$(sed -n 's/^gitdir: //p' "$d/.git")
-    case "$g" in /*) ;; ?*) g=$d/$g ;; esac
+    case "$g" in /*) ;; ?*) g=$d/$g ;; *) ;; esac
     [ -n "$g" ] && [ -e "$g" ] && continue
   fi
   git -C "$main" worktree repair "$d" >/dev/null 2>&1

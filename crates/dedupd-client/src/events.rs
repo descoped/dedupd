@@ -98,79 +98,108 @@ fn subscribe_with(
     Arc::new(EventSubscription { stopped })
 }
 
+/// What the listener was last told, and how long to wait before the next try.
+struct Told {
+    /// Nothing yet, so that a daemon that is away from the start is
+    /// reported too.
+    connected: Option<bool>,
+    /// Whether the listener was told that the daemon's lines cannot be read.
+    unreadable: bool,
+    /// Whether the listener was told that the daemon does not take this
+    /// caller.
+    refused: bool,
+    backoff: Duration,
+}
+
+/// Read one connection's events to its end. Returns false when the
+/// subscription was stopped meanwhile.
+fn read_events(
+    lines: Body,
+    listener: &dyn EventListener,
+    done: &dyn Fn() -> bool,
+    told: &mut Told,
+) -> bool {
+    let mut lines = BufReader::with_capacity(16 * 1024, lines);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        // Through a bound, so a peer that never ends its line cannot
+        // fill the memory. A line that reaches the bound, a closed
+        // connection and a daemon gone silent all end this
+        // connection.
+        let mut bounded = (&mut lines).take(MAX_LINE as u64 + 1);
+        match bounded.read_line(&mut line) {
+            Ok(n) if n > 0 && line.len() <= MAX_LINE && line.ends_with('\n') => {}
+            _ => return true,
+        }
+        if done() {
+            return false;
+        }
+        let event = match serde_json::from_str::<DaemonEvent>(&line) {
+            Ok(event) => event,
+            Err(e) => {
+                if !told.unreadable {
+                    told.unreadable = true;
+                    listener.on_unreadable(e.to_string());
+                }
+                continue;
+            }
+        };
+        told.unreadable = false;
+        if told.connected != Some(true) {
+            told.connected = Some(true);
+            listener.on_connection(true);
+        }
+        told.backoff = Duration::from_millis(250);
+        listener.on_event(event);
+    }
+}
+
+/// Wait in short steps, so a cancel does not have to wait it out.
+fn wait_for(backoff: Duration, done: &dyn Fn() -> bool) {
+    let mut waited = Duration::ZERO;
+    while waited < backoff && !done() {
+        std::thread::sleep(Duration::from_millis(50));
+        waited += Duration::from_millis(50);
+    }
+}
+
 fn follow(daemon: &Daemon, listener: &dyn EventListener, stopped: &AtomicBool, silence: Duration) {
     let done = || stopped.load(Ordering::Relaxed);
-    // What the listener was told last; nothing yet, so that a daemon that
-    // is away from the start is reported too.
-    let mut connected: Option<bool> = None;
-    // Whether the listener was told that the daemon's lines cannot be read.
-    let mut unreadable = false;
-    // Whether the listener was told that the daemon does not take this caller.
-    let mut refused = false;
-    let mut backoff = Duration::from_millis(250);
+    let mut told = Told {
+        connected: None,
+        unreadable: false,
+        refused: false,
+        backoff: Duration::from_millis(250),
+    };
     while !done() {
-        let reached = open(daemon, silence);
-        if reached.is_none() {
-            refused = false;
-        }
-        if matches!(reached, Some(Reached::Refused)) && !refused {
-            refused = true;
-            connected = None;
-            listener.on_refused();
-        }
-        if let Some(Reached::Stream(lines)) = reached {
-            refused = false;
-            let mut lines = BufReader::with_capacity(16 * 1024, lines);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                // Through a bound, so a peer that never ends its line cannot
-                // fill the memory. A line that reaches the bound, a closed
-                // connection and a daemon gone silent all end this
-                // connection.
-                let mut bounded = (&mut lines).take(MAX_LINE as u64 + 1);
-                match bounded.read_line(&mut line) {
-                    Ok(n) if n > 0 && line.len() <= MAX_LINE && line.ends_with('\n') => {}
-                    _ => break,
+        match open(daemon, silence) {
+            None => told.refused = false,
+            Some(Reached::Refused) => {
+                if !told.refused {
+                    told.refused = true;
+                    told.connected = None;
+                    listener.on_refused();
                 }
-                if done() {
+            }
+            Some(Reached::Stream(lines)) => {
+                told.refused = false;
+                if !read_events(lines, listener, &done, &mut told) {
                     return;
                 }
-                let event = match serde_json::from_str::<DaemonEvent>(&line) {
-                    Ok(event) => event,
-                    Err(e) => {
-                        if !unreadable {
-                            unreadable = true;
-                            listener.on_unreadable(e.to_string());
-                        }
-                        continue;
-                    }
-                };
-                unreadable = false;
-                if connected != Some(true) {
-                    connected = Some(true);
-                    listener.on_connection(true);
-                }
-                backoff = Duration::from_millis(250);
-                listener.on_event(event);
             }
         }
         if done() {
             return;
         }
         // A daemon that refuses was told as such; it is not away.
-        if connected != Some(false) && !refused {
-            connected = Some(false);
-            unreadable = false;
+        if told.connected != Some(false) && !told.refused {
+            told.connected = Some(false);
+            told.unreadable = false;
             listener.on_connection(false);
         }
-        // Wait in short steps, so a cancel does not have to wait it out.
-        let mut waited = Duration::ZERO;
-        while waited < backoff && !done() {
-            std::thread::sleep(Duration::from_millis(50));
-            waited += Duration::from_millis(50);
-        }
-        backoff = (backoff * 2).min(MAX_BACKOFF);
+        wait_for(told.backoff, &done);
+        told.backoff = (told.backoff * 2).min(MAX_BACKOFF);
     }
 }
 

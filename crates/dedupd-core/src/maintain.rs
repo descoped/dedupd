@@ -160,86 +160,32 @@ pub fn verify(db: &Mutex<Db>, store: &Store, archive: bool, jobs: usize) -> Resu
         (false, _) => store.home().clone(),
     };
 
-    // Taken once: the stores and archives are asked about every file.
-    let attached = store.attached_archives();
-    let stores = store.attached_stores();
-    let some_away = store.archives().iter().any(|a| !a.home.attached());
+    let run = VerifyRun {
+        store,
+        archive,
+        root,
+        // Taken once: the stores and archives are asked about every file.
+        attached: store.attached_archives(),
+        stores: store.attached_stores(),
+        some_away: store.archives().iter().any(|a| !a.home.attached()),
+        report: Mutex::new(VerifyReport::default()),
+        // Set when the archive disk goes away while it is being checked.
+        gone: std::sync::atomic::AtomicBool::new(false),
+    };
     let next = AtomicUsize::new(0);
-    // Set when the archive disk goes away while it is being checked.
-    let gone = std::sync::atomic::AtomicBool::new(false);
-    let report = Mutex::new(VerifyReport::default());
     std::thread::scope(|scope| {
         for _ in 0..jobs.max(1) {
             scope.spawn(|| {
-                loop {
-                    if gone.load(Ordering::Relaxed) {
-                        break;
-                    }
+                while !run.gone.load(Ordering::Relaxed) {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(blob) = blobs.get(i) else { break };
-                    // On this Mac, the file is checked in every store that
-                    // has it; it counts once, and as damaged when any copy
-                    // is.
-                    let copies: Vec<PathBuf> = if archive {
-                        vec![root.blob_path(&blob.sha256)]
-                    } else {
-                        stores
-                            .iter()
-                            .map(|s| s.home.blob_path(&blob.sha256))
-                            .filter(|p| p.is_file())
-                            .collect()
-                    };
-                    if !copies.iter().any(|p| p.is_file()) {
-                        let mut r = report.lock().expect("lock");
-                        if archive && store.contains_anywhere(&blob.sha256) {
-                            r.not_backed_up += 1;
-                        } else if !archive && crate::store::in_any(&attached, &blob.sha256) {
-                            r.only_in_archive += 1;
-                        } else if !archive && some_away {
-                            // Any archive whose disk is away may hold it:
-                            // a cold archive is detached most of the time.
-                            r.archive_away += 1;
-                        } else {
-                            r.missing.push(blob.sha256.clone());
-                        }
-                        continue;
-                    }
-                    let (mut read_one, mut damaged) = (false, false);
-                    for path in &copies {
-                        let read = hash_file(path, false);
-                        match read {
-                            Ok(hashes) => {
-                                read_one = true;
-                                damaged |= hashes.sha256 != blob.sha256;
-                            }
-                            // A file that cannot be read says nothing about
-                            // its content. When it is the archive disk that
-                            // went away, nothing after this can be told
-                            // either: the check stops.
-                            Err(e) => {
-                                let mut r = report.lock().expect("lock");
-                                r.unreadable.push((blob.sha256.clone(), e.to_string()));
-                                if archive && !root.attached() {
-                                    gone.store(true, Ordering::Relaxed);
-                                }
-                            }
-                        }
-                    }
-                    if gone.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    if read_one {
-                        let mut r = report.lock().expect("lock");
-                        r.checked += 1;
-                        r.bytes += blob.size;
-                        if damaged {
-                            r.damaged.push(blob.sha256.clone());
-                        }
-                    }
+                    run.check(blob);
                 }
             });
         }
     });
+    let VerifyRun { report, gone, .. } = run;
+    let report = report;
     let mut report = report.into_inner().expect("lock");
     if gone.load(Ordering::Relaxed) {
         bail!(
@@ -251,6 +197,83 @@ pub fn verify(db: &Mutex<Db>, store: &Store, archive: bool, jobs: usize) -> Resu
     report.missing.sort();
     report.unreadable.sort();
     Ok(report)
+}
+
+/// What one `verify` shares between its threads.
+struct VerifyRun<'a> {
+    store: &'a Store,
+    archive: bool,
+    root: crate::paths::Home,
+    attached: Vec<crate::paths::Archive>,
+    stores: Vec<crate::paths::StoreRoot>,
+    some_away: bool,
+    report: Mutex<VerifyReport>,
+    gone: std::sync::atomic::AtomicBool,
+}
+
+impl VerifyRun<'_> {
+    /// Check one stored file, and add what was found to the report.
+    fn check(&self, blob: &BlobRow) {
+        // On this Mac, the file is checked in every store that has it; it
+        // counts once, and as damaged when any copy is.
+        let copies: Vec<PathBuf> = if self.archive {
+            vec![self.root.blob_path(&blob.sha256)]
+        } else {
+            self.stores
+                .iter()
+                .map(|s| s.home.blob_path(&blob.sha256))
+                .filter(|p| p.is_file())
+                .collect()
+        };
+        if !copies.iter().any(|p| p.is_file()) {
+            self.count_missing(&blob.sha256);
+            return;
+        }
+        let (mut read_one, mut damaged) = (false, false);
+        for path in &copies {
+            match hash_file(path, false) {
+                Ok(hashes) => {
+                    read_one = true;
+                    damaged |= hashes.sha256 != blob.sha256;
+                }
+                // A file that cannot be read says nothing about its
+                // content. When it is the archive disk that went away,
+                // nothing after this can be told either: the check stops.
+                Err(e) => {
+                    let mut r = self.report.lock().expect("lock");
+                    r.unreadable.push((blob.sha256.clone(), e.to_string()));
+                    if self.archive && !self.root.attached() {
+                        self.gone.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+        if self.gone.load(Ordering::Relaxed) || !read_one {
+            return;
+        }
+        let mut r = self.report.lock().expect("lock");
+        r.checked += 1;
+        r.bytes += blob.size;
+        if damaged {
+            r.damaged.push(blob.sha256.clone());
+        }
+    }
+
+    /// A file with no copy where this check looks: why that is.
+    fn count_missing(&self, sha256: &str) {
+        let mut r = self.report.lock().expect("lock");
+        if self.archive && self.store.contains_anywhere(sha256) {
+            r.not_backed_up += 1;
+        } else if !self.archive && crate::store::in_any(&self.attached, sha256) {
+            r.only_in_archive += 1;
+        } else if !self.archive && self.some_away {
+            // Any archive whose disk is away may hold it: a cold archive
+            // is detached most of the time.
+            r.archive_away += 1;
+        } else {
+            r.missing.push(sha256.to_string());
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]

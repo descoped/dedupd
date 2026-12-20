@@ -28,20 +28,29 @@ impl Permits {
     }
 
     fn holds(&self, call: &Call, name: &str, sha: &str) -> bool {
-        let map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let map = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         map.get(&Self::key(call, name, sha))
             .is_some_and(|at| at.elapsed() < PERMIT_FOR)
     }
 
     fn note(&self, call: &Call, name: &str, sha: &str) {
-        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         map.retain(|_, at| at.elapsed() < PERMIT_FOR);
         map.insert(Self::key(call, name, sha), Instant::now());
     }
 
     /// Forget every yes, so the next request asks the Hub again.
     pub(crate) fn clear(&self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 }
 

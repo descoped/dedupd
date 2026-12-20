@@ -31,7 +31,12 @@ extension Revision {
 extension RevisionFile {
     /// Where the file is, and which apps have it.
     var note: String {
-        let place = stored ? "stored" : (archived ? "in an archive only" : "not downloaded")
+        let place: String
+        if stored {
+            place = "stored"
+        } else {
+            place = archived ? "in an archive only" : "not downloaded"
+        }
         let apps = apps.map(\.shortTitle)
         return apps.isEmpty ? place : "\(place) · in \(ListFormatter.localizedString(byJoining: apps))"
     }
@@ -399,5 +404,32 @@ struct VersionChoice {
             return nil
         }
         return "None is recommended for this Mac. \(first.name) is the smallest."
+    }
+}
+
+/// Short words for where a file is, shared by the file lists.
+enum FileWords {
+    /// A file of a repository on the provider, in the Discover screen.
+    static func repositoryNote(stored: Bool, lfs: Bool) -> String {
+        if stored {
+            return "stored on this Mac"
+        }
+        return lfs ? "large file" : "small file"
+    }
+
+    /// The symbol of where a file is: this Mac, an archive disk or the provider.
+    static func symbol(stored: Bool, archived: Bool) -> String {
+        if stored {
+            return "internaldrive"
+        }
+        return archived ? "externaldrive" : "icloud"
+    }
+
+    /// What the check mark of a stored variant says on hover.
+    static func storedHelp(chosen: Bool, variantStored: Bool) -> String {
+        if !chosen {
+            return "On this Mac, in every app chosen above"
+        }
+        return variantStored ? "Stored on this Mac" : "Its weights are stored on this Mac"
     }
 }

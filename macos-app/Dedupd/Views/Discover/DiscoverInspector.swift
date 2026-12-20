@@ -83,7 +83,7 @@ struct DiscoverInspector: View {
                     FileRow(
                         path: file.path,
                         size: file.size,
-                        note: file.stored ? "stored on this Mac" : (file.lfs ? "large file" : "small file"),
+                        note: FileWords.repositoryNote(stored: file.stored, lfs: file.lfs),
                         symbol: file.stored ? "internaldrive" : "icloud",
                         digest: file.sha256
                     )
@@ -324,9 +324,7 @@ private struct HubVariantRow: View {
         } else if variant.canActivate, targets.isEmpty {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)
-                .help(chosen.isEmpty
-                    ? (variant.isStored ? "Stored on this Mac" : "Its weights are stored on this Mac")
-                    : "On this Mac, in every app chosen above")
+                .help(FileWords.storedHelp(chosen: chosen.isEmpty, variantStored: variant.isStored))
                 .accessibilityLabel("On this Mac")
         } else {
             Button(variant.canActivate ? "Activate" : "Download") {

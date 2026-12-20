@@ -51,7 +51,9 @@ struct MainCommands: Commands {
                 .disabled(!environment.updates.canCheck)
             }
         }
-        CommandGroup(replacing: .newItem) {}
+        CommandGroup(replacing: .newItem) {
+            // The app has no document to create: the menu has no New item.
+        }
         CommandMenu("Go") {
             ForEach(Array(Pane.allCases.enumerated()), id: \.element) { index, pane in
                 // Command-1 to Command-9: a tenth screen has no digit.

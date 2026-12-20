@@ -28,9 +28,9 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode
-}): Promise<React.ReactElement> {
+}>): Promise<React.ReactElement> {
   const links = await docLinks()
   const groups = [...new Set(links.map((link) => link.group))]
   return (

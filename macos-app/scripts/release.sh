@@ -231,6 +231,7 @@ check_signature() {
   entitlements=$(codesign --display --entitlements - --xml "$1" 2>/dev/null || true)
   case $entitlements in
     *get-task-allow*) fail "$1 carries the get-task-allow entitlement, which Apple refuses." ;;
+    *) ;;
   esac
 }
 
