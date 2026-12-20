@@ -126,8 +126,8 @@ then no file is scanned and nothing is said about scanning.
   `database.clamav.net`. The owner's own ClamAV settings, signatures and services (`brew services`) are never read,
   changed or used, and nothing else is written outside dedupd's folder. The two copies of the signatures take
   disk space twice.
-- `clamd` runs as a sidecar of the daemon, from the owner's program with dedupd's settings. It starts when a file
-  is to be scanned and stops after ten minutes without work, because ClamAV keeps all its signatures in memory
+- `clamd` runs as a sidecar of the daemon, from the owner's program with dedupd's settings. It is never a service
+  that stays on: it starts when a file is to be scanned and stops after ten minutes without work, because ClamAV keeps all its signatures in memory
   (about 1.7 GB while it runs). It listens on a Unix socket inside dedupd's folder, not on a port. The daemon
   fetches newer signatures about once a day after the set-up, and Update Signatures does it at once. A scan
   that finds the signatures a day old has newer ones fetched first and waits for them for up to two minutes, so a

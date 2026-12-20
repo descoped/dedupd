@@ -12,7 +12,8 @@ struct ScannerCard: View {
         Card(
             title: "Virus scanner",
             note: "dedupd can have ClamAV check downloaded code. It uses the ClamAV you installed, with settings and "
-                + "signatures of its own in dedupd's folder, and runs it only while it is needed."
+                + "signatures of its own in dedupd's folder. It starts only when a file is to be scanned and stops by itself "
+                + "after ten idle minutes. Only the daily fetch of new signatures runs without a scan."
         ) {
             switch scanner.engines {
             case let .ready(answer):
