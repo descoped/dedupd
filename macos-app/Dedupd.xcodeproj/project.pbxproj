@@ -18,6 +18,7 @@
 		14E2B9DC3023A3BB56D4F792 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 5EA85EADE217A1B6FA7E11F7 /* LICENSE */; };
 		14E35434DBEDD217B8632CAD /* LibraryFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35CF616E098F45096DA140B4 /* LibraryFiles.swift */; };
 		160B2298A5D05F1D9FE039A1 /* ActivityWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846DFA6E521FD7DE8358FA72 /* ActivityWords.swift */; };
+		16D6F57A122E82A1BE45A47C /* FileWordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38583F82747578B42F88A559 /* FileWordsTests.swift */; };
 		18EEA6EC80FAA1578A3001E3 /* ScreenStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AC2644252BF5A44B57280BF /* ScreenStoreTests.swift */; };
 		1BB490D824748FC0C3526000 /* RowColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BAD00C79CCB1046D03A1391 /* RowColors.swift */; };
 		1D27F891F597F8ADD48D2D13 /* JobState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 596735B92A21D9CF195718A2 /* JobState.swift */; };
@@ -189,6 +190,7 @@
 		354DD48FD3422BE1E8494C9F /* RecordedProfiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordedProfiles.swift; sourceTree = "<group>"; };
 		35CF616E098F45096DA140B4 /* LibraryFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryFiles.swift; sourceTree = "<group>"; };
 		362F1CADEDCBEA7966572EBF /* OverrideSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverrideSigner.swift; sourceTree = "<group>"; };
+		38583F82747578B42F88A559 /* FileWordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileWordsTests.swift; sourceTree = "<group>"; };
 		393B089D3714D2F21FAB6A54 /* DedupdUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DedupdUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3AFF74CF2A637B9A04EAE90A /* dedupd_client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = dedupd_client.swift; sourceTree = "<group>"; };
 		3E3A2969749C0A1640EF764D /* control */ = {isa = PBXFileReference; lastKnownFileType = folder; name = control; path = "../crates/dedupd-server/tests/fixtures/control"; sourceTree = SOURCE_ROOT; };
@@ -492,6 +494,7 @@
 				485343F149130DDDE1FFD3D4 /* ContractTests.swift */,
 				C762101D553FCD327F8986B9 /* DaemonStoreTests.swift */,
 				4070E9EE36A2CB759E66A166 /* DisplayTests.swift */,
+				38583F82747578B42F88A559 /* FileWordsTests.swift */,
 				D715E4F8D7EFE4F45EC06D27 /* JobOutcomeTests.swift */,
 				109FB7C0915B034D076832DD /* LateAnswerTests.swift */,
 				DDBA5D1FC5A5E17FAFC78F48 /* LaunchOptionsTests.swift */,
@@ -916,6 +919,7 @@
 				A0B0AFB37DF1534E16D19012 /* ContractTests.swift in Sources */,
 				F4C81C84750436332D54C304 /* DaemonStoreTests.swift in Sources */,
 				72AE3DC29EEF642ABC85BF78 /* DisplayTests.swift in Sources */,
+				16D6F57A122E82A1BE45A47C /* FileWordsTests.swift in Sources */,
 				CDA4CC5DBC16EED43287699D /* FixtureServer.swift in Sources */,
 				FF961B474511161A1D524AFC /* JobOutcomeTests.swift in Sources */,
 				9FEC238B4BAD8128E1EDCE15 /* LateAnswerTests.swift in Sources */,
