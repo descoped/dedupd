@@ -447,6 +447,9 @@ pub async fn pull(
     let (items, downloaded) = fetch(engine, req, &plan, progress.clone())
         .await
         .map_err(|e| gone_upstream(e, req, &plan))?;
+    // The files are stored now: the virus scanner, if there is one, looks
+    // at them before any app gets the model.
+    preflight::check(engine, req, &plan).await?;
     let files = items.len();
     let placement = place(engine, req, &plan, items).await?;
     Ok(outcome(req, plan, files, downloaded, placement))

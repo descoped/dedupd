@@ -41,6 +41,13 @@ pub fn sentence(f: &Finding) -> String {
         Kind::TemplateEncoded => {
             format!("The chat template in {file} holds a long run of encoded data")
         }
+        Kind::KnownMalware => {
+            let name = &f.name;
+            format!("The virus scanner on this Mac knows {file} as malware ({name})")
+        }
+        Kind::ScanSkipped => {
+            format!("{file} ({n} bytes) was not scanned: it is larger than the virus scanner takes")
+        }
     }
 }
 
@@ -58,6 +65,13 @@ pub fn stopped(findings: &[Finding]) -> String {
         0 => String::new(),
         n => format!(" (and {n} more)"),
     };
+    if first.kind == Kind::KnownMalware {
+        // Found in what was downloaded: kept in the store, put into no app.
+        return format!(
+            "Not activated: {}{tail}. The file is in the store and in no app. dedupd does not activate a model with a problem like this unless you choose to, in the app.",
+            sentence(first)
+        );
+    }
     format!(
         "Not downloaded: {}{tail}. dedupd does not download a model with a problem like this unless you choose to, in the app.",
         sentence(first)
@@ -71,6 +85,7 @@ mod tests {
 
     fn f(level: Level, kind: Kind, file: &str, amount: u64) -> Finding {
         Finding {
+            name: String::new(),
             level,
             kind,
             file: file.into(),

@@ -37,23 +37,45 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
     for entry in &plan.entries {
         let format = Format::of(&entry.path);
-        if format.is_none() && !is_template_file(&entry.path) {
+        let template = is_template_file(&entry.path);
+        let scanned = crate::scan::wants(&entry.path);
+        if format.is_none() && !template && !scanned {
             continue;
         }
-        let stored = stored_copy(engine, entry).await?;
-        if stored.is_none() && req.offline {
+        let copy = stored_copy(engine, entry).await?;
+        if copy.is_none() && (req.offline || (format.is_none() && !template)) {
+            // Nothing to look at yet: a scan needs the file in the store.
             continue;
         }
         let url = engine
             .fetcher
             .resolve_url(&req.repo, &plan.snap.commit, &entry.path);
         let (path, size) = (&entry.path, Some(entry.size));
-        let looked = if format.is_some() {
-            header_findings(engine, format, path, size, stored, &url).await
-        } else {
-            template_findings(engine, path, size, stored, &url).await
-        };
-        findings.extend(looked.with_context(|| format!("looking at {path}"))?);
+        let stored = copy.as_ref().map(|(p, _)| p.clone());
+        if format.is_some() {
+            let looked = header_findings(engine, format, path, size, stored, &url).await;
+            findings.extend(looked.with_context(|| format!("looking at {path}"))?);
+        } else if template {
+            let looked = template_findings(engine, path, size, stored, &url).await;
+            findings.extend(looked.with_context(|| format!("looking at {path}"))?);
+        }
+        if scanned && let Some((stored, sha)) = copy {
+            // The virus scanner, if the owner has one, on what is stored.
+            let (file, bytes) = (path.clone(), entry.size);
+            findings.extend(
+                blocking(engine, move |e| {
+                    Ok(crate::scan::look(
+                        &*e.scanner,
+                        e.store.home(),
+                        &file,
+                        &sha,
+                        bytes,
+                        &stored,
+                    ))
+                })
+                .await?,
+            );
+        }
     }
     if worst(&findings) == Some(Level::Forbidden) {
         return Err(Forbidden { findings }.into());
@@ -108,6 +130,20 @@ pub async fn judge_file(
     sniff: bool,
 ) -> Result<Vec<Finding>> {
     let mut findings = listing::judge([file]);
+    if let Some(sha) = sha
+        && crate::scan::wants(file)
+    {
+        // What the virus scanner already said, if it found something. A file
+        // is not scanned on a request: the scan is made when it is stored
+        // and again when the scanner's signatures are newer.
+        let (file, sha, bytes) = (file.to_string(), sha.to_string(), size.unwrap_or(0));
+        findings.extend(
+            blocking(engine, move |e| {
+                Ok(crate::scan::recorded(e.store.home(), &file, &sha, bytes))
+            })
+            .await?,
+        );
+    }
     let stored = match sha {
         Some(sha) => {
             let sha = sha.to_string();
@@ -172,6 +208,7 @@ async fn header_findings(
                 .min(size_now);
                 if next <= asked {
                     return Ok(vec![Finding {
+                        name: String::new(),
                         level: Level::Caution,
                         kind: Kind::HeaderNotUnderstood,
                         file: file.to_string(),
@@ -189,7 +226,7 @@ async fn header_findings(
 async fn stored_copy(
     engine: &Arc<Engine>,
     entry: &TreeEntry,
-) -> Result<Option<std::path::PathBuf>> {
+) -> Result<Option<(std::path::PathBuf, String)>> {
     let entry = entry.clone();
     // The database and the disks are read off the async runtime. A copy
     // is brought back from the archive disk when that is where it is, as
@@ -200,7 +237,7 @@ async fn stored_copy(
             return Ok(None);
         };
         Ok(match engine.store.ensure_stored(&blob.sha256) {
-            Ok(true) => engine.store.find(&blob.sha256),
+            Ok(true) => engine.store.find(&blob.sha256).map(|p| (p, blob.sha256)),
             _ => None,
         })
     })

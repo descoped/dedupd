@@ -246,6 +246,15 @@ pub struct BlobRow {
     pub git_oid: Option<String>,
 }
 
+/// A stored file as a repository names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedBlob {
+    pub sha256: String,
+    pub size: u64,
+    /// The path in the repository.
+    pub path: String,
+}
+
 /// An app file recorded in the database.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlacedFile {
@@ -890,6 +899,43 @@ impl Db {
             Some(sha) => self.blob(sha),
             None => self.blob_by_git_oid(&entry.git_oid),
         }
+    }
+
+    /// Every stored file that some listing of a repository names, with the
+    /// name: what a scan of the files that can hold code starts from.
+    pub fn scannable_files(&self) -> Result<Vec<NamedBlob>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT b.sha256, b.size, rf.path
+               FROM revision_files rf JOIN blobs b ON b.sha256 = rf.lfs_sha256
+             UNION
+             SELECT b.sha256, b.size, rf.path
+               FROM revision_files rf JOIN blobs b ON b.git_oid = rf.git_oid
+              WHERE rf.lfs_sha256 IS NULL",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(NamedBlob {
+                sha256: r.get(0)?,
+                size: r.get::<_, i64>(1)?.try_into().unwrap_or(0),
+                path: r.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The names of the repositories that hold this stored file.
+    pub fn repos_holding(&self, sha256: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT r.name FROM repos r JOIN repo_files f ON f.repo_id = r.id
+              WHERE f.sha256 = ?1
+             UNION
+             SELECT r.name FROM repos r
+               JOIN revisions v ON v.repo_id = r.id
+               JOIN revision_files rf ON rf.revision_id = v.id
+              WHERE rf.lfs_sha256 = ?1
+             ORDER BY 1",
+        )?;
+        let rows = stmt.query_map([sha256], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn save_manifest(

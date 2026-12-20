@@ -269,7 +269,7 @@ extension FixtureData {
         detail: "Not downloaded: Tiny-Chat-Q4_K_M.gguf has 4096 bytes after its last tensor, which no loader reads. "
             + "dedupd does not download a model with a problem like this unless you choose to, in the app.",
         findings: [
-            Finding(level: .forbidden, kind: .bytesAfterTensors, file: "Tiny-Chat-Q4_K_M.gguf", amount: 4096),
+            Finding(level: .forbidden, kind: .bytesAfterTensors, file: "Tiny-Chat-Q4_K_M.gguf", amount: 4096, name: ""),
         ]
     )
 

@@ -93,18 +93,8 @@ impl Queue {
         let Some(plan) = self.settle(job, &req, pinned.as_deref()).await else {
             return;
         };
-        match pull::preflight::check(engine, &req, &plan).await {
-            Ok(findings) => self.keep_findings(job, findings),
-            Err(e) => {
-                let why = match e.downcast_ref::<Forbidden>() {
-                    Some(stop) => {
-                        self.keep_findings(job, stop.findings.clone());
-                        crate::audit::words::stopped(&stop.findings)
-                    }
-                    None => attention_text(&pull::gone_upstream(e, &req, &plan), &req),
-                };
-                return self.needs_owner(job, &req, why);
-            }
+        if !self.audited(job, &req, &plan).await {
+            return;
         }
         self.set(job, JobState::Downloading, None);
 
@@ -122,6 +112,11 @@ impl Queue {
             }
         };
 
+        // What is stored can now be scanned too, before any app gets it.
+        if !self.audited(job, &req, &plan).await {
+            return;
+        }
+
         // Placing is not cut off (the owner's Pause and Cancel are not
         // offered while it runs): a file half put into an app, with no
         // word of it in the history, is worse than a short wait. An owner
@@ -136,6 +131,29 @@ impl Queue {
                 self.finish(job, outcome, earlier, &took);
             }
             Err(e) => self.needs_owner(job, &req, format!("{e:#}")),
+        }
+    }
+
+    /// Look at the plan's files (see `pull::preflight`): the job's findings
+    /// are the result, and a forbidden one stops it. `false` when the job
+    /// now waits for the owner.
+    async fn audited(&self, job: &Arc<Job>, req: &PullRequest, plan: &Plan) -> bool {
+        match pull::preflight::check(&self.engine, req, plan).await {
+            Ok(findings) => {
+                self.keep_findings(job, findings);
+                true
+            }
+            Err(e) => {
+                let why = match e.downcast_ref::<Forbidden>() {
+                    Some(stop) => {
+                        self.keep_findings(job, stop.findings.clone());
+                        crate::audit::words::stopped(&stop.findings)
+                    }
+                    None => attention_text(&pull::gone_upstream(e, req, plan), req),
+                };
+                self.needs_owner(job, req, why);
+                false
+            }
         }
     }
 

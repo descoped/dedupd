@@ -265,6 +265,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         machines: dedupd_core::machine::probe().into_iter().collect(),
         fit_limits: Mutex::new(config.fit_limits()),
         governor,
+        scanner: dedupd_core::scan::from_config(&config),
     };
     Ok(Opened {
         home,

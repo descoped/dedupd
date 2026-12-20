@@ -251,6 +251,26 @@ extension DaemonInfo {
     }
 }
 
+extension ScannerInfo {
+    /// What the Daemon screen says about the virus scanner. With none, it
+    /// says that nothing is checked; it never says "clean" without one.
+    var words: String {
+        switch state {
+        case .off:
+            return "Switched off in config.toml."
+        case .absent:
+            return "None found. Install ClamAV (brew install clamav) and start its clamd to have downloaded code checked."
+        case .ready, .stale:
+            let name = name.isEmpty ? "A scanner" : name
+            guard let at = signaturesAt else { return "\(name) answers." }
+            let date = TimeFormat.full(TimeFormat.date(epoch: at))
+            return state == .stale
+                ? "\(name) answers, but its signatures are from \(date), more than a week old. Run freshclam."
+                : "\(name) answers; its signatures are from \(date)."
+        }
+    }
+}
+
 extension FitState {
     /// It does not run here, for want of memory or of an app that runs this
     /// kind of model; its name is dimmed. It can still be downloaded.

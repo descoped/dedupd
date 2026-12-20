@@ -54,6 +54,11 @@ pub struct Config {
     /// Above that it is tight, up to this percentage [default: 100]; more is
     /// too large.
     pub tight_up_to: Option<u64>,
+    /// `"off"` stops dedupd from asking a virus scanner; anything else (and
+    /// the default, `"auto"`) asks the one that answers.
+    pub virus_scanner: Option<String>,
+    /// The socket of ClamAV's `clamd`, when it is not in a usual place.
+    pub clamd_socket: Option<PathBuf>,
 }
 
 /// One archive in `config.toml` (`[[archives]]`).
@@ -207,6 +212,15 @@ impl Config {
     /// Duplicate app files are replaced with clones unless turned off.
     pub fn reclaim(&self) -> bool {
         self.reclaim != Some(false)
+    }
+
+    /// A virus scanner is asked when one answers, unless turned off.
+    pub fn scanner_enabled(&self) -> bool {
+        self.virus_scanner.as_deref() != Some("off")
+    }
+
+    pub fn clamd_socket(&self) -> Option<PathBuf> {
+        self.clamd_socket.clone()
     }
 
     /// `HF_ENDPOINT` is set for the login session only when asked for.

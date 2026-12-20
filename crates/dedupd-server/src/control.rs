@@ -150,6 +150,7 @@ fn status_answer(server: &Server) -> anyhow::Result<DaemonStatus> {
             checking: held(&server.check).running,
             last_check_at: daemon::last_check(server),
         },
+        scanner: server.engine.scanner.info(),
     })
 }
 

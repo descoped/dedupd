@@ -74,6 +74,11 @@ impl Home {
         self.root.join("activity.lock")
     }
 
+    /// What the virus scanner said about each stored file.
+    pub fn scans_path(&self) -> PathBuf {
+        self.root.join("scans.json")
+    }
+
     /// What an app said when it was asked about a model and said no.
     pub fn refusals_path(&self) -> PathBuf {
         self.root.join("refusals.json")

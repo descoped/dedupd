@@ -30,6 +30,7 @@ pub mod pull;
 pub mod queue;
 pub mod refusals;
 pub mod safetensors;
+pub mod scan;
 pub mod select;
 pub mod sources;
 pub mod status;

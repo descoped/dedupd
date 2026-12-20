@@ -42,6 +42,11 @@
       "verified": 2
     }
   ],
+  "scanner": {
+    "name": "",
+    "signatures_at": null,
+    "state": "off"
+  },
   "shared_bytes": 300008,
   "store_bytes": 300008,
   "store_files": 2,

@@ -25,6 +25,8 @@ pub struct Engine {
     pub fit_limits: Mutex<FitLimits>,
     /// Paces every request to the provider; shared by `hub` and `fetcher`.
     pub governor: Arc<Governor>,
+    /// The virus scanner the owner has, or none.
+    pub scanner: Arc<dyn crate::scan::Scanner>,
 }
 
 impl Engine {

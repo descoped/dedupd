@@ -89,6 +89,9 @@ pub struct DaemonStatus {
     pub apps: Vec<AppUsage>,
     pub repositories: Vec<Repository>,
     pub daemon: DaemonInfo,
+    /// The virus scanner, if the owner has one.
+    #[serde(default)]
+    pub scanner: crate::audit::ScannerInfo,
 }
 
 /// What one pass over the app folders did.

@@ -166,6 +166,11 @@ tight_up_to = 100
 # The most downloads at once, and bytes per second for all of them (0 is no limit).
 max_connections = 8
 speed_limit = 0
+
+# Ask a virus scanner about downloaded code, when one answers (see the safety page). "auto" is the default;
+# "off" never asks. clamd_socket names the socket of ClamAV's clamd when it is not in a usual place.
+virus_scanner = "auto"
+clamd_socket = "/opt/homebrew/var/run/clamav/clamd.sock"
 ```
 
 For gated repositories dedupd uses the same Hugging Face token as other tools: `HF_TOKEN`, or the token file written

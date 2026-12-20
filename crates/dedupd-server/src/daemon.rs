@@ -121,6 +121,7 @@ pub async fn pass_with(
         report.errors.push(format!("reclaim: {e:#}"));
     }
     update_archive(server, &mut report).await?;
+    scan_stored(server, &mut report).await;
     if report.forgotten + report.adopted + report.recognised + report.reclaimed + report.archived
         > 0
     {
@@ -293,6 +294,56 @@ async fn reclaim_duplicates(
     report.reclaimed = done.swapped as u64;
     report.reclaimed_bytes = done.bytes;
     Ok(())
+}
+
+/// Ask the owner's virus scanner, when there is one, about the stored files
+/// that can hold code and have no good result: new since it was installed,
+/// or called clean by older signatures. A file it now knows is told in the
+/// history, once, for each model that holds it; nothing is removed or
+/// deactivated by it.
+async fn scan_stored(server: &Arc<Server>, report: &mut ScanResult) {
+    let engine = server.engine.clone();
+    let looked = tokio::task::spawn_blocking(move || {
+        dedupd_core::scan::rescan(&*engine.scanner, &engine.db, &engine.store)
+    })
+    .await;
+    let looked = looked.unwrap_or_else(|e| Err(anyhow::anyhow!("the scan task stopped: {e}")));
+    match looked {
+        Ok(pass) => {
+            let scanner = server.engine.scanner.name().to_string();
+            let mut entries = Vec::new();
+            for found in &pass.found {
+                let words =
+                    dedupd_core::activity::malware_found(&scanner, &found.file, &found.name);
+                let repos = if found.repos.is_empty() {
+                    vec![found.file.clone()]
+                } else {
+                    found.repos.clone()
+                };
+                for repo in repos {
+                    entries.push(dedupd_core::activity::Happened {
+                        action: dedupd_api::activity::ActivityAction::Scan,
+                        repo,
+                        app: None,
+                        result: Err(words.clone()),
+                    });
+                }
+            }
+            if !entries.is_empty() {
+                // The history is a file under a lock: off the runtime.
+                let home = server.home.clone();
+                if let Err(e) = tokio::task::spawn_blocking(move || {
+                    dedupd_core::activity::record_all(&home, entries)
+                })
+                .await
+                {
+                    report.errors.push(format!("virus scan history: {e}"));
+                }
+                server.touch();
+            }
+        }
+        Err(e) => report.errors.push(format!("virus scan: {e:#}")),
+    }
 }
 
 /// Copy what the archive disk lacks, when it is attached.
