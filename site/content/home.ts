@@ -60,7 +60,7 @@ export const home: Home = {
   },
   cta: {
     heading: 'Get dedupd',
-    text: 'It works with Ollama, LM Studio, the Hugging Face tools, MLX tools and llama.cpp. Hugging Face is the only model source today; ModelScope and Linux are planned.',
+    text: 'It works with Ollama, LM Studio, the Hugging Face tools, MLX tools and llama.cpp. Hugging Face is the only model source today; ModelScope and the command line for Linux are planned.',
     button: 'Download for macOS',
     docs: 'Read the documentation',
   },

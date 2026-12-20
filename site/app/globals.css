@@ -47,20 +47,6 @@ a {
   color: var(--accent);
 }
 
-.site-header {
-  border-bottom: 1px solid var(--line);
-}
-
-/* The page's column: the logo above the sidebar, GitHub's mark at its right edge */
-.site-header-inner {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-  margin: 0 auto;
-  max-width: 72rem;
-  padding: 0.5rem 2rem 0.5rem 1.5rem;
-}
-
 .site-name {
   color: var(--fg);
   display: flex;
@@ -82,12 +68,6 @@ a {
 .github:hover,
 .github:focus-visible {
   color: var(--fg);
-}
-
-.header-actions {
-  align-items: center;
-  display: flex;
-  gap: 0.5rem;
 }
 
 /* Shown on a narrow screen only */
@@ -309,7 +289,6 @@ main {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .site-header-inner,
   .site-footer-inner {
     padding-left: 1rem;
     padding-right: 1rem;
@@ -708,37 +687,6 @@ html {
   margin: 0;
 }
 
-/* The apps, each with one sentence */
-.apps {
-  display: grid;
-  gap: 2rem 3rem;
-  margin: 0;
-}
-
-@media (min-width: 48rem) {
-  .apps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 72rem) {
-  .apps {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-/* The command line, as a terminal */
-.terminal {
-  background: #0f1319;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  box-shadow: var(--shadow);
-  color: #e6e8eb;
-  font-size: 0.92rem;
-  line-height: 1.7;
-  padding: 1.5rem 1.75rem;
-}
-
 .cta {
   margin: 7rem auto 0;
   max-width: 76rem;
@@ -901,30 +849,12 @@ html {
   left: 1rem;
 }
 
-/* The menu bar panel is a small window: show it at its own size */
-#control .shot {
-  justify-self: center;
-  max-width: 24rem;
-}
-
-#control .shot img {
-  border-radius: 1.1rem;
-}
-
 @media (prefers-color-scheme: dark) {
-  .shot img,
-  .terminal {
+  .shot img {
     border-color: rgba(255, 255, 255, 0.16);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.04),
       0 24px 48px -12px rgba(0, 0, 0, 0.7);
-  }
-}
-
-@media (max-width: 40rem) {
-  .terminal {
-    font-size: 0.8rem;
-    padding: 1.25rem;
   }
 }
 
@@ -1001,5 +931,38 @@ html {
   .on-this-page li a[aria-current='location'] {
     border-left-color: var(--accent);
     color: var(--fg);
+  }
+}
+
+/* The header on a phone: the logo, then the links, closer together */
+@media (max-width: 40rem) {
+  .top-inner {
+    gap: 0.5rem;
+    padding-left: 1rem;
+    padding-right: 0.75rem;
+  }
+
+  .top-nav {
+    gap: 0.75rem;
+    justify-content: flex-end;
+  }
+
+  .top-nav a {
+    font-size: 0.88rem;
+  }
+
+  .top-actions {
+    gap: 0.5rem;
+  }
+
+  .top .logo {
+    height: 2.25rem;
+  }
+}
+
+/* The narrowest phones: GitHub's mark leaves the header */
+@media (max-width: 24rem) {
+  .top .github {
+    display: none;
   }
 }
