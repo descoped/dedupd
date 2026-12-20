@@ -10,6 +10,13 @@
 # Writes: <app>/Contents/Helpers/dedupd
 set -eu
 
+# The unit tests never start the command inside the app, so the analysis run on GitHub (sonar.yml) leaves it out
+# and saves the optimised build of the whole daemon. Nothing that is released or installed sets this.
+if [ "${DEDUPD_SKIP_DAEMON:-}" = 1 ]; then
+  echo "note: DEDUPD_SKIP_DAEMON is set, so the dedupd command is not put into the app"
+  exit 0
+fi
+
 app=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "$app/.." && pwd)
 

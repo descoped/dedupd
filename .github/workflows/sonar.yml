@@ -154,6 +154,9 @@ jobs:
       # The unit tests only: the UI tests take over a screen and run by hand (uitest.yml). Signed to run locally,
       # without the team's certificate; the hardened runtime would keep the test bundle out of an app signed so.
       - name: Test with coverage
+        env:
+          # The unit tests never start the command inside the app: skip its optimised build (bundle-daemon.sh).
+          DEDUPD_SKIP_DAEMON: "1"
         run: |
           set -euo pipefail
           cd macos-app
