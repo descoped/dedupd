@@ -96,13 +96,13 @@ struct DaemonSettingsCard: View {
     private func folders(_ draft: Binding<SettingsDraft>) -> some View {
         heading("App folders", "Archives are on the Storage screen.")
         row("Bionic and LM Studio") {
-            FolderField(path: draft.bionic, prompt: "~/.lmstudio/models")
+            FolderField(path: draft.bionic, prompt: "Folder")
         }
         row("Ollama") {
-            FolderField(path: draft.ollama, prompt: "~/.ollama/models")
+            FolderField(path: draft.ollama, prompt: "Folder")
         }
         row("Hugging Face cache") {
-            FolderField(path: draft.hfCache, prompt: "~/.cache/huggingface/hub")
+            FolderField(path: draft.hfCache, prompt: "Folder")
         }
     }
 
@@ -137,7 +137,7 @@ struct DaemonSettingsCard: View {
                 .frame(maxWidth: 220)
         }
         row("Fetches from") {
-            TextField("https://huggingface.co", text: draft.endpoint)
+            TextField("Address", text: draft.endpoint)
                 .frame(maxWidth: 320)
         }
     }
