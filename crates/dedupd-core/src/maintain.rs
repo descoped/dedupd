@@ -185,7 +185,6 @@ pub fn verify(db: &Mutex<Db>, store: &Store, archive: bool, jobs: usize) -> Resu
         }
     });
     let VerifyRun { report, gone, .. } = run;
-    let report = report;
     let mut report = report.into_inner().expect("lock");
     if gone.load(Ordering::Relaxed) {
         bail!(

@@ -426,8 +426,8 @@ enum FileWords {
     }
 
     /// What the check mark of a stored variant says on hover.
-    static func storedHelp(chosen: Bool, variantStored: Bool) -> String {
-        if !chosen {
+    static func storedHelp(noneChosen: Bool, variantStored: Bool) -> String {
+        if !noneChosen {
             return "On this Mac, in every app chosen above"
         }
         return variantStored ? "Stored on this Mac" : "Its weights are stored on this Mac"

@@ -28,11 +28,11 @@ struct FileWordsTests {
         #expect(FileWords.symbol(stored: false, archived: false) == "icloud")
     }
 
-    @Test("The check mark says what is stored, and that every chosen app has it when apps are chosen")
+    @Test("The check mark says what is stored when no app is chosen, and that every chosen app has it otherwise")
     func storedHelp() {
-        #expect(FileWords.storedHelp(chosen: true, variantStored: true) == "Stored on this Mac")
-        #expect(FileWords.storedHelp(chosen: true, variantStored: false) == "Its weights are stored on this Mac")
-        #expect(FileWords.storedHelp(chosen: false, variantStored: true) == "On this Mac, in every app chosen above")
+        #expect(FileWords.storedHelp(noneChosen: true, variantStored: true) == "Stored on this Mac")
+        #expect(FileWords.storedHelp(noneChosen: true, variantStored: false) == "Its weights are stored on this Mac")
+        #expect(FileWords.storedHelp(noneChosen: false, variantStored: true) == "On this Mac, in every app chosen above")
     }
 
     @Test("A file's note says where it is and which apps have it")
