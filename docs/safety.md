@@ -52,7 +52,7 @@ the layout of the files and the chat templates before the download", then, after
 files: their layout and, with the virus scanner, the files that can hold code" (or "Looking at the stored files again"
 when there is no scanner). A large file or the wait for newer signatures can make that take a while, and the job can
 be paused or cancelled meanwhile. A finished job ends its line with how the check came out: "checked: no findings",
-"checked with the virus scanner: no findings", or "checked: 2 notes to read". That is what the look covered and found,
+"checked with the virus scanner: no findings", or "checked: 2 findings to read". That is what the look covered and found,
 never a statement that the model is safe. A job the check refused stops with the reason instead.
 
 dedupd also asks Hugging Face for its own scan result of the revision (`securityRepoStatus`, one more request to the

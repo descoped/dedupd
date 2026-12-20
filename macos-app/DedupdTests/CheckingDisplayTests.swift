@@ -18,10 +18,12 @@ struct CheckingDisplayTests {
         #expect(done.checkSummary == "checked: no findings")
         var scanned = done
         scanned.checkedAfter?.scanFiles = 2
+        #expect(scanned.checkSummary == "checked: no findings", "no scanner is there: nothing is said of one")
+        scanned.checkedAfter?.scanner = .ready
         #expect(scanned.checkSummary == "checked with the virus scanner: no findings")
         var noted = done
         noted.findings = [try #require(FixtureData.refusedDownload.findings.first)]
-        #expect(noted.checkSummary == "checked: 1 note to read")
+        #expect(noted.checkSummary == "checked: 1 finding to read")
         var unrecorded = done
         unrecorded.checkedAfter = nil
         #expect(unrecorded.checkSummary == nil)

@@ -163,11 +163,13 @@ extension Job {
         guard let after = checkedAfter else {
             return nil
         }
-        let scanned = after.scanFiles > 0 ? " with the virus scanner" : ""
+        // The count is of the files offered to the scanner; with none there (off, absent) nothing is said of one.
+        let scanner: [ScannerState] = [.ready, .stale, .idle]
+        let scanned = after.scanFiles > 0 && scanner.contains(after.scanner) ? " with the virus scanner" : ""
         if findings.isEmpty {
             return "checked\(scanned): no findings"
         }
-        let count = findings.count == 1 ? "1 note" : "\(findings.count) notes"
+        let count = findings.count == 1 ? "1 finding" : "\(findings.count) findings"
         return "checked\(scanned): \(count) to read"
     }
 

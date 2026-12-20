@@ -160,6 +160,8 @@ impl Queue {
         })
         .await
         .unwrap_or(false);
+        // Only when a file that can hold code is among those downloaded does the scanner have anything to do.
+        let scanning = scanning && plan.entries.iter().any(|e| crate::scan::wants(&e.path));
         let words = crate::audit::words::checking(matches!(look, Look::After), scanning);
         if !self.set(job, JobState::Checking, Some(words)) {
             return false;
