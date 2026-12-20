@@ -32,6 +32,12 @@ with a command line and a macOS app.
 - **A look before the download.** The names of a model's files, the layout of its GGUF and safetensors files and its
   chat template are checked before the weights are fetched. A model with a finding that no ordinary model has is not
   downloaded. See [safety](docs/safety.md).
+- **An optional virus scanner.** With ClamAV installed, dedupd checks the files that can hold code after they are
+  stored and before any app gets the model, with its own settings and signatures, and runs it only while a scan needs
+  it. A model it flags is kept out of every app. Nothing is installed by dedupd. See [safety](safety.md#the-virus-scanner).
+- **A command in Terminal, and for language models.** `dedupd shell-command install` puts `dedupd` on your search path,
+  and `dedupd docs` describes every command and option as a skill that an assistant such as Claude Code can read. See
+  [the command line](command-line.md).
 - **Archives.** Copies of models on other disks, each with a name. One archive can receive a copy of every stored
   file. A single model can be archived off the internal disk to the archive chosen, and restored later.
 - **Explicit removal only.** Cleaning up, deactivating and archiving list what they would remove and act only on
@@ -46,7 +52,7 @@ with a command line and a macOS app.
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
 | Model source | Hugging Face |
 | Distribution | A notarised disk image of the app on the [releases page](https://github.com/descoped/dedupd/releases); the command and the daemon are inside it. Or built from source |
-| Planned | A catalogue of model families and editions, ModelScope as a second source, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
+| Planned | A catalogue of model families and editions, ModelScope and the Ollama library as further sources, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
 
 ## Requirements
 
