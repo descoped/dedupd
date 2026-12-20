@@ -84,7 +84,8 @@ them can be passed by a key press:
    is a reason for caution, not proof of an attack.
 2. A second sheet asks for the model's name and for a sentence ("I accept the risk of contaminating this Mac") to be
    typed exactly, in two fields.
-3. The system asks for the login password, or for Touch ID or an Apple Watch where the Mac has one (a Mac without Touch ID asks for the password). This is not `sudo` and needs no administrator rights.
+3. The system asks for the login password, or Touch ID or an Apple Watch where the Mac has one. This is not `sudo`
+   and needs no administrator rights.
 
 The default button on both sheets is **Cancel**: Return and Enter cancel, Escape cancels, and Space cannot go on. The
 buttons that go on stay off for five seconds after a sheet opens and until the box is ticked or both lines are typed;
