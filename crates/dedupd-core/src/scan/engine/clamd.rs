@@ -420,18 +420,53 @@ impl Engines {
         if !self.usable() || self.work().is_some_and(|w| w.running) {
             return;
         }
+        if self.refresh_due()
+            && let Err(e) = self.update().await
+        {
+            eprintln!("dedupd: updating the signatures of {NAME}: {e:#}");
+        }
+    }
+
+    /// Signatures a day old (or of no known date), and no try that failed
+    /// lately.
+    fn refresh_due(&self) -> bool {
         let old = self
             .signatures_at()
             .is_none_or(|at| crate::now() - at > REFRESH_AFTER);
         let tried_lately = held(&self.run)
             .update_tried
             .is_some_and(|t| t.elapsed() < RETRY_AFTER);
-        if old
-            && !tried_lately
-            && let Err(e) = self.update().await
-        {
-            eprintln!("dedupd: updating the signatures of {NAME}: {e:#}");
+        old && !tried_lately
+    }
+
+    /// Before a stored file is scanned: when the signatures are a day old,
+    /// have newer ones fetched and wait for them, at most `wait`, so a file
+    /// is judged by today's definitions and not yesterday's. A fetch that is
+    /// already running is waited for the same way. When the fetch fails or is
+    /// slower, the scan goes on with what there is and the look records the
+    /// signatures' date, which it says when they are old. The fetch runs on
+    /// a task of its own, so a scan that stops waiting, or is dropped, leaves
+    /// it to finish. Nothing is done before the owner has set the scanner up.
+    pub async fn refresh_before_scan(self: &Arc<Self>, wait: Duration) {
+        if !self.usable() {
+            return;
         }
+        if self.refresh_due() && self.begin().is_ok() {
+            let me = self.clone();
+            tokio::spawn(async move {
+                let result = me.fetch_signatures().await;
+                me.end(&result);
+                if let Err(e) = result {
+                    eprintln!("dedupd: updating the signatures of {NAME}: {e:#}");
+                }
+            });
+        }
+        let mut changes = self.subscribe();
+        let _ = tokio::time::timeout(
+            wait,
+            changes.wait_for(|w| !w.as_ref().is_some_and(|w| w.running)),
+        )
+        .await;
     }
 }
 

@@ -115,7 +115,10 @@ then no file is scanned and nothing is said about scanning.
 - `clamd` runs as a sidecar of the daemon, from the owner's program with dedupd's settings. It starts when a file
   is to be scanned and stops after ten minutes without work, because ClamAV keeps all its signatures in memory
   (about 1.7 GB while it runs). It listens on a Unix socket inside dedupd's folder, not on a port. The daemon
-  fetches newer signatures about once a day after the set-up, and Update Signatures does it at once. When the
+  fetches newer signatures about once a day after the set-up, and Update Signatures does it at once. A scan
+  that finds the signatures a day old has newer ones fetched first and waits for them for up to two minutes, so a
+  downloaded file is judged by the day's definitions; when the fetch fails or is slower, the scan goes on with the
+  signatures it has, and the look records their date and says when they are more than a week old. When the
   daemon stops, so does `clamd`. Updating ClamAV itself is the owner's, with Homebrew.
 
 What is sent to the scanner is the files that can hold code: scripts and other code files, pickle weights, archives

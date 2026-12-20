@@ -180,6 +180,84 @@ async fn a_second_fetch_is_refused_while_one_runs() {
     first.await.unwrap().unwrap();
 }
 
+/// How many times `freshclam` ran: it adds a line to `fetches` in its folder.
+fn fetches(tmp: &Path) -> usize {
+    std::fs::read_to_string(tmp.join("scanners/clamav/fetches"))
+        .map(|t| t.lines().count())
+        .unwrap_or(0)
+}
+
+#[tokio::test]
+async fn a_scan_has_signatures_of_the_day_fetched_first_and_only_once() {
+    let tmp = scratch();
+    let bin = tmp.path().join("bin");
+    fake_programs(&bin, VERSION, "echo fetched >> fetches");
+    // Set up by an earlier run: signatures there, dated 19 December, so
+    // older than a day.
+    engines(tmp.path(), &bin).update().await.unwrap();
+    assert_eq!(fetches(tmp.path()), 1);
+
+    // A later run of the daemon: a scan asks first and waits for the fetch.
+    let e = engines(tmp.path(), &bin);
+    e.refresh_before_scan(Duration::from_secs(30)).await;
+    assert_eq!(fetches(tmp.path()), 2, "signatures a day old are fetched");
+    assert!(!e.work().unwrap().running);
+    // Asked again at once, it does not fetch again.
+    e.refresh_before_scan(Duration::from_secs(30)).await;
+    assert_eq!(fetches(tmp.path()), 2);
+}
+
+#[tokio::test]
+async fn a_scan_does_not_set_the_scanner_up_by_itself() {
+    let tmp = scratch();
+    let bin = tmp.path().join("bin");
+    fake_programs(&bin, VERSION, "echo fetched >> fetches");
+    let e = engines(tmp.path(), &bin);
+    e.refresh_before_scan(Duration::from_secs(5)).await;
+    assert_eq!(fetches(tmp.path()), 0, "the first fetch is the owner's");
+    assert!(e.work().is_none());
+}
+
+#[tokio::test]
+async fn a_scan_stops_waiting_for_a_slow_fetch_and_the_fetch_goes_on() {
+    let tmp = scratch();
+    let bin = tmp.path().join("bin");
+    fake_programs(&bin, VERSION, "sleep 2; echo fetched >> fetches");
+    engines(tmp.path(), &bin).update().await.unwrap();
+
+    let e = engines(tmp.path(), &bin);
+    let began = std::time::Instant::now();
+    e.refresh_before_scan(Duration::from_millis(300)).await;
+    assert!(
+        began.elapsed() < Duration::from_secs(2),
+        "it did not wait for the end"
+    );
+    assert!(e.work().unwrap().running, "the fetch is still going");
+    for _ in 0..200 {
+        if !e.work().unwrap().running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(fetches(tmp.path()), 2, "it ran to its end on its own task");
+}
+
+#[tokio::test]
+async fn a_failed_fetch_before_a_scan_leaves_the_old_signatures_to_scan_with() {
+    let tmp = scratch();
+    let bin = tmp.path().join("bin");
+    fake_programs(&bin, VERSION, "true");
+    engines(tmp.path(), &bin).update().await.unwrap();
+    fake_programs(&bin, VERSION, "echo 'ERROR: no mirror'; exit 1");
+
+    let e = engines(tmp.path(), &bin);
+    e.refresh_before_scan(Duration::from_secs(30)).await;
+    let work = e.work().unwrap();
+    assert!(!work.running && work.failed.is_some_and(|f| f.contains("no mirror")));
+    assert!(e.usable(), "the signatures from before are still there");
+    assert_eq!(e.signatures_at(), Some(1_797_661_620));
+}
+
 /// A `clamd` that answers `PING` and nothing else, on `socket`.
 fn fake_clamd(socket: &Path) {
     use std::io::{Read, Write};

@@ -47,6 +47,9 @@ pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Resu
     Ok(check_with(engine, req, plan, None).await?.findings)
 }
 
+/// How long a scan waits for newer signatures when its own are a day old.
+const SIGNATURES_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// [`check`] for a job the owner has agreed to (`consent`): the digest of
 /// the forbidden findings that the owner's signature stood for. Those
 /// findings do not stop it; any others, new or different, still do, and the
@@ -100,6 +103,10 @@ pub async fn check_with(
             findings.extend(looked.with_context(|| format!("looking at {path}"))?);
         }
         if scanned && let Some((stored, sha)) = copy {
+            if scan_files == 0 {
+                // The first file to scan: today's signatures, if they can be had.
+                engine.engines.refresh_before_scan(SIGNATURES_WAIT).await;
+            }
             scan_files += 1;
             // The virus scanner, if the owner has one, on what is stored.
             let (file, bytes) = (path.clone(), entry.size);
