@@ -7,6 +7,8 @@
   --accent: #2f6fdb;
   --on-accent: #ffffff;
   --code-bg: #f4f5f7;
+  --soft: #f6f8fb;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 18px 50px -12px rgb(16 24 40 / 22%);
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   line-height: 1.6;
 }
@@ -20,6 +22,8 @@
     --accent: #7aa7f5;
     --on-accent: #0d1626;
     --code-bg: #1b2027;
+    --soft: #151a21;
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 24px 60px -16px rgb(0 0 0 / 70%);
   }
 }
 
@@ -351,5 +355,684 @@ main {
   .pager {
     flex-wrap: wrap;
     gap: 1rem;
+  }
+}
+
+
+/* ---------------------------------------------------------------------------
+   The landing page (components/landing.tsx, words in content/home.ts)
+   --------------------------------------------------------------------------- */
+
+.top {
+  backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.top-inner {
+  align-items: center;
+  display: flex;
+  gap: 2rem;
+  margin: 0 auto;
+  max-width: 76rem;
+  padding: 0.4rem 1.5rem;
+}
+
+.top .logo {
+  height: 2.75rem;
+}
+
+.top-nav {
+  display: flex;
+  flex: 1;
+  gap: 1.75rem;
+  justify-content: center;
+}
+
+.top-nav a {
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.top-nav a:hover,
+.top-nav a:focus-visible {
+  color: var(--fg);
+}
+
+.top-actions {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  margin-left: auto;
+}
+
+.button {
+  align-items: center;
+  background: var(--accent);
+  border-radius: 0.65rem;
+  color: var(--on-accent);
+  display: inline-flex;
+  font-size: 1.05rem;
+  font-weight: 600;
+  gap: 0.55rem;
+  padding: 0.8rem 1.6rem;
+  text-decoration: none;
+  transition: filter 0.15s;
+}
+
+.button:hover,
+.button:focus-visible {
+  filter: brightness(0.92);
+}
+
+.button-small {
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+  padding: 0.45rem 1rem;
+}
+
+.button-quiet {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg);
+}
+
+.button-quiet:hover,
+.button-quiet:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--muted);
+  filter: none;
+}
+
+.home {
+  overflow-x: clip;
+}
+
+.home h1,
+.home h2,
+.home h3 {
+  text-wrap: balance;
+}
+
+.home p {
+  text-wrap: pretty;
+}
+
+/* The first screen: the promise, the way in, and the app */
+.hero {
+  margin: 0 auto;
+  max-width: 76rem;
+  padding: 5.5rem 1.5rem 0;
+  text-align: center;
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 0 0 1.25rem;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  font-size: clamp(2.5rem, 6.2vw, 4.4rem);
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.07;
+  margin: 0 auto;
+  max-width: 17ch;
+}
+
+.hero-lead {
+  color: var(--muted);
+  font-size: clamp(1.1rem, 2vw, 1.3rem);
+  line-height: 1.55;
+  margin: 1.5rem auto 0;
+  max-width: 40rem;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  justify-content: center;
+  margin-top: 2.25rem;
+}
+
+.hero-note {
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin: 1.1rem 0 0;
+}
+
+html {
+  scroll-padding-top: 4.5rem;
+}
+
+.hero-shot {
+  margin: 3.5rem auto 0;
+  max-width: 73rem;
+}
+
+/* A picture of the app, in the frame of a window */
+.shot {
+  display: block;
+}
+
+.shot img {
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  box-shadow: var(--shadow);
+  display: block;
+  height: auto;
+  max-width: 100%;
+  width: 100%;
+}
+
+/* One part of the page: a question and its answer */
+.part {
+  margin: 0 auto;
+  max-width: 76rem;
+  padding: 6.5rem 1.5rem 0;
+}
+
+.part h2 {
+  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.15;
+  margin: 0 0 1.25rem;
+}
+
+.part p {
+  font-size: 1.1rem;
+  line-height: 1.65;
+  margin: 0 0 1.1rem;
+  max-width: 38rem;
+}
+
+.part-head {
+  margin: 0 auto 3rem;
+  max-width: 44rem;
+  text-align: center;
+}
+
+.part-head p {
+  color: var(--muted);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.part-wide {
+  align-items: center;
+  display: grid;
+  gap: 2.5rem 4.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 64rem) {
+  .part-wide {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+
+  .feature-flip {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  }
+
+  .feature-flip .part-text {
+    order: 2;
+  }
+}
+
+/* What a person sees or types for the feature, one line under its words */
+.detail {
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  font-size: 0.98rem !important;
+  margin-top: 1.5rem !important;
+  padding-left: 1rem;
+}
+
+/* The example in numbers: the same model, held by each app and held once */
+.example {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  display: grid;
+  gap: 1.75rem;
+  margin: 0;
+  padding: 1.75rem;
+}
+
+@media (min-width: 40rem) {
+  .example {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .example figcaption {
+    grid-column: 1 / -1;
+  }
+}
+
+.example-title {
+  color: var(--muted);
+  font-size: 0.8rem !important;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  margin: 0 0 0.9rem !important;
+  text-transform: uppercase;
+}
+
+.example-row {
+  align-items: center;
+  display: grid;
+  gap: 0.25rem 0.75rem;
+  grid-template-columns: 4.5rem 1fr;
+  margin-bottom: 0.55rem;
+}
+
+.example-app {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.bar {
+  background: color-mix(in srgb, var(--muted) 38%, transparent);
+  border-radius: 0.4rem;
+  color: var(--fg);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.35rem 0.6rem;
+}
+
+.bar-store {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.bar-clone {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 30%, transparent) 0 6px,
+    color-mix(in srgb, var(--accent) 16%, transparent) 6px 12px
+  );
+  border: 1px dashed var(--accent);
+  display: block;
+  height: 0.7rem;
+  padding: 0;
+  width: 100%;
+}
+
+.example-key {
+  color: var(--muted);
+  font-size: 0.8rem !important;
+  margin: 0.4rem 0 0 !important;
+}
+
+.example-case {
+  display: flex;
+  flex-direction: column;
+}
+
+.example-total {
+  font-size: 1rem !important;
+  margin: auto 0 0 !important;
+  padding-top: 1rem;
+}
+
+.example figcaption {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+/* The three steps: a sequence, so they are numbered */
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: 2.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (min-width: 56rem) {
+  .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.step-number {
+  align-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 50%;
+  color: var(--accent);
+  display: inline-flex;
+  font-weight: 700;
+  height: 2.4rem;
+  justify-content: center;
+  width: 2.4rem;
+}
+
+.steps h3 {
+  font-size: 1.3rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.steps p {
+  color: var(--muted);
+  font-size: 1.02rem;
+  margin: 0;
+}
+
+.aside {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--muted);
+  margin: 3.5rem auto 0 !important;
+  max-width: 46rem !important;
+  padding: 1.5rem 1.75rem;
+}
+
+/* The apps, each with one sentence */
+.apps {
+  display: grid;
+  gap: 2rem 3rem;
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .apps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 72rem) {
+  .apps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.apps div {
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+}
+
+.apps dt {
+  font-size: 1.15rem;
+  font-weight: 650;
+  margin-bottom: 0.4rem;
+}
+
+.apps dd {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* The command line, as a terminal */
+.terminal {
+  background: #0f1319;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  box-shadow: var(--shadow);
+  color: #e6e8eb;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  padding: 1.5rem 1.75rem;
+}
+
+.terminal > div + div {
+  margin-top: 1.25rem;
+}
+
+.terminal-note {
+  color: #9aa3ad;
+  margin: 0 !important;
+}
+
+.terminal-cmd {
+  background: none;
+  display: block;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.terminal:focus-visible,
+.top-nav a:focus-visible,
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.needs {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 1.75rem;
+}
+
+.needs h3 {
+  font-size: 0.8rem;
+  letter-spacing: 0.07em;
+  margin: 0 0 0.75rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.needs h3:not(:first-child) {
+  margin-top: 1.75rem;
+}
+
+.needs ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.needs li,
+.needs p {
+  font-size: 1rem !important;
+  line-height: 1.6;
+  margin-bottom: 0.4rem;
+}
+
+.cta {
+  margin: 7rem auto 0;
+  max-width: 76rem;
+  padding: 0 1.5rem;
+  text-align: center;
+}
+
+.cta {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  max-width: 73rem;
+  padding: 4.5rem 1.5rem;
+}
+
+.cta h2 {
+  font-size: clamp(1.9rem, 3.6vw, 2.8rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  margin: 0 0 1rem;
+}
+
+.cta p {
+  color: var(--muted);
+  font-size: 1.15rem;
+  margin: 0 auto 2rem;
+  max-width: 34rem;
+}
+
+.home + .site-footer {
+  margin-top: 5rem;
+}
+
+@media (max-width: 48rem) {
+  .top-anchor {
+    display: none;
+  }
+
+  .top-nav {
+    gap: 1rem;
+  }
+
+  .top-inner {
+    gap: 1rem;
+  }
+
+  .hero {
+    padding-top: 3.25rem;
+  }
+
+  .part {
+    padding-top: 4.5rem;
+  }
+
+  .cta {
+    margin-left: 1.5rem;
+    margin-right: 1.5rem;
+    padding-bottom: 3rem;
+    padding-top: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}
+
+/* The checks a model goes through, as a sequence */
+.checks {
+  margin: 0;
+}
+
+.checks ol {
+  counter-reset: check;
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.checks li {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  counter-increment: check;
+  display: grid;
+  gap: 0.15rem;
+  padding: 1rem 1.25rem 1rem 3.6rem;
+  position: relative;
+}
+
+.checks li + li {
+  margin-top: 1.1rem;
+}
+
+.checks li::before {
+  align-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 50%;
+  color: var(--accent);
+  content: counter(check);
+  display: flex;
+  font-weight: 700;
+  height: 1.8rem;
+  justify-content: center;
+  left: 1.1rem;
+  position: absolute;
+  top: 1rem;
+  width: 1.8rem;
+}
+
+/* A line from one check to the next */
+.checks li + li::after {
+  background: var(--line);
+  content: '';
+  height: 1.1rem;
+  left: 2rem;
+  position: absolute;
+  top: -1.15rem;
+  width: 2px;
+}
+
+.checks span {
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.checks figcaption {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 1.1rem;
+}
+
+.sr-only {
+  border: 0;
+  clip: rect(0, 0, 0, 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.skip {
+  background: var(--bg);
+  left: -999px;
+  padding: 0.5rem 1rem;
+  position: absolute;
+  top: 0.5rem;
+  z-index: 30;
+}
+
+.skip:focus {
+  left: 1rem;
+}
+
+.part-head p,
+.eyebrow,
+.hero-lead {
+  text-wrap: balance;
+}
+
+/* The menu bar panel is a small window: show it at its own size */
+#control .shot {
+  justify-self: center;
+  max-width: 24rem;
+}
+
+#control .shot img {
+  border-radius: 1.1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .shot img,
+  .terminal {
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.04),
+      0 24px 48px -12px rgba(0, 0, 0, 0.7);
+  }
+}
+
+@media (max-width: 40rem) {
+  .terminal {
+    font-size: 0.8rem;
+    padding: 1.25rem;
   }
 }

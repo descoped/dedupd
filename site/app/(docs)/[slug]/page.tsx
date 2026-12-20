@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import { DocPage, docMetadata } from '../../components/doc-page'
-import { site } from '../../lib/krantho'
+import { DocPage, docMetadata } from '../../../components/doc-page'
+import { site } from '../../../lib/krantho'
 
 // One page for each published file in content/docs; any other address is not found
 export const dynamicParams = false
