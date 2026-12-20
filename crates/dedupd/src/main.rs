@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use dedupd_api::app::App;
 use dedupd_api::jobs::JobKind;
 use dedupd_api::library::VerifyState;
@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod apps;
+mod docs;
 mod launchd;
 mod lifecycle;
 mod maintenance;
@@ -86,7 +87,7 @@ enum Command {
         #[arg(long)]
         apply: bool,
     },
-    /// The virus scanner dedupd carries for itself: install, update, remove (nothing is installed outside dedupd's home)
+    /// The virus scanner dedupd uses: your own ClamAV with settings of dedupd's own (dedupd installs no scanner)
     Scanner {
         #[command(subcommand)]
         action: scanner::Action,
@@ -229,6 +230,8 @@ enum Command {
     },
     /// Print the settings that point Hugging Face tools and Ollama at the daemon
     Env,
+    /// Describe every command and option as a skill for a language model (or print one command's reference)
+    Docs(docs::Request),
     /// Put `dedupd` on your search path as a link to the program inside the app
     // Named for what it makes, a link: a variant called `ShellCommand` would end with the enum's name.
     #[command(name = "shell-command")]
@@ -746,6 +749,10 @@ async fn main() -> Result<()> {
     if let Command::Link { action } = &cli.command {
         return shell_command::cmd_shell_command(action);
     }
+    // The command's own description: no home, no store.
+    if let Command::Docs(request) = &cli.command {
+        return docs::cmd_docs(&Cli::command(), request);
+    }
     // The agent is looked at and stopped without opening the store, so
     // asking about a daemon that was never installed creates nothing.
     if let Command::Uninstall { label }
@@ -817,7 +824,9 @@ async fn main() -> Result<()> {
         | Command::Stop { .. }
         | Command::Agent { .. } => unreachable!("handled before the store was opened"),
         Command::Env => serve::cmd_env(&o),
-        Command::Link { .. } => unreachable!("handled before the store was opened"),
+        Command::Link { .. } | Command::Docs(_) => {
+            unreachable!("handled before the store was opened")
+        }
     };
     let stopping = tokio::task::spawn_blocking(move || engines.stop_all());
     let _ = stopping.await;

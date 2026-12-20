@@ -79,6 +79,7 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | `dedupd stop` / `dedupd start` | Stop the daemon until the next login, and start it again. `stop` and `uninstall` also take `HF_ENDPOINT` out of the login session when it names the daemon's address. |
 | `dedupd agent` | Whether the agent is installed and running. `--json` for scripts. |
 | `dedupd env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
+| `dedupd docs` | Describe the command line as a skill for a language model: `dedupd docs` prints the skill (what dedupd is, how to use it safely, and an index of every command), `dedupd docs <command>` one command's arguments, options, defaults and values, `dedupd docs --all` every command, and `dedupd docs --install` writes the skill into `~/.claude/skills/dedupd/` (`--dir` names another skills folder). It needs no home and no daemon. |
 | `dedupd shell-command install` | Put `dedupd` on your search path: a symbolic link, `~/.local/bin/dedupd` unless `--dir` names another folder, to the program inside the app. `remove` takes the link away and `status` says where it leads (`--json` for scripts). |
 | `dedupd scanner status` | Whether ClamAV is on this Mac, whether dedupd has set it up, and the date of its signatures. |
 | `dedupd scanner update` | Fetch signatures with your ClamAV's `freshclam` into dedupd's own folder (`<home>/scanners/clamav`). The first time this sets ClamAV up for dedupd (about 115 MB); the daemon then does it about once a day. dedupd installs nothing. |
@@ -199,3 +200,16 @@ application directories at scratch directories:
 ```sh
 dedupd --home /tmp/dedupd-trial status
 ```
+
+## For language models: `dedupd docs`
+
+`dedupd docs` is for a program that drives dedupd, such as Claude Code, and for anyone who wants every option on one
+page. The text is made from the command definitions the program is built from, so a command, option, default,
+environment variable or value that is added, changed or removed is added, changed or removed here with no one editing
+a page, and the tests fail when a command or option has no help text or is missing from the output. The first lines
+of the skill name the version it was made from. A copy written with `dedupd docs --install` is a snapshot: run the
+command again after an update to refresh it. Installing writes only `SKILL.md` and `references/commands.md` in a
+folder named `dedupd` under the skills folder, and only when asked.
+
+The part about how to use dedupd safely is short and says that commands that change files list what they would do and
+need `--apply`, that the command line has no way around the safety check, and that a scratch home is for trying.
