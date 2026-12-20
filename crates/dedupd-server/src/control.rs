@@ -869,7 +869,7 @@ fn scanner_answer(server: &Server) -> dedupd_api::scanner::ScannerEngines {
 /// The event stream tells how far it is.
 fn engine_work(server: &Arc<Server>, action: &str, id: String) -> Response {
     let engines = server.engine.engines.clone();
-    if !engines.list().iter().any(|e| e.id == id) {
+    if !engines.knows(&id) {
         return error(
             StatusCode::NOT_FOUND,
             format!("there is no scanning engine called {id}"),

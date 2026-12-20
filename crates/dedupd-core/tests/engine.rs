@@ -316,3 +316,49 @@ async fn the_real_engine_installs_starts_scans_and_stops() {
     assert!(!engines.list()[0].running);
     engines.remove("clamav").unwrap();
 }
+
+/// A `clamd` that answers `PING` and nothing else, on `socket`.
+fn fake_clamd(socket: &Path) {
+    use std::io::{Read, Write};
+    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut stream = stream;
+            let mut byte = [0u8; 1];
+            while stream.read(&mut byte).is_ok_and(|n| n == 1) && byte[0] != 0 {}
+            let _ = stream.write_all(b"PONG\0");
+        }
+    });
+}
+
+#[tokio::test]
+async fn an_engine_left_running_by_a_process_that_is_gone_is_taken_over_and_stopped_when_idle() {
+    let tmp = tempfile::tempdir_in("/tmp").unwrap();
+    let bytes = std::fs::read(make_package(tmp.path())).unwrap();
+    let server = serve(bytes.clone()).await;
+    let engines = Arc::new(Engines::with_specs(
+        tmp.path().join("s"),
+        vec![spec(server.uri(), sha(&bytes), bytes.len() as u64, None)],
+    ));
+    engines.install("clamav").await.unwrap();
+    let socket = engines.layout("clamav").socket();
+    fake_clamd(&socket);
+    assert!(engines.answers("clamav"));
+    assert!(engines.list()[0].running);
+
+    // Not idle for long enough: left alone, and now counted from here.
+    let after = std::time::Duration::from_secs(3600);
+    let me = engines.clone();
+    tokio::task::spawn_blocking(move || me.stop_if_idle(after))
+        .await
+        .unwrap();
+    assert!(socket.exists(), "an engine in use is not stopped");
+
+    // Idle for longer than allowed: stopped (its socket removed).
+    let me = engines.clone();
+    tokio::task::spawn_blocking(move || me.stop_if_idle(std::time::Duration::ZERO))
+        .await
+        .unwrap();
+    assert!(!socket.exists(), "an idle engine is stopped");
+    assert!(engines.knows("clamav") && !engines.knows("nothing"));
+}

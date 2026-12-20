@@ -113,12 +113,14 @@ fn words(w: &EngineWork) -> String {
 async fn work(o: &Opened, kind: WorkKind, engine: String) -> Result<()> {
     if let Some(daemon) = crate::daemon_here(o) {
         eprintln!("The dedupd daemon is running; it does the work.");
+        // What was there before, so an earlier result is not taken for this one's.
+        let previous = dedupd_client::scanner_engines(daemon.clone())?.work;
         match kind {
             WorkKind::Install => dedupd_client::scanner_install(daemon.clone(), engine)?,
             WorkKind::Update => dedupd_client::scanner_update(daemon.clone(), engine)?,
             WorkKind::Remove => dedupd_client::scanner_remove(daemon.clone(), engine)?,
         }
-        return follow(&daemon).await;
+        return follow(&daemon, previous).await;
     }
     let engines = &o.engine.engines;
     let watching = engines.subscribe();
@@ -151,18 +153,25 @@ async fn show(mut watching: tokio::sync::watch::Receiver<Option<EngineWork>>) {
 }
 
 /// Follow the daemon's work to its end.
-async fn follow(daemon: &dedupd_client::Daemon) -> Result<()> {
+async fn follow(daemon: &dedupd_client::Daemon, previous: Option<EngineWork>) -> Result<()> {
     let mut last = String::new();
-    // The daemon takes a moment to begin.
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (mut waited, mut seen_running) = (0u32, false);
     loop {
         let answer = dedupd_client::scanner_engines(daemon.clone())?;
         match answer.work {
             Some(w) if w.running => {
+                seen_running = true;
                 let line = words(&w);
                 if line != last {
                     eprintln!("{line}");
                     last = line;
+                }
+            }
+            // The record of an earlier piece of work: this one has not begun.
+            Some(w) if !seen_running && Some(&w) == previous.as_ref() => {
+                waited += 1;
+                if waited > 30 {
+                    bail!("the daemon did not start the work");
                 }
             }
             Some(w) => {

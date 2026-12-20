@@ -754,8 +754,11 @@ async fn main() -> Result<()> {
     }
     let endpoint_given = cli.endpoint.is_some();
     let o = open(cli.home, cli.endpoint)?;
+    // A scanning engine that this command started (a pull that scanned by
+    // itself, with no daemon) stops with it.
+    let engines = o.engine.engines.clone();
 
-    match cli.command {
+    let result: Result<()> = match cli.command {
         Command::Pull { model, jobs } => {
             let own = Own {
                 endpoint: endpoint_given,
@@ -801,7 +804,10 @@ async fn main() -> Result<()> {
         | Command::Stop { .. }
         | Command::Agent { .. } => unreachable!("handled before the store was opened"),
         Command::Env => serve::cmd_env(&o),
-    }
+    };
+    let stopping = tokio::task::spawn_blocking(move || engines.stop_all());
+    let _ = stopping.await;
+    result
 }
 
 #[cfg(test)]

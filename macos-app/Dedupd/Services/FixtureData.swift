@@ -65,7 +65,8 @@ enum FixtureData {
     /// added up from the models, as the real daemon adds up its records.
     static func status(
         jobs: [Job] = [], library: [LibraryModel] = models, cleaned: Bool = false, offloaded: Bool = false,
-        archives: [ArchiveSetting] = archives, stores: [StoreSetting] = stores
+        archives: [ArchiveSetting] = archives, stores: [StoreSetting] = stores,
+        scanner: ScannerInfo = ScannerInfo(name: "", state: .absent, signaturesAt: nil)
     ) -> DaemonStatus {
         let backup = archives.first(where: \.backup)
         let active = jobs.filter { $0.state.isActive }
@@ -106,8 +107,8 @@ enum FixtureData {
                 checking: false,
                 lastCheckAt: 1_793_900_000
             ),
-            // The canned Mac has no scanner: nothing is claimed about files.
-            scanner: ScannerInfo(name: "", state: .absent, signaturesAt: nil)
+            // With no engine installed nothing is claimed about files.
+            scanner: scanner
         )
     }
 

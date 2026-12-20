@@ -11,8 +11,16 @@ extension FixtureDaemonClient {
         )
     }
 
-    /// An install goes through its stages and ends installed; an update
-    /// brings the signatures to the canned date; a removal empties it.
+    /// What the status says of the scanner: nothing before an engine is
+    /// installed, then that it starts when a file needs it.
+    var scannerInfo: ScannerInfo {
+        scannerInstalled
+            ? ScannerInfo(name: "ClamAV", state: .idle, signaturesAt: scannerSignatures)
+            : ScannerInfo(name: "", state: .absent, signaturesAt: nil)
+    }
+
+    /// Start an install, an update or a removal, as the daemon does: the
+    /// answer is that it started, and the stages follow in the event stream.
     func scannerWork(_ action: ScannerAction, engine: String, at address: String) async throws {
         try await answering(address)
         guard engine == "clamav" else {
@@ -28,8 +36,20 @@ extension FixtureDaemonClient {
         case .update: .update
         case .remove: .remove
         }
+        scannerWorkNow = EngineWork(
+            engine: engine, kind: kind, stage: action == .update ? .signatures : .downloading, done: 0, total: 0,
+            running: true, failed: nil
+        )
+        changed()
+        Task { await self.runScannerStages(action, kind: kind, engine: engine) }
+    }
+
+    /// The stages of the work in the background, ending installed, updated
+    /// or removed.
+    private func runScannerStages(_ action: ScannerAction, kind: WorkKind, engine: String) async {
         let steps: [(Stage, UInt64)] = switch action {
-        case .install: [(.downloading, 40), (.downloading, 100), (.checking, 0), (.unpacking, 0), (.preparing, 0), (.signatures, 0)]
+        case .install:
+            [(.downloading, 40), (.downloading, 100), (.checking, 0), (.unpacking, 0), (.preparing, 0), (.signatures, 0)]
         case .update: [(.signatures, 0)]
         case .remove: [(.preparing, 0)]
         }

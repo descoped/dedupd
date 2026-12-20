@@ -42,6 +42,9 @@ pub struct ClamAv {
     named: Option<PathBuf>,
     engines: Option<Arc<Engines>>,
     last: Mutex<Option<(Instant, ScannerInfo)>>,
+    /// When the engine last failed to start; no start is tried again for a
+    /// minute, so a pass over many files does not wait for each.
+    start_failed: Mutex<Option<Instant>>,
 }
 
 impl ClamAv {
@@ -52,6 +55,7 @@ impl ClamAv {
             named,
             engines,
             last: Mutex::new(None),
+            start_failed: Mutex::new(None),
         }
     }
 
@@ -227,17 +231,28 @@ impl Scanner for ClamAv {
     }
 
     fn prepare(&self, wait: Duration) -> ScannerInfo {
+        // What the engine does now is asked of it, not of the cached status.
         if let Some(engines) = self.own()
-            && !matches!(self.info().state, ScannerState::Ready | ScannerState::Stale)
+            && !engines.answers(ENGINE)
         {
-            if let Err(e) = engines.ensure_running(ENGINE, wait) {
-                eprintln!("dedupd: starting {NAME}: {e:#}");
-            }
-            *self
-                .last
+            let mut failed = self
+                .start_failed
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if failed.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
+                *failed = match engines.ensure_running(ENGINE, wait) {
+                    Ok(()) => None,
+                    Err(e) => {
+                        eprintln!("dedupd: starting {NAME}: {e:#}");
+                        Some(Instant::now())
+                    }
+                };
+            }
         }
+        *self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         self.info()
     }
 

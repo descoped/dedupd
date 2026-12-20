@@ -188,7 +188,8 @@ actor FixtureDaemonClient: DaemonClient {
     func status(at address: String) async throws -> DaemonStatus {
         try await answering(address)
         return FixtureData.status(
-            jobs: jobs, library: models, cleaned: cleaned, offloaded: offloaded, archives: archives, stores: stores
+            jobs: jobs, library: models, cleaned: cleaned, offloaded: offloaded, archives: archives, stores: stores,
+            scanner: scannerInfo
         )
     }
 

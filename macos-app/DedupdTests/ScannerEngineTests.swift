@@ -56,10 +56,15 @@ struct ScannerEngineTests {
         let engine = try #require(store.engines.value?.engines.first)
         #expect(!engine.installed)
         await store.start(.install, engine: engine)
+        // The answer is that it started; the daemon goes on in the background.
+        #expect(await eventually { await daemon.scannerWork.map { !$0.running && $0.kind == .install } == true })
+        await store.reload()
         let after = try #require(store.engines.value?.engines.first)
         #expect(after.installed && after.signaturesAt == FixtureData.signaturesAt)
         #expect(store.refused == nil)
         await store.start(.remove, engine: after)
+        #expect(await eventually { await daemon.scannerWork.map { !$0.running && $0.kind == .remove } == true })
+        await store.reload()
         #expect(try #require(store.engines.value?.engines.first).installed == false)
     }
 

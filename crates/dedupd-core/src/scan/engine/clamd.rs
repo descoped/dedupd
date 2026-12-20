@@ -153,7 +153,7 @@ fn last_lines(path: &Path, wanted: &str) -> String {
 
 impl Engines {
     /// Whether the engine's `clamd` answers on its socket now.
-    pub(super) fn answers(&self, id: &str) -> bool {
+    pub fn answers(&self, id: &str) -> bool {
         let socket = self.layout(id).socket();
         socket.exists()
             && clamav::command(&socket, "PING", Duration::from_secs(1)).is_ok_and(|r| r == "PONG")
@@ -284,24 +284,49 @@ impl Engines {
         }
     }
 
-    /// Stop every engine's process (the daemon is stopping).
+    /// Stop the engines this process started or used: the daemon is
+    /// stopping, or a command that scanned by itself is ending. An engine
+    /// this process never touched, which a daemon of this home may be
+    /// using, is left running.
     pub fn stop_all(&self) {
-        let ids: Vec<String> = held(&self.run).keys().cloned().collect();
-        for id in ids {
+        let ours: Vec<String> = held(&self.run)
+            .iter()
+            .filter(|(_, r)| r.child.is_some() || r.last_used.is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ours {
             self.stop(&id);
         }
     }
 
-    /// Stop an engine that has had no work for `after`. Blocking.
+    /// Stop an engine that has had no work for `after`. One that answers
+    /// and was started by no one here (a daemon that was killed left it) is
+    /// taken over, and counts as unused from the moment it is first seen.
+    /// Blocking.
     pub fn stop_if_idle(&self, after: Duration) {
         for spec in &self.specs {
-            let idle = held(&self.run).get(&spec.id).is_some_and(|r| {
-                r.child.is_some() && r.last_used.is_none_or(|t| t.elapsed() > after)
-            });
+            if !self.is_installed(&spec.id) {
+                continue;
+            }
+            let answering = self.answers(&spec.id);
+            let idle = {
+                let mut run = held(&self.run);
+                let entry = run.entry(spec.id.clone()).or_default();
+                if !answering && entry.child.is_none() {
+                    false
+                } else {
+                    entry.last_used.get_or_insert_with(Instant::now).elapsed() > after
+                }
+            };
             if idle {
                 self.stop(&spec.id);
             }
         }
+    }
+
+    /// Whether `id` is an engine dedupd knows. Reads nothing from disk.
+    pub fn knows(&self, id: &str) -> bool {
+        self.specs.iter().any(|s| s.id == id)
     }
 
     /// Fetch the engine's signatures now. Runs for seconds to minutes.
@@ -377,12 +402,16 @@ impl Engines {
         Ok(())
     }
 
-    /// What the daemon does for an engine now and then: stop its process
-    /// when it is idle, and fetch newer signatures when the ones it has are
-    /// a day old. Quiet when there is nothing to do.
+    /// Stop an engine that is idle. Quiet when there is nothing to stop.
     pub async fn upkeep(self: &Arc<Self>) {
         let me = self.clone();
         let _ = tokio::task::spawn_blocking(move || me.stop_if_idle(IDLE_AFTER)).await;
+    }
+
+    /// Fetch newer signatures for an installed engine whose signatures are
+    /// a day old, unless work is running or a try failed lately. Runs for
+    /// as long as the fetch takes: the daemon starts it in the background.
+    pub async fn refresh_if_due(self: &Arc<Self>) {
         for spec in self.specs.clone() {
             if !self.is_installed(&spec.id) || self.work().is_some_and(|w| w.running) {
                 continue;
