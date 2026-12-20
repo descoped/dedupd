@@ -18,6 +18,11 @@ use std::path::{Path, PathBuf};
 /// The skill's name, which is also the folder it is installed into.
 const SKILL: &str = "dedupd";
 
+/// In every file this command writes. `--install` writes over a file only
+/// when it holds this line, so a skill the owner wrote or changed by hand is
+/// never replaced.
+const MARKER: &str = "<!-- Made by `dedupd docs --install`; it is written over by the next run, so keep changes elsewhere. -->";
+
 /// What the owner asked of `dedupd docs`.
 #[derive(clap::Args)]
 pub struct Request {
@@ -28,7 +33,7 @@ pub struct Request {
     #[arg(long, conflicts_with_all = ["path", "install"])]
     all: bool,
     /// Write the skill (`dedupd/SKILL.md` and `dedupd/references/commands.md`) into a skills folder
-    #[arg(long)]
+    #[arg(long, conflicts_with = "path")]
     install: bool,
     /// The skills folder `--install` writes into [default: ~/.claude/skills]
     #[arg(long, requires = "install", value_name = "DIR")]
@@ -262,7 +267,7 @@ fn shared(tree: &Command) -> String {
 /// The reference for every command: `references/commands.md` of the skill.
 pub fn reference(tree: &Command) -> String {
     let mut out = format!(
-        "# dedupd {}: every command and option\n\nMade from the program's own command definitions by `dedupd docs --all`, so it matches this version.\n\n",
+        "# dedupd {}: every command and option\n\n{MARKER}\n\nMade from the program's own command definitions by `dedupd docs --all`, so it matches this version.\n\n",
         env!("CARGO_PKG_VERSION")
     );
     out.push_str(&shared(tree));
@@ -275,32 +280,20 @@ pub fn reference(tree: &Command) -> String {
 /// The reference for one command (`archive`, `shell-command install`).
 fn one(tree: &Command, path: &[String]) -> Result<String> {
     let mut cmd = tree;
+    // The commands' own names, not the aliases they were asked for by.
+    let mut names = Vec::new();
     for name in path {
-        cmd = children(cmd)
-            .find(|c| c.get_name() == name || c.get_all_aliases().any(|a| a == name))
-            .with_context(|| {
-                let known: Vec<_> = children(cmd).map(|c| c.get_name()).collect();
-                format!(
-                    "no command `{name}`; the commands here are: {}",
-                    known.join(", ")
-                )
-            })?;
+        let found =
+            children(cmd).find(|c| c.get_name() == name || c.get_all_aliases().any(|a| a == name));
+        cmd = found.with_context(|| {
+            let known: Vec<_> = children(cmd).map(|c| c.get_name()).collect();
+            format!(
+                "no command `{name}`; the commands here are: {}",
+                known.join(", ")
+            )
+        })?;
+        names.push(cmd.get_name().to_string());
     }
-    let names: Vec<String> = {
-        // Spell the path with the commands' own names, not an alias.
-        let mut names = Vec::new();
-        let mut at = tree;
-        for name in path {
-            let found = children(at)
-                .find(|c| c.get_name() == name || c.get_all_aliases().any(|a| a == name));
-            let Some(found) = found else {
-                bail!("no command `{name}`")
-            };
-            names.push(found.get_name().to_string());
-            at = found;
-        }
-        names
-    };
     let mut out = shared(tree);
     out.push_str(&section(cmd, &names));
     Ok(out)
@@ -308,11 +301,19 @@ fn one(tree: &Command, path: &[String]) -> Result<String> {
 
 /// The skill itself: `SKILL.md`.
 pub fn skill(tree: &Command) -> String {
-    let apply: Vec<String> = walk(tree)
-        .into_iter()
-        .filter(|(_, c)| c.get_arguments().any(|a| a.get_id() == "apply"))
-        .map(|(p, _)| format!("`{}`", p.join(" ")))
-        .collect();
+    let with = |id: &str| -> String {
+        let found: Vec<String> = walk(tree)
+            .into_iter()
+            .filter(|(_, c)| c.get_arguments().any(|a| a.get_id() == id))
+            .map(|(p, _)| format!("`{}`", p.join(" ")))
+            .collect();
+        if found.is_empty() {
+            "none".to_string()
+        } else {
+            found.join(", ")
+        }
+    };
+    let (apply, dry_run) = (with("apply"), with("dry_run"));
     let mut index = String::new();
     for (path, cmd) in walk(tree) {
         let _ = writeln!(
@@ -327,6 +328,7 @@ pub fn skill(tree: &Command) -> String {
 name: {SKILL}
 description: Use the dedupd command line, which keeps one shared copy of each AI model from Hugging Face on this Mac for Ollama, Bionic and LM Studio, MLX tools and llama.cpp. Use it to download, activate, deactivate, archive, restore or delete a model, to see what is stored and how much disk it takes, to check the daemon, backups and the safety check, and to set up the virus scanner. Use it whenever the user mentions dedupd, models taking disk space, sharing models between apps, or putting a model into an app.
 ---
+{marker}
 
 # dedupd
 
@@ -336,7 +338,8 @@ dedupd is a daemon and a command for one Mac. It downloads each model once into 
 
 - Find the command in the index below, then run `dedupd docs <command>` (for example `dedupd docs archive`) for its arguments, options, defaults and values. `dedupd docs --all` prints every command.
 - Words: **activate** puts a stored model into an app, **deactivate** takes it out of an app, **archive** moves a model off the internal disk to an archive disk, **restore** brings it back, **delete** removes it for good.
-- Commands that change or remove files list what they would do and change nothing until `--apply` is added: {apply}. Run them without `--apply` first and show the list to the owner; add `--apply` only when the owner agrees. Nothing is removed automatically.
+- These commands list what they would do and change nothing until `--apply` is added: {apply}. Run them without `--apply` first and show the list to the owner; add `--apply` only when the owner agrees. Nothing is removed automatically.
+- These act at once unless `--dry-run` is given: {dry_run}. Every other command that is not read-only (for example `pull`, `activate`, `restore`, `backup`, `scanner update`) acts when it is run, so read its page with `dedupd docs <command>` first.
 - `--home <dir>` points a command at another home. For trying something, use a scratch folder; the default home belongs to the daemon the owner runs.
 - A model that fails dedupd's safety check is not downloaded, and the command line has no way around it. Do not look for one: tell the owner what the check said. Only the app can override it, with the owner's own authentication.
 - Where a command takes `--json`, use it when you will read the answer; the sentences are for people.
@@ -349,11 +352,7 @@ Every option that all commands take: {globals}.
 For the full text of a command, run `dedupd docs <command>`. The same reference is in `references/commands.md` when this skill was installed with `dedupd docs --install`.
 "#,
         version = env!("CARGO_PKG_VERSION"),
-        apply = if apply.is_empty() {
-            "none".to_string()
-        } else {
-            apply.join(", ")
-        },
+        marker = MARKER,
         globals = globals(tree)
             .iter()
             .map(|a| format!("`{}`", spelled(a)))
@@ -371,6 +370,17 @@ fn install(tree: &Command, folder: &Path) -> Result<Vec<PathBuf>> {
         (base.join("SKILL.md"), skill(tree)),
         (base.join("references").join("commands.md"), reference(tree)),
     ];
+    // Nothing is written unless every file is absent or ours.
+    for (path, _) in &files {
+        if let Ok(existing) = std::fs::read_to_string(path)
+            && !existing.contains(MARKER)
+        {
+            bail!(
+                "{} is not a file that `dedupd docs` made; it is left as it is. Move it, or name another folder with --dir.",
+                path.display()
+            );
+        }
+    }
     let mut written = Vec::new();
     for (path, text) in files {
         let parent = path.parent().context("a skill file has a folder")?;
@@ -386,6 +396,7 @@ fn install(tree: &Command, folder: &Path) -> Result<Vec<PathBuf>> {
 mod tests {
     use super::*;
     use clap::CommandFactory;
+    use std::fs;
 
     fn tree() -> Command {
         built(&crate::Cli::command())
@@ -489,6 +500,22 @@ mod tests {
         assert!(
             err.contains("no command `nope`") && err.contains("pull"),
             "{err}"
+        );
+    }
+
+    #[test]
+    fn a_skill_the_owner_wrote_is_not_written_over() {
+        let tree = tree();
+        let tmp = tempfile::tempdir().unwrap();
+        let mine = tmp.path().join("dedupd/SKILL.md");
+        fs::create_dir_all(mine.parent().unwrap()).unwrap();
+        fs::write(&mine, "my own skill").unwrap();
+        let err = install(&tree, tmp.path()).unwrap_err().to_string();
+        assert!(err.contains("not a file that `dedupd docs` made"), "{err}");
+        assert_eq!(fs::read_to_string(&mine).unwrap(), "my own skill");
+        assert!(
+            !tmp.path().join("dedupd/references").exists(),
+            "nothing else was written"
         );
     }
 
