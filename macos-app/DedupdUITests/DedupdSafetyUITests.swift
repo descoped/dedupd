@@ -49,57 +49,55 @@ final class DedupdSafetyUITests: XCTestCase {
         app.typeKey(.enter, modifierFlags: [])
     }
 
-    func testAgreeingToAForbiddenModelTakesTwoSheetsAndNoKeyPressCanGoThroughThem() {
+    func testHurriedKeysOnTheFirstSheetCancelAndNeverGoOn() {
         let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
         let anyway = window.descendants(matching: .any)["anyway-9"].firstMatch
         XCTAssertTrue(anyway.waitForExistence(timeout: 5), "a refused download offers the way")
         anyway.click()
+        let ticking = app.descendants(matching: .any)["consent-understand"].firstMatch
+        XCTAssertTrue(ticking.waitForExistence(timeout: 5), "the first sheet opens")
+        XCTAssertFalse(app.descendants(matching: .any)["consent-continue"].firstMatch.isEnabled)
+        picture(window, "33-agree-first-sheet")
+        // The default button is Cancel: Return, Space and Enter never go on.
+        app.typeKey(.return, modifierFlags: [])
+        let closed = NSPredicate(format: "exists == false")
+        wait(for: [expectation(for: closed, evaluatedWith: ticking)], timeout: 8)
+        mash()
+        XCTAssertFalse(app.descendants(matching: .any)["consent-name"].firstMatch.exists, "no key press reached the second sheet")
+        XCTAssertTrue(anyway.waitForExistence(timeout: 5), "the download still waits")
+    }
 
-        // First sheet: the findings and a box. Keys do nothing.
+    func testAgreeingToAForbiddenModelTakesTwoSheetsTwoTypedLinesAndANonDefaultButton() {
+        let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
+        window.descendants(matching: .any)["anyway-9"].firstMatch.click()
         let ticking = app.descendants(matching: .any)["consent-understand"].firstMatch
         XCTAssertTrue(ticking.waitForExistence(timeout: 5), "the first sheet opens")
         let next = app.descendants(matching: .any)["consent-continue"].firstMatch
-        XCTAssertTrue(next.exists)
-        XCTAssertFalse(next.isEnabled, "it is off until the box is ticked")
-        picture(window, "33-agree-first-sheet")
-        mash()
-        XCTAssertTrue(ticking.exists, "no key press left the first sheet")
-        XCTAssertFalse(app.descendants(matching: .any)["consent-name"].firstMatch.exists)
         ticking.click()
-        // Ticked, but the three seconds are not over.
-        XCTAssertFalse(next.isEnabled, "it stays off for three seconds after the sheet opens")
-        mash()
-        XCTAssertFalse(app.descendants(matching: .any)["consent-name"].firstMatch.exists, "keys do not go on")
+        XCTAssertFalse(next.isEnabled, "it stays off for five seconds after the sheet opens")
         let enabled = NSPredicate(format: "isEnabled == true")
-        wait(for: [expectation(for: enabled, evaluatedWith: next)], timeout: 8)
-        mash()
-        XCTAssertFalse(app.descendants(matching: .any)["consent-name"].firstMatch.exists, "not even when it can be used")
+        wait(for: [expectation(for: enabled, evaluatedWith: next)], timeout: 15)
         next.click()
 
-        // Second sheet: the name, typed. Keys do nothing here either.
+        // Second sheet: the name and a sentence, both typed. Return in a field submits nothing.
         let name = app.descendants(matching: .any)["consent-name"].firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 5), "the second sheet opens")
+        let phrase = app.descendants(matching: .any)["consent-phrase"].firstMatch
         let confirm = app.descendants(matching: .any)["consent-confirm"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "the second sheet opens")
         XCTAssertFalse(confirm.isEnabled)
-        mash()
-        XCTAssertTrue(name.exists, "no key press left the second sheet")
         name.click()
         name.typeText("example/Tiny-Chat-GGUF")
         app.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(name.exists, "Return in the name field submits nothing")
-        wait(for: [expectation(for: enabled, evaluatedWith: confirm)], timeout: 8)
-        mash()
-        XCTAssertTrue(name.exists, "keys cannot confirm it")
-        // Return selects the field's text and Space then replaced it: the
-        // keys changed the name, never went on. Type it again.
-        name.click()
-        app.typeKey("a", modifierFlags: .command)
-        name.typeText("example/Tiny-Chat-GGUF")
-        wait(for: [expectation(for: enabled, evaluatedWith: confirm)], timeout: 8)
-        let before = window.descendants(matching: .any)["download-9"].firstMatch
-        XCTAssertTrue(before.exists)
+        sleep(6)
+        XCTAssertFalse(confirm.isEnabled, "the name alone is not enough")
+        phrase.click()
+        phrase.typeText("I accept the risk of contaminating this Mac")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(phrase.exists, "Return in the sentence field submits nothing")
+        wait(for: [expectation(for: enabled, evaluatedWith: confirm)], timeout: 15)
         picture(window, "33-agree-name-sheet")
-        // Only a click goes on; the canned key then signs.
+        // Only a click on the button that is not the default one goes on.
         confirm.click()
         let closed = NSPredicate(format: "exists == false")
         wait(for: [expectation(for: closed, evaluatedWith: name)], timeout: 8)

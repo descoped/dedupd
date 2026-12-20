@@ -53,13 +53,15 @@ job's right-click menu and in the menu bar panel). Three steps stand between a c
 them can be passed by a key press:
 
 1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous".
-2. A second sheet asks for the model's name to be typed exactly.
+2. A second sheet asks for the model's name and for a sentence ("I accept the risk of contaminating this Mac") to be
+   typed exactly, in two fields.
 3. The system asks for Touch ID or the login password. This is not `sudo` and needs no administrator rights.
 
-The sheets are drawn as a hazard notice (barrier stripes, a radiation sign behind the text) and repeat that the model
-may contaminate the Mac. No button on the sheets is the default one, Return does nothing there, and the buttons that go on stay off for
-three seconds after a sheet opens and until the box is ticked or the name is typed. The button that goes on is not
-where the previous sheet's Cancel was.
+The default button on both sheets is **Cancel**: Return and Enter cancel, Escape cancels, and Space cannot go on. The
+buttons that go on stay off for five seconds after a sheet opens and until the box is ticked or both lines are typed;
+Return in a text field submits nothing. The button that goes on is never the default one and is not where the previous
+sheet's Cancel was. The sheets are drawn as a hazard notice (barrier stripes, a radiation sign behind the text) and
+repeat that the model may contaminate the Mac.
 
 The agreement is a signature made by a key kept in the Mac's Secure Enclave, which cannot leave the chip and
 signs only after the authentication. The daemon keeps only the public half. It asks the app to sign a text that
@@ -71,7 +73,8 @@ one that holds none, so the window in which another program that can read the co
 key first is the time between the daemon's first start and the app's first connection. After that, replacing the key
 needs a signature by the old key over the old key, the time it was enrolled and the new key.
 
-A model downloaded this way is stored and put into no app, whatever apps were asked for. Activating it is another
+The command line has no flag that downloads or activates such a model, under any spelling (a test checks `--force`,
+`--override`, `--anyway`, `--yes` and `--no-audit`), so a script or an agent cannot do it either. A model downloaded this way is stored and put into no app, whatever apps were asked for. Activating it is another
 agreement with the same steps, asked for when the owner activates it, and nothing else activates it. The
 command line, the Hub routes and the Ollama registry routes have no such option and keep refusing. Each agreement
 is a line in Activity.

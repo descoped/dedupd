@@ -42,7 +42,8 @@ private struct ConsentWorking: View {
             Button("Cancel") {
                 store.cancel()
             }
-            .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(.defaultAction)
+            .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("consent-cancel")
         }
         .hazardFrame(width: 420)
@@ -85,7 +86,8 @@ private struct ConsentReviewSheet: View {
                 Button("Cancel") {
                     store.cancel()
                 }
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("consent-cancel")
                 Spacer()
                 Button("Continue…") {
@@ -110,11 +112,12 @@ private struct ConsentNameSheet: View {
 
     @Environment(OverrideStore.self) private var store
     @State private var typed = ""
+    @State private var phrase = ""
     @State private var waited = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Type the model's name to go on", systemImage: "keyboard")
+            Label("Type the model's name and the sentence below to go on", systemImage: "keyboard")
                 .font(.title3.bold())
             HazardWarnings(lines: ContaminationWarnings.last)
             Text(verbatim: job.repo)
@@ -124,6 +127,12 @@ private struct ConsentNameSheet: View {
             TextField("Name of the model", text: $typed)
                 .onSubmit {}
                 .accessibilityIdentifier("consent-name")
+            Text(verbatim: ConsentRules.phrase)
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
+            TextField("The sentence above", text: $phrase)
+                .onSubmit {}
+                .accessibilityIdentifier("consent-phrase")
             Text("Then the system asks for Touch ID or your password. Nothing is agreed to before that.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -131,13 +140,14 @@ private struct ConsentNameSheet: View {
                 Button("Cancel") {
                     store.cancel()
                 }
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("consent-cancel")
                 Spacer()
                 Button(job.anywayTitle) {
                     Task { await store.confirm() }
                 }
-                .disabled(!ConsentRules.canConfirm(typed: typed, model: job.repo, waited: waited))
+                .disabled(!ConsentRules.canConfirm(typed: typed, phrase: phrase, model: job.repo, waited: waited))
                 .accessibilityIdentifier("consent-confirm")
             }
         }

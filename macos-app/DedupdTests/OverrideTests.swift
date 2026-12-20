@@ -14,11 +14,14 @@ struct OverrideTests {
         #expect(!ConsentRules.canContinue(ticked: false, waited: true))
         #expect(!ConsentRules.canContinue(ticked: true, waited: false))
         #expect(ConsentRules.canContinue(ticked: true, waited: true))
-        #expect(!ConsentRules.canConfirm(typed: "", model: model, waited: true))
-        #expect(!ConsentRules.canConfirm(typed: "example/tiny-chat-gguf", model: model, waited: true))
-        #expect(!ConsentRules.canConfirm(typed: model, model: model, waited: false))
-        #expect(ConsentRules.canConfirm(typed: " \(model)\n", model: model, waited: true))
-        #expect(ConsentRules.wait == .seconds(3))
+        let said = ConsentRules.phrase
+        #expect(!ConsentRules.canConfirm(typed: "", phrase: said, model: model, waited: true))
+        #expect(!ConsentRules.canConfirm(typed: "example/tiny-chat-gguf", phrase: said, model: model, waited: true))
+        #expect(!ConsentRules.canConfirm(typed: model, phrase: "", model: model, waited: true))
+        #expect(!ConsentRules.canConfirm(typed: model, phrase: said.lowercased(), model: model, waited: true))
+        #expect(!ConsentRules.canConfirm(typed: model, phrase: said, model: model, waited: false))
+        #expect(ConsentRules.canConfirm(typed: " \(model)\n", phrase: said, model: model, waited: true))
+        #expect(ConsentRules.wait == .seconds(5))
     }
 
     @Test("A download that was refused offers the way, and a clean one does not")

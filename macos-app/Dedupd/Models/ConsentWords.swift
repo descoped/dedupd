@@ -8,7 +8,7 @@ import Foundation
 enum ConsentRules {
     /// How long a sheet's button stays off after the sheet opens, so that
     /// keys pressed in a row by habit are over before it can be used.
-    static let wait: Duration = .seconds(3)
+    static let wait: Duration = .seconds(5)
 
     /// The name the owner must type: the model's, exactly. Spaces around it
     /// are not part of it.
@@ -21,9 +21,14 @@ enum ConsentRules {
         ticked && waited
     }
 
-    /// The second sheet's button works when the name is typed and the wait is over.
-    static func canConfirm(typed: String, model: String, waited: Bool) -> Bool {
+    /// The sentence the owner types in the second sheet, besides the name.
+    static let phrase = "I accept the risk of contaminating this Mac"
+
+    /// The second sheet's button works when the name and the sentence are
+    /// typed exactly and the wait is over.
+    static func canConfirm(typed: String, phrase: String, model: String, waited: Bool) -> Bool {
         waited && nameMatches(typed, model: model)
+            && phrase.trimmingCharacters(in: .whitespacesAndNewlines) == Self.phrase
     }
 }
 
