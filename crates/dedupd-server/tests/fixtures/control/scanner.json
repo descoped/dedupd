@@ -1,0 +1,19 @@
+{
+  "engines": [
+    {
+      "about": "An open source virus scanner. It looks at files that can hold code (scripts, pickled weights, archives, programs) and never at GGUF or safetensors weights.",
+      "available": true,
+      "download_bytes": 153556707,
+      "id": "clamav",
+      "installed": false,
+      "installed_version": null,
+      "memory_bytes": 1700000000,
+      "name": "ClamAV",
+      "running": false,
+      "signatures_at": null,
+      "version": "0.0.0"
+    }
+  ],
+  "off": false,
+  "work": null
+}

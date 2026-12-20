@@ -151,18 +151,22 @@ pub struct SafetyCheck {
 pub enum ScannerState {
     /// Switched off in `config.toml`.
     Off,
-    /// None answers on its socket. Nothing is said about scanning.
+    /// No engine is installed (or one named in `config.toml` does not
+    /// answer). Nothing is said about scanning.
     #[default]
     Absent,
+    /// dedupd's own engine is installed and not running now: it starts when
+    /// a file is to be scanned, and stops after a while without work.
+    Idle,
     /// It answers and its signatures are recent.
     Ready,
     /// It answers, and its signatures are more than a week old.
     Stale,
 }
 
-/// The virus scanner on this Mac, as the status shows it. dedupd does not
-/// bring one and does not update one: the owner installs it and its own
-/// updater keeps its signatures.
+/// The virus scanner, as the status shows it: the engine dedupd carries
+/// when the owner has installed it (`scanner` in the control API), else one
+/// named in `config.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct ScannerInfo {

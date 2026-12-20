@@ -15,6 +15,8 @@ enum FixtureScenario: String, CaseIterable, Sendable {
     /// The running daemon with a download that the audit refused before it
     /// fetched any weights.
     case refusedDownload
+    /// The running daemon in the middle of installing its scanning engine.
+    case installingScanner
     /// No daemon answers.
     case notRunning
 }
@@ -47,6 +49,11 @@ actor FixtureDaemonClient: DaemonClient {
     /// The stores, the one in dedupd's home first.
     var stores = FixtureData.stores
     var library: UInt64 = 1
+    /// The scanning engine: installed or not, the date of its signatures,
+    /// and what is being done to it.
+    var scannerInstalled = false
+    var scannerSignatures: Int64?
+    var scannerWorkNow: EngineWork?
     /// The owner's public key as the daemon would hold it, and the requests
     /// it has made that nobody has signed yet.
     var enrolledKey: String?
@@ -55,6 +62,12 @@ actor FixtureDaemonClient: DaemonClient {
 
     init(scenario: FixtureScenario) {
         self.scenario = scenario
+        if scenario == .installingScanner {
+            scannerWorkNow = EngineWork(
+                engine: "clamav", kind: .install, stage: .downloading, done: 95_000_000, total: 153_556_707,
+                running: true, failed: nil
+            )
+        }
         jobs = switch scenario {
         case .downloading: FixtureData.jobs
         case .stoppedActivation: [FixtureData.stoppedActivation]
@@ -137,7 +150,9 @@ actor FixtureDaemonClient: DaemonClient {
     }
 
     private func event() -> DaemonEvent {
-        DaemonEvent(seq: seq, library: library, checking: false, moving: moving, downloads: downloads())
+        DaemonEvent(
+            seq: seq, library: library, checking: false, moving: moving, scanner: scannerWorkNow, downloads: downloads()
+        )
     }
 
     private func downloads() -> Downloads {

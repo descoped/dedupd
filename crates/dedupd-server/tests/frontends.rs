@@ -2329,9 +2329,12 @@ async fn control_api_answers_match_the_recorded_ones() {
     );
     ask["expires_at"] = json!(1_700_000_120);
 
+    let (_, scanner) = control(&fx, "GET", "scanner", None).await;
+
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/control");
     let update = std::env::var_os("DEDUPD_UPDATE_FIXTURES").is_some();
     for (name, body) in [
+        ("scanner.json", scanner),
         ("download-refused.json", stopped),
         ("override-key-none.json", key_before),
         ("override-key.json", key),
@@ -2996,4 +2999,88 @@ async fn a_file_the_listing_does_not_name_is_looked_at_before_it_is_relayed() {
         words.starts_with("Not downloaded: other.gguf has 64 bytes"),
         "{words}"
     );
+}
+
+#[tokio::test]
+async fn the_scanning_engines_are_listed_and_work_on_one_is_started_in_the_background() {
+    let fx = fixture().await;
+    let (code, answer) = control(&fx, "GET", "scanner", None).await;
+    assert_eq!(code, 200, "{answer}");
+    assert_eq!(answer["off"], false);
+    let clam = &answer["engines"][0];
+    assert_eq!(
+        (clam["id"].as_str(), clam["installed"].as_bool()),
+        (Some("clamav"), Some(false))
+    );
+    assert!(clam["download_bytes"].as_u64().unwrap() > 100_000_000);
+    assert!(answer["work"].is_null());
+
+    // An engine that does not exist is not found, and the body is strict.
+    let (code, _) = control(
+        &fx,
+        "POST",
+        "scanner/install",
+        Some(json!({"engine": "nothing"})),
+    )
+    .await;
+    assert_eq!(code, 404);
+    let (code, _) = control(
+        &fx,
+        "POST",
+        "scanner/install",
+        Some(json!({"engine": "clamav", "x": 1})),
+    )
+    .await;
+    assert_eq!(code, 400);
+    let (code, _) = control(
+        &fx,
+        "POST",
+        "scanner/destroy",
+        Some(json!({"engine": "clamav"})),
+    )
+    .await;
+    assert_eq!(code, 404);
+
+    // Removing what is not installed is a piece of work that ends at once.
+    let (code, started) = control(
+        &fx,
+        "POST",
+        "scanner/remove",
+        Some(json!({"engine": "clamav"})),
+    )
+    .await;
+    assert_eq!(
+        (code, &started["started"]),
+        (200, &json!(true)),
+        "{started}"
+    );
+    let mut last = Value::Null;
+    for _ in 0..50 {
+        let (_, now) = control(&fx, "GET", "scanner", None).await;
+        last = now["work"].clone();
+        if last["running"] == false {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        (last["kind"].as_str(), last["running"].as_bool()),
+        (Some("remove"), Some(false)),
+        "{last}"
+    );
+    assert!(last["failed"].is_null());
+    // The event stream carries it.
+    let event = {
+        use futures_util::StreamExt;
+        let resp = fx
+            .http
+            .get(format!("{}/dedupd/v1/events", fx.base))
+            .header(TOKEN_HEADER, fx.server.caller.value())
+            .send()
+            .await
+            .unwrap();
+        let chunk = resp.bytes_stream().next().await.unwrap().unwrap();
+        serde_json::from_slice::<Value>(&chunk).unwrap()
+    };
+    assert_eq!(event["scanner"]["kind"], "remove", "{event}");
 }

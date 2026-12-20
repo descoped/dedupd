@@ -104,7 +104,7 @@ extension SafetyCheck {
         switch scanner {
         case .off, .absent:
             break
-        case .ready, .stale:
+        case .ready, .stale, .idle:
             let signatures = signaturesAt.map { " (signatures of \(TimeFormat.full(TimeFormat.date(epoch: $0))))" } ?? ""
             if scanFiles > 0 {
                 let count = scanFiles == 1 ? "1 file that can hold code" : "\(scanFiles) files that can hold code"

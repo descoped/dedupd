@@ -79,6 +79,9 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | `dedupd stop` / `dedupd start` | Stop the daemon until the next login, and start it again. `stop` and `uninstall` also take `HF_ENDPOINT` out of the login session when it names the daemon's address. |
 | `dedupd agent` | Whether the agent is installed and running. `--json` for scripts. |
 | `dedupd env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
+| `dedupd scanner status` | The virus scanner engines dedupd carries and whether each is installed. |
+| `dedupd scanner install [engine]` | Install ClamAV (the default) into dedupd's own folder, `<home>/scanners/clamav`, and fetch its signatures. Nothing is installed elsewhere. |
+| `dedupd scanner update [engine]` / `dedupd scanner remove [engine]` | Fetch newer signatures now (the daemon does it about once a day), or remove the engine and its folder. |
 
 When the daemon runs, `pull`, `activate`, `deactivate --apply`, `archive --apply`, `restore`, `delete --apply`,
 `forget --apply` and `gc --apply` are sent to it, so one process downloads and removes. Without a daemon the command does the work itself.
@@ -167,10 +170,11 @@ tight_up_to = 100
 max_connections = 8
 speed_limit = 0
 
-# Ask a virus scanner about downloaded code, when one answers (see the safety page). "auto" is the default;
-# "off" never asks. clamd_socket names the socket of ClamAV's clamd when it is not in a usual place.
+# Ask dedupd's own virus scanner about downloaded code once it is installed (`dedupd scanner install`; see the
+# safety page). "auto" is the default; "off" never asks. clamd_socket names the socket of a clamd you run
+# yourself: dedupd then asks that one and does not use, start or update its own.
 virus_scanner = "auto"
-clamd_socket = "/opt/homebrew/var/run/clamav/clamd.sock"
+clamd_socket = "/path/to/clamd.sock"
 ```
 
 For gated repositories dedupd uses the same Hugging Face token as other tools: `HF_TOKEN`, or the token file written

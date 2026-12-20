@@ -13,6 +13,7 @@ struct DaemonView: View {
                 DaemonStateCard()
                 AgentCard()
                 if daemon.isRunning {
+                    ScannerCard()
                     DaemonSettingsCard()
                     LogCard()
                 }

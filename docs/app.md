@@ -220,6 +220,10 @@ the ones in `~/.dedupd/config.toml`.
 
 ![The Daemon screen](images/daemon.png)
 
+The **Virus scanner** card installs dedupd's own scanner (ClamAV) into dedupd's folder, shows the progress of the
+download and of the signatures, updates the signatures and removes the engine. Installing asks first and says what
+is downloaded, from where, and that nothing is installed elsewhere on the Mac. See [Safety](safety.md#the-virus-scanner).
+
 When no daemon is running, the app reports it and offers to install the bundled daemon. Existing models are not
 affected. When the daemon that answers is another build of dedupd than the app, the app says so and offers Update
 on this screen.

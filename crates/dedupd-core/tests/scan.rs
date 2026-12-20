@@ -161,7 +161,7 @@ fn clam_date(epoch: i64) -> String {
 #[test]
 fn the_client_reads_the_state_and_scans_over_the_socket() {
     let clamd = fake_clamd();
-    let client = ClamAv::new(Some(clamd.socket.clone()));
+    let client = ClamAv::new(Some(clamd.socket.clone()), None);
     let info = client.info();
     assert_eq!(info.state, ScannerState::Ready);
     assert_eq!(info.name, "ClamAV");
@@ -194,10 +194,10 @@ fn old_signatures_are_stale_and_no_socket_is_absent() {
     clamd
         .signatures
         .store(now() - 9 * 24 * 3600, Ordering::SeqCst);
-    let client = ClamAv::new(Some(clamd.socket.clone()));
+    let client = ClamAv::new(Some(clamd.socket.clone()), None);
     assert_eq!(client.info().state, ScannerState::Stale);
 
-    let nowhere = ClamAv::new(Some("/nonexistent/clamd.sock".into()));
+    let nowhere = ClamAv::new(Some("/nonexistent/clamd.sock".into()), None);
     let info = nowhere.info();
     assert_eq!(info.state, ScannerState::Absent);
     assert_eq!(info.signatures_at, None);
@@ -324,7 +324,10 @@ fn refusal(e: anyhow::Error) -> Forbidden {
 async fn a_file_the_scanner_knows_stops_the_model_after_the_download_and_before_any_app() {
     let hub = hub(&[("run.py", marked()), ("config.json", b"{}".to_vec())]).await;
     let clamd = fake_clamd();
-    let (dir, e) = scratch(&hub, Arc::new(ClamAv::new(Some(clamd.socket.clone()))));
+    let (dir, e) = scratch(
+        &hub,
+        Arc::new(ClamAv::new(Some(clamd.socket.clone()), None)),
+    );
     let stopped = refusal(
         pull::pull(&e, &request(), &Arc::default())
             .await
@@ -584,7 +587,7 @@ fn a_clamd_that_does_not_answer_is_not_waited_for_long() {
         }
     });
     let started = std::time::Instant::now();
-    let info = ClamAv::new(Some(socket)).info();
+    let info = ClamAv::new(Some(socket), None).info();
     assert_eq!(info.state, ScannerState::Absent);
     assert!(started.elapsed() < std::time::Duration::from_secs(30));
 }

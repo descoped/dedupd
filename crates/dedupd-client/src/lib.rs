@@ -25,6 +25,7 @@ use dedupd_api::moves::{
     ArchivePlan, DeleteBody, DeletePlan, GcBody, GcPlan, ModelMove, MoveBody, RestorePlan,
     UnplaceBody, UnplacePlan,
 };
+use dedupd_api::scanner::{EngineBody, ScannerEngines};
 use dedupd_api::url::{encode_component, encode_path};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -647,6 +648,43 @@ pub fn consent_request(daemon: Daemon, id: i64) -> Result<ConsentRequest, Client
 #[uniffi::export]
 pub fn consent_give(daemon: Daemon, id: i64, given: ConsentGiven) -> Result<(), ClientError> {
     post::<JobRef>(&daemon, &format!("downloads/{id}/override"), &given, QUICK).map(|_| ())
+}
+
+/// The scanning engines dedupd carries, whether each is installed, and what
+/// is being done to one.
+#[uniffi::export]
+pub fn scanner_engines(daemon: Daemon) -> Result<ScannerEngines, ClientError> {
+    get(&daemon, "scanner", QUICK)
+}
+
+/// Start the install of an engine (`clamav`) into dedupd's own folder. It
+/// runs in the background; the event stream and `scanner_engines` tell how
+/// far it is.
+#[uniffi::export]
+pub fn scanner_install(daemon: Daemon, engine: String) -> Result<(), ClientError> {
+    engine_work(&daemon, "install", engine)
+}
+
+/// Start fetching newer signatures for an engine.
+#[uniffi::export]
+pub fn scanner_update(daemon: Daemon, engine: String) -> Result<(), ClientError> {
+    engine_work(&daemon, "update", engine)
+}
+
+/// Remove an engine and its folder.
+#[uniffi::export]
+pub fn scanner_remove(daemon: Daemon, engine: String) -> Result<(), ClientError> {
+    engine_work(&daemon, "remove", engine)
+}
+
+fn engine_work(daemon: &Daemon, action: &str, engine: String) -> Result<(), ClientError> {
+    post::<Started>(
+        daemon,
+        &format!("scanner/{action}"),
+        &EngineBody { engine },
+        QUICK,
+    )
+    .map(|_| ())
 }
 
 /// Have the daemon stop and start again, which makes it read its settings.

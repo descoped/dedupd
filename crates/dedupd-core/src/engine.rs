@@ -27,6 +27,9 @@ pub struct Engine {
     pub governor: Arc<Governor>,
     /// The virus scanner the owner has, or none.
     pub scanner: Arc<dyn crate::scan::Scanner>,
+    /// The scanning engines dedupd carries (installed from the app or the
+    /// command line).
+    pub engines: Arc<crate::scan::engine::Engines>,
 }
 
 impl Engine {

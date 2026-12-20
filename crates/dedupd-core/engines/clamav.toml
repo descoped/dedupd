@@ -1,0 +1,25 @@
+# ClamAV, the engine dedupd carries for virus scanning (GPL-2.0, Cisco Talos).
+# The package is Cisco's own macOS installer, signed and notarised by Cisco.
+# dedupd never runs the installer: it unpacks the payload into its own home
+# (`<home>/scanners/clamav`), so nothing is written outside it. A new version
+# is a new line here, with the hash of the package.
+id = "clamav"
+name = "ClamAV"
+version = "1.5.5"
+about = "An open source virus scanner. It looks at files that can hold code (scripts, pickled weights, archives, programs) and never at GGUF or safetensors weights."
+# Resident memory of the running engine, measured with its full signature set.
+memory_bytes = 1_700_000_000
+
+[[artifact]]
+os = "macos"
+arch = "aarch64"
+url = "https://github.com/Cisco-Talos/clamav/releases/download/clamav-1.5.5/clamav-1.5.5.macos.universal.pkg"
+sha256 = "b69eecbfc4eba394d7ee44b07abe9d0215801c14819465876b6e5c739205fb51"
+size = 153_556_707
+# What `pkgutil --check-signature` must show for the package.
+signer = "Developer ID Installer: Cisco (DE8Y96K9QP)"
+# Where the files are inside the unpacked package.
+payload = "usr/local/clamav"
+programs = ["sbin/clamd", "bin/freshclam"]
+libraries = "lib"
+data = ["etc/certs"]

@@ -122,6 +122,8 @@ pub async fn pass_with(
     }
     update_archive(server, &mut report).await?;
     scan_stored(server, &mut report).await;
+    // The engine's own care: stop it when idle, fetch newer signatures.
+    server.engine.engines.upkeep().await;
     if report.forgotten + report.adopted + report.recognised + report.reclaimed + report.archived
         > 0
     {

@@ -48,6 +48,8 @@ final class DaemonStore {
     private(set) var checking = false
     /// The archive or restore of one model that is running, or the last one.
     private(set) var moving: ModelMove?
+    /// The install, update or removal of a scanning engine that runs, or the last one.
+    private(set) var scannerWork: EngineWork?
     /// Changes whenever the library may have changed or the daemon came
     /// back. Screens load their data again when it does.
     private(set) var revision = 0
@@ -217,6 +219,7 @@ final class DaemonStore {
         downloads = nil
         library = nil
         moving = nil
+        scannerWork = nil
         checking = false
         scanActivity = .idle
         if moved {
@@ -280,6 +283,7 @@ final class DaemonStore {
             downloads = event.downloads
             checking = event.checking
             moving = event.moving
+            scannerWork = event.scanner
             if had != event.downloads.jobs {
                 onJobsChanged?(had, event.downloads.jobs)
             }

@@ -116,6 +116,32 @@ final class DedupdSafetyUITests: XCTestCase {
         picture(window, "35-safety-check-section")
     }
 
+    func testTheScannerCardShowsAnInstallThatRunsAndNoButtonsWhileItDoes() {
+        let window = launch(["-uiTestFixture", "installingScanner", "-mainWindow", "YES", "-pane", "daemon"])
+        let work = window.descendants(matching: .any)["scanner-work"].firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 8), "the card says what is being done")
+        XCTAssertTrue((work.value as? String ?? work.label).contains("Downloading ClamAV"))
+        XCTAssertFalse(window.buttons["install-scanner"].exists, "nothing else is started meanwhile")
+        XCTAssertFalse(window.buttons["remove-scanner"].exists)
+        picture(window, "36-scanner-installing")
+    }
+
+    func testInstallingTheScannerAsksFirstAndEndsInstalled() {
+        let window = launch(["-uiTestFixture", "running", "-mainWindow", "YES", "-pane", "daemon"])
+        let install = window.buttons["install-scanner"]
+        XCTAssertTrue(install.waitForExistence(timeout: 8), "the card offers the install")
+        picture(window, "37-scanner-not-installed")
+        install.click()
+        let confirm = app.buttons["confirm-install-scanner"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "it asks before downloading anything")
+        picture(window, "38-scanner-install-question")
+        confirm.click()
+        XCTAssertTrue(window.buttons["update-scanner"].waitForExistence(timeout: 10), "it ends installed")
+        let status = window.descendants(matching: .any)["scanner-status"].firstMatch
+        XCTAssertTrue((status.value as? String ?? status.label).hasPrefix("Installed 1.5.5"))
+        picture(window, "39-scanner-installed")
+    }
+
     func testCancellingEitherSheetAgreesToNothing() {
         let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
         window.descendants(matching: .any)["anyway-9"].firstMatch.click()

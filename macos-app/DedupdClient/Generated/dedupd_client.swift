@@ -1948,6 +1948,53 @@ public func scan(daemon: Daemon)throws  -> ScanResult  {
 })
 }
 /**
+ * The scanning engines dedupd carries, whether each is installed, and what
+ * is being done to one.
+ */
+public func scannerEngines(daemon: Daemon)throws  -> ScannerEngines  {
+    return try  FfiConverterTypeScannerEngines_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_scanner_engines(
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
+    )
+})
+}
+/**
+ * Start the install of an engine (`clamav`) into dedupd's own folder. It
+ * runs in the background; the event stream and `scanner_engines` tell how
+ * far it is.
+ */
+public func scannerInstall(daemon: Daemon, engine: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_scanner_install(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterString.lower(engine),uniffiCallStatus
+    )
+}
+}
+/**
+ * Remove an engine and its folder.
+ */
+public func scannerRemove(daemon: Daemon, engine: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_scanner_remove(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterString.lower(engine),uniffiCallStatus
+    )
+}
+}
+/**
+ * Start fetching newer signatures for an engine.
+ */
+public func scannerUpdate(daemon: Daemon, engine: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_scanner_update(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterString.lower(engine),uniffiCallStatus
+    )
+}
+}
+/**
  * Search the provider. The daemon asks, with its token and within the
  * provider's limits, and marks what is already here.
  */
@@ -2217,6 +2264,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_scan() != 30215) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_scanner_engines() != 43009) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_scanner_install() != 236) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_scanner_remove() != 64965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_scanner_update() != 47342) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_search() != 36713) {

@@ -263,6 +263,7 @@ pub async fn serve(
 ) -> anyhow::Result<()> {
     let stopping = server.shutdown.clone();
     let told = server.shutdown.clone();
+    let engines = server.engine.engines.clone();
     let serving = axum::serve(listener, router(server)).with_graceful_shutdown(async move {
         tokio::select! {
             _ = shutdown => {}
@@ -279,6 +280,8 @@ pub async fn serve(
             tokio::time::sleep(LAST_ANSWERS).await;
         } => eprintln!("dedupd: stopping with answers still under way"),
     }
+    // A scanning engine is the daemon's sidecar: it stops with it.
+    let _ = tokio::task::spawn_blocking(move || engines.stop_all()).await;
     Ok(())
 }
 

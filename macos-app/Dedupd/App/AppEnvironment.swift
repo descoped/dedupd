@@ -66,6 +66,7 @@ final class AppEnvironment {
     let favorites: FavoritesStore
     let override: OverrideStore
     let service: ServiceStore
+    let scanner: ScannerStore
     let loginItem: LoginItemStore
     let notifier: Notifier
     let windows: WindowControl
@@ -126,6 +127,7 @@ final class AppEnvironment {
             daemon.whenConnected = { await enroller.enrollIfNone() }
         }
         service = ServiceStore(daemon: daemon, control: control)
+        scanner = ScannerStore(daemon: daemon)
         // A canned daemon and the tests' host must not register anything
         // with macOS.
         let isReal = options.fixture == nil && !options.isHostingUnitTests
@@ -184,6 +186,7 @@ extension View {
             .environment(environment.favorites)
             .environment(environment.override)
             .environment(environment.service)
+            .environment(environment.scanner)
             .environment(environment.loginItem)
             .environment(environment.windows)
             .environment(environment.updates)

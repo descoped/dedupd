@@ -155,6 +155,9 @@ fn engine_built(
         fit_limits: Mutex::new(Default::default()),
         governor,
         scanner,
+        engines: Arc::new(dedupd_core::scan::engine::Engines::new(
+            home.root().join("scanners"),
+        )),
     })
 }
 
