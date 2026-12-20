@@ -73,7 +73,7 @@ pub fn sync(
         let dst = archive.blob_path(&blob.sha256);
         let in_store = src.is_file();
         let in_archive = fs::metadata(&dst).ok();
-        if !in_store && in_archive.as_ref().is_some_and(|m| m.is_file()) {
+        if !in_store && in_archive.as_ref().is_some_and(std::fs::Metadata::is_file) {
             report.only_in_archive += 1;
         }
         if in_archive.is_some_and(|m| m.len() == blob.size) {

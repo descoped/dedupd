@@ -8,13 +8,13 @@ import SwiftUI
 struct RowShade: NSViewRepresentable {
     let color: NSColor?
 
-    func makeNSView(context: Context) -> Marker {
+    func makeNSView(context _: Context) -> Marker {
         let marker = Marker()
         marker.color = color
         return marker
     }
 
-    func updateNSView(_ marker: Marker, context: Context) {
+    func updateNSView(_ marker: Marker, context _: Context) {
         marker.color = color
     }
 
@@ -42,7 +42,7 @@ struct RowShade: NSViewRepresentable {
             shade.color = color
         }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_: NSPoint) -> NSView? { nil }
     }
 
     /// The colour itself, behind every cell of the row. It is translucent, so
@@ -59,7 +59,7 @@ struct RowShade: NSViewRepresentable {
             return shade
         }
 
-        override func draw(_ dirtyRect: NSRect) {
+        override func draw(_: NSRect) {
             guard let color else {
                 return
             }
@@ -67,6 +67,6 @@ struct RowShade: NSViewRepresentable {
             NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 1), xRadius: 6, yRadius: 6).fill()
         }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_: NSPoint) -> NSView? { nil }
     }
 }

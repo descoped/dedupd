@@ -14,7 +14,8 @@ let out = URL(fileURLWithPath: args[2], isDirectory: true)
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
 // The icon at 1024 px, drawn by macOS from the app's compiled icon.
-let w = 1024, h = 1024
+let w = 1024
+let h = 1024
 let drawn = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
                              samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                              bytesPerRow: 0, bitsPerPixel: 0)!

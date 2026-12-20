@@ -210,7 +210,7 @@ fn variants_of(
 ) -> Vec<Variant> {
     let holders = &rows.holders;
     let serving = serving(store, dirs);
-    let sha_of = |path: &str| rows.content.get(path).and_then(|s| s.as_deref());
+    let sha_of = |path: &str| rows.content.get(path).and_then(Option::as_deref);
     // What an app said when it was asked about this model before.
     let refusals = Refusals::load(store.home());
     let kind = Kind::of(meta);

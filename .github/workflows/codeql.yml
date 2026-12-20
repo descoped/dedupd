@@ -50,9 +50,9 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - if: matrix.language == 'swift'
         run: |
-          cargo build --release -p dedupd-client
-          cargo build --release -p dedupd-client --features bindgen --bin uniffi-bindgen
-          cargo build --release -p dedupd
+          cargo build --locked --release -p dedupd-client
+          cargo build --locked --release -p dedupd-client --features bindgen --bin uniffi-bindgen
+          cargo build --locked --release -p dedupd
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066  # v4.39.3
         with:
           languages: ${{ matrix.language }}

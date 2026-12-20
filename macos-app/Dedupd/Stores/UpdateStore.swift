@@ -88,7 +88,7 @@ private final class FeedChoice: NSObject, SPUUpdaterDelegate, Sendable {
         self.feed = feed
     }
 
-    func feedURLString(for updater: SPUUpdater) -> String? {
+    func feedURLString(for _: SPUUpdater) -> String? {
         feed
     }
 }

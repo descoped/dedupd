@@ -5,7 +5,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelWindow: NSWindow?
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationDidFinishLaunching(_: Notification) {
         let environment = AppEnvironment.shared
         if environment.options.isHostingUnitTests {
             return
@@ -23,12 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Closing the last window leaves the app in the menu bar.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
         false
     }
 
     /// A click on the Dock icon with no window open opens the main window.
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows {
             AppEnvironment.shared.showMainWindow()
         }
@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The app has a Dock icon exactly while it has an ordinary window open.
     @objc
-    private func windowAppeared(_ notification: Notification) {
+    private func windowAppeared(_: Notification) {
         updateDockIcon(closing: nil)
     }
 

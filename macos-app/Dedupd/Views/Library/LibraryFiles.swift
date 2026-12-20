@@ -16,7 +16,7 @@ struct LibraryFiles: View {
                         path: file.path,
                         size: file.size,
                         note: file.note,
-                        symbol: file.stored ? "internaldrive" : (file.archived ? "externaldrive" : "icloud"),
+                        symbol: FileWords.symbol(stored: file.stored, archived: file.archived),
                         digest: file.sha256
                     )
                 }

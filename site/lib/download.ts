@@ -5,7 +5,7 @@ import { join } from 'node:path'
 const latestRelease = 'https://github.com/descoped/dedupd/releases/latest'
 
 const image =
-  /^https:\/\/github\.com\/descoped\/dedupd\/releases\/download\/v[0-9][0-9A-Za-z.+-]*\/dedupd-[0-9][0-9A-Za-z.+-]*\.dmg$/
+  /^https:\/\/github\.com\/descoped\/dedupd\/releases\/download\/v\d[0-9A-Za-z.+-]*\/dedupd-\d[0-9A-Za-z.+-]*\.dmg$/
 
 /**
  * A page's HTML with the download button pointed at the latest release's disk

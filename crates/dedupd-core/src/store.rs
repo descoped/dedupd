@@ -130,7 +130,7 @@ impl Store {
             .shared
             .stores
             .write()
-            .unwrap_or_else(|e| e.into_inner()) = all;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = all;
     }
 
     /// Every store, the primary store first; a disk may be detached.
@@ -138,7 +138,7 @@ impl Store {
         self.shared
             .stores
             .read()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -287,7 +287,7 @@ impl Store {
             .shared
             .archives
             .write()
-            .unwrap_or_else(|e| e.into_inner()) = archives;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = archives;
     }
 
     /// Every archive, the backup archive first; their disks may be detached.
@@ -295,7 +295,7 @@ impl Store {
         self.shared
             .archives
             .read()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -313,7 +313,7 @@ impl Store {
         self.shared
             .copying
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// dedupd's own home (the database, the activity list), whichever store
@@ -424,7 +424,7 @@ impl Store {
             .shared
             .restoring
             .lock()
-            .unwrap_or_else(|e| e.into_inner());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.contains(sha256) {
             // Another caller restored it while this one waited.
             return Ok(());

@@ -15,7 +15,7 @@ const file = join(import.meta.dirname, '..', 'generated', 'download.json')
 
 // Only a disk image attached to this repository's own release is used
 const downloadAddress =
-  /^https:\/\/github\.com\/descoped\/dedupd\/releases\/download\/v[0-9][0-9A-Za-z.+-]*\/dedupd-[0-9][0-9A-Za-z.+-]*\.dmg$/
+  /^https:\/\/github\.com\/descoped\/dedupd\/releases\/download\/v\d[0-9A-Za-z.+-]*\/dedupd-\d[0-9A-Za-z.+-]*\.dmg$/
 
 async function latestDiskImage() {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'dedupd-site-build' }
@@ -39,7 +39,9 @@ try {
   image = await latestDiskImage()
   console.log(`download button: ${image}`)
 } catch (error) {
-  console.warn(`download button: the latest release's page (${error.message})`)
+  // What went wrong may carry text from the network: one line, no control characters.
+  const why = String(error.message).replaceAll(/\p{Cc}/gu, ' ')
+  console.warn(`download button: the latest release's page (${why})`)
 }
 await mkdir(join(file, '..'), { recursive: true })
 await writeFile(file, `${JSON.stringify({ image }, null, 2)}\n`)

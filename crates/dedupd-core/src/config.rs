@@ -303,64 +303,8 @@ impl Config {
         let mut list: Vec<NamedArchive> = Vec::new();
         let mut volumes: Vec<u64> = vec![crate::paths::volume_of(&home.store_dir())?];
         for s in stores {
-            if !s.path.is_absolute() {
-                anyhow::bail!(
-                    "a store's folder must be a full path, not {}",
-                    s.path.display()
-                );
-            }
-            let is_known = known.iter().any(|k| k == &s.path);
-            let path = if is_known {
-                s.path.clone()
-            } else {
-                archive_folder_for(&s.path)
-            };
-            let name = match s.name.trim() {
-                "" => default_archive_name(&path),
-                name => name.to_string(),
-            };
-            if name.eq_ignore_ascii_case(PRIMARY_STORE)
-                || list.iter().any(|b| b.name.eq_ignore_ascii_case(&name))
-            {
-                anyhow::bail!("two stores are named {name}; give each its own name");
-            }
-            if list.iter().any(|b| b.path == path) {
-                anyhow::bail!("{} is listed twice", path.display());
-            }
-            if path.starts_with(home.root()) || home.root().starts_with(&path) {
-                anyhow::bail!(
-                    "{} is dedupd's own folder, which has its store already",
-                    path.display()
-                );
-            }
-            // Archiving removes a model from every store once the archive
-            // holds it: in one folder, that would be the only copy.
-            if let Some(a) = archives.iter().find(|a| overlaps(&path, a.home.root())) {
-                anyhow::bail!(
-                    "{} is the folder of the archive {}; a store and an archive cannot share a folder",
-                    path.display(),
-                    a.name
-                );
-            }
-            // A store already in use keeps its place while its disk is away.
-            if !is_known || Home::new(&path).attached() {
-                let volume = crate::paths::volume_of(&path)
-                    .with_context(|| format!("the disk of {} is not attached", path.display()))?;
-                if !crate::paths::is_apfs(&path)? {
-                    anyhow::bail!(
-                        "{} is not on an APFS volume; a store needs one, because apps get clones of its files",
-                        path.display()
-                    );
-                }
-                if volumes.contains(&volume) {
-                    anyhow::bail!(
-                        "the disk of {} has a store already; one store serves every app folder on a disk",
-                        path.display()
-                    );
-                }
-                volumes.push(volume);
-            }
-            list.push(NamedArchive { name, path });
+            let accepted = accept_store(home, &archives, &known, &list, &mut volumes, s)?;
+            list.push(accepted);
         }
         Self::edit(home, |doc| {
             if list.is_empty() {
@@ -513,6 +457,77 @@ impl Config {
 /// One folder is the other or holds it.
 fn overlaps(a: &Path, b: &Path) -> bool {
     a.starts_with(b) || b.starts_with(a)
+}
+
+/// One store of a list given to `set_stores`, checked against the ones
+/// accepted before it (`list`) and the disks they use (`volumes`, to which
+/// a new disk is added). Returns it with its folder and name settled.
+fn accept_store(
+    home: &Home,
+    archives: &[Archive],
+    known: &[PathBuf],
+    list: &[NamedArchive],
+    volumes: &mut Vec<u64>,
+    s: &NamedArchive,
+) -> Result<NamedArchive> {
+    if !s.path.is_absolute() {
+        anyhow::bail!(
+            "a store's folder must be a full path, not {}",
+            s.path.display()
+        );
+    }
+    let is_known = known.iter().any(|k| k == &s.path);
+    let path = if is_known {
+        s.path.clone()
+    } else {
+        archive_folder_for(&s.path)
+    };
+    let name = match s.name.trim() {
+        "" => default_archive_name(&path),
+        name => name.to_string(),
+    };
+    if name.eq_ignore_ascii_case(PRIMARY_STORE)
+        || list.iter().any(|b| b.name.eq_ignore_ascii_case(&name))
+    {
+        anyhow::bail!("two stores are named {name}; give each its own name");
+    }
+    if list.iter().any(|b| b.path == path) {
+        anyhow::bail!("{} is listed twice", path.display());
+    }
+    if path.starts_with(home.root()) || home.root().starts_with(&path) {
+        anyhow::bail!(
+            "{} is dedupd's own folder, which has its store already",
+            path.display()
+        );
+    }
+    // Archiving removes a model from every store once the archive
+    // holds it: in one folder, that would be the only copy.
+    if let Some(a) = archives.iter().find(|a| overlaps(&path, a.home.root())) {
+        anyhow::bail!(
+            "{} is the folder of the archive {}; a store and an archive cannot share a folder",
+            path.display(),
+            a.name
+        );
+    }
+    // A store already in use keeps its place while its disk is away.
+    if !is_known || Home::new(&path).attached() {
+        let volume = crate::paths::volume_of(&path)
+            .with_context(|| format!("the disk of {} is not attached", path.display()))?;
+        if !crate::paths::is_apfs(&path)? {
+            anyhow::bail!(
+                "{} is not on an APFS volume; a store needs one, because apps get clones of its files",
+                path.display()
+            );
+        }
+        if volumes.contains(&volume) {
+            anyhow::bail!(
+                "the disk of {} has a store already; one store serves every app folder on a disk",
+                path.display()
+            );
+        }
+        volumes.push(volume);
+    }
+    Ok(NamedArchive { name, path })
 }
 
 #[cfg(test)]

@@ -417,8 +417,7 @@ impl Fetcher {
         if let Expect::Sha256(h) = expect
             && let Some(path) = store.find(h)
         {
-            // One stat of a stored file.
-            let size = std::fs::metadata(path)?.len();
+            let size = tokio::fs::metadata(path).await?.len();
             watch.bytes(size as i64);
             return Ok(Fetched {
                 sha256: h.clone(),
@@ -488,7 +487,7 @@ impl Fetcher {
                     watch.undo();
                     return Err(e);
                 }
-                let _ = std::fs::remove_file(parts_path(&part));
+                let _ = tokio::fs::remove_file(parts_path(&part)).await;
                 return Ok(Fetched {
                     sha256: hashes.sha256,
                     size: hashes.size,

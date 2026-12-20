@@ -95,7 +95,9 @@ impl Job {
     /// record is plain data and every change to it is whole in itself, so
     /// what is there can be shown, and the job can be tried again.
     fn record(&self) -> std::sync::MutexGuard<'_, JobRecord> {
-        self.record.lock().unwrap_or_else(|e| e.into_inner())
+        self.record
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -179,13 +181,18 @@ impl Queue {
     /// model), and when a run put the model into at least one app and the
     /// job then waits for the owner because another app could not be asked.
     pub fn on_placed(&self, call: impl Fn() + Send + Sync + 'static) {
-        *self.on_placed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(call));
+        *self
+            .on_placed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(call));
     }
 
     /// The list of jobs, also after a task panicked while it held the
     /// lock: the map is only added to and removed from, one step each.
     fn list(&self) -> std::sync::MutexGuard<'_, BTreeMap<i64, Arc<Job>>> {
-        self.jobs.lock().unwrap_or_else(|e| e.into_inner())
+        self.jobs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Start the jobs that are waiting for their turn.
@@ -256,7 +263,9 @@ impl Queue {
             }
             queue.start();
         });
-        *job.task.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
+        *job.task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
     }
 
     /// Write down that these jobs were started, and tell the watchers.
@@ -282,7 +291,10 @@ impl Queue {
         offline: bool,
         kind: JobKind,
     ) -> Result<(i64, bool)> {
-        let _one = self.adding.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = self
+            .adding
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let wanted: BTreeSet<App> = apps.iter().copied().collect();
         let same = self.snapshot().jobs.into_iter().find(|job| {
             !job.state.is_finished()
@@ -389,7 +401,11 @@ impl Queue {
                 r.state = JobState::Paused;
             }
         }
-        let handle = job.task.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let handle = job
+            .task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         Ok((Settling(job), handle))
     }
 
@@ -724,7 +740,10 @@ impl Queue {
     /// takes for one statement at a time, so it is short. It is never made
     /// while the queue's list is held.
     fn save(&self, job: &Job) {
-        let _in_turn = job.saving.lock().unwrap_or_else(|e| e.into_inner());
+        let _in_turn = job
+            .saving
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (id, state, text) = {
             let mut r = job.record();
             r.updated_at = now();

@@ -125,13 +125,17 @@ private struct ConsentNameSheet: View {
                 .textSelection(.enabled)
             // Return in the field submits nothing.
             TextField("Name of the model", text: $typed)
-                .onSubmit {}
+                .onSubmit {
+                    // Return in the field submits nothing.
+                }
                 .accessibilityIdentifier("consent-name")
             Text(verbatim: ConsentRules.phrase)
                 .font(.system(.body, design: .monospaced))
                 .textSelection(.enabled)
             TextField("The sentence above", text: $phrase)
-                .onSubmit {}
+                .onSubmit {
+                    // Return in the field submits nothing.
+                }
                 .accessibilityIdentifier("consent-phrase")
             Text("Then the system asks for Touch ID or your password. Nothing is agreed to before that.")
                 .font(.callout)

@@ -54,15 +54,19 @@ struct MenuPanel: View {
         }
     }
 
+    private var notRunningWords: String {
+        if daemon.isRefused {
+            return "The daemon at \(daemon.address) does not take this app. \(DaemonStore.refusedWords)"
+        }
+        if daemon.isOtherBuild {
+            return "The daemon at \(daemon.address) is another build of dedupd. Update it on the Daemon screen."
+        }
+        return "No dedupd daemon answers at \(daemon.address). Your models are untouched; the apps keep using them."
+    }
+
     private var notRunning: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(
-                verbatim: daemon.isRefused
-                    ? "The daemon at \(daemon.address) does not take this app. \(DaemonStore.refusedWords)"
-                    : daemon.isOtherBuild
-                    ? "The daemon at \(daemon.address) is another build of dedupd. Update it on the Daemon screen."
-                    : "No dedupd daemon answers at \(daemon.address). Your models are untouched; the apps keep using them."
-            )
+            Text(verbatim: notRunningWords)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

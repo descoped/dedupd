@@ -294,7 +294,11 @@ impl Engines {
             return;
         };
         let comm = String::from_utf8_lossy(&out.stdout);
-        if Path::new(comm.trim()).file_name().and_then(|n| n.to_str()) != Some("clamd") {
+        if Path::new(comm.trim())
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            != Some("clamd")
+        {
             return;
         }
         // SAFETY: `kill` takes a process id and a signal number and touches

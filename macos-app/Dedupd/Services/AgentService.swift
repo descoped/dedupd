@@ -188,7 +188,11 @@ struct BundledAgent: AgentControl {
         // What it wrote is read to its end. Something it started that
         // outlives it and holds a pipe open is not waited for.
         let limit = DispatchTime.now() + 2
-        if ended.wait(timeout: limit) == .timedOut || ended.wait(timeout: limit) == .timedOut {
+        // One signal for each of the two pipes, so two waits; the second is
+        // not made when the first has timed out.
+        let firstEnded = ended.wait(timeout: limit)
+        let secondEnded = firstEnded == .timedOut ? firstEnded : ended.wait(timeout: limit)
+        if firstEnded == .timedOut || secondEnded == .timedOut {
             output.fileHandleForReading.readabilityHandler = nil
             errors.fileHandleForReading.readabilityHandler = nil
         }
@@ -213,7 +217,7 @@ struct RefusingAgent: AgentControl {
     var why: String
 
     func state() async throws -> AgentState { throw AgentError.failed(why) }
-    func install(setEnvironment: Bool) async throws -> String { throw AgentError.failed(why) }
+    func install(setEnvironment _: Bool) async throws -> String { throw AgentError.failed(why) }
     func uninstall() async throws -> String { throw AgentError.failed(why) }
     func start() async throws -> String { throw AgentError.failed(why) }
     func stop() async throws -> String { throw AgentError.failed(why) }
@@ -237,7 +241,7 @@ struct FixtureAgent: AgentControl {
         )
     }
 
-    func install(setEnvironment: Bool) async throws -> String { "Installed and started the daemon." }
+    func install(setEnvironment _: Bool) async throws -> String { "Installed and started the daemon." }
     func uninstall() async throws -> String { "Stopped the daemon and removed the agent." }
     func start() async throws -> String { "Started the daemon." }
     func stop() async throws -> String { "Stopped the daemon." }
