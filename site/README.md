@@ -21,7 +21,7 @@ order: 4
 # Apps and formats
 ```
 
-- `group` is the sidebar section, and `order` the place in the reading order. The home page is `README.md`.
+- `group` is the sidebar section, and `order` the place in the reading order. The Introduction is `README.md` (at `/introduction/`); the home page is the landing page of `app/(home)` and is not a Markdown page: its words are in `content/home.ts`.
 - Link to another page by its file, as GitHub does: `[Apps](apps.md#limitations)`.
 - Pictures go in `docs/images/` and are linked as `images/<name>.png`. The build copies them into the site, and krantho
   makes smaller AVIF and WebP copies of each that the browser picks from; `docs/` keeps only the PNG.

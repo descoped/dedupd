@@ -25,9 +25,9 @@ export interface DocLink {
   group: string
 }
 
-/** The address of a docs page: index.md is the home page */
+/** The address of a docs page: docs/README.md is the documentation's introduction; the site's home page is the landing page */
 export function docHref(slug: string): string {
-  return slug === 'index' ? '/' : `/${slug}/`
+  return slug === 'index' ? '/introduction/' : `/${slug}/`
 }
 
 const orderOf = (fields: Record<string, unknown>): number =>
@@ -51,7 +51,7 @@ export async function docLinks(): Promise<DocLink[]> {
   }
   const links = sorted.map((doc) => ({
     slug: doc.slug,
-    // The home page, titled dedupd for the browser tab, is the introduction
+    // docs/README.md, titled dedupd for the browser tab, is the introduction
     title: doc.slug === 'index' ? 'Introduction' : String(doc.fields.title),
     href: docHref(doc.slug),
     group: typeof doc.fields.group === 'string' ? doc.fields.group : '',
