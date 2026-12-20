@@ -30,7 +30,10 @@ struct JobActionButtons: View {
                 // accessibility label and its tooltip names the whole way. Not
                 // the no-entry sign: that is the row's status mark.
                 .foregroundStyle(.red)
-                .help("\(job.isActivation ? "Activate" : "Download") anyway: agree, with Touch ID or your password, to use this model although it was flagged as dangerous")
+                .help(
+                    "\(job.isActivation ? "Activate" : "Download") anyway: agree, with Touch ID or your password, "
+                        + "to use this model although it was flagged as dangerous"
+                )
                 .accessibilityIdentifier("anyway-\(job.id)")
             }
         }
