@@ -1,9 +1,7 @@
 import Link from 'next/link'
-import { GitHubLink, Logo } from '../../components/brand'
-import { MenuButton } from '../../components/menu-button'
-import { docLinks, site } from '../../lib/krantho'
-
-const { name } = site.config.site
+import { OnThisPage } from '../../components/on-this-page'
+import { SiteHeader } from '../../components/site-header'
+import { docLinks } from '../../lib/krantho'
 
 // Every documentation page: the header with the logo, and the sidebar of pages
 export default async function DocsLayout({
@@ -15,17 +13,7 @@ export default async function DocsLayout({
   const groups = [...new Set(links.map((link) => link.group))]
   return (
     <>
-      <header className="site-header">
-        <div className="site-header-inner">
-          <Link href="/" className="site-name" aria-label={`${name} home`}>
-            <Logo />
-          </Link>
-          <div className="header-actions">
-            <GitHubLink />
-            <MenuButton />
-          </div>
-        </div>
-      </header>
+      <SiteHeader />
       <div className="site-body">
         <nav id="site-nav" className="sidebar" aria-label="Documentation">
           {groups.map((group) => (
@@ -44,6 +32,7 @@ export default async function DocsLayout({
           ))}
         </nav>
         <main>{children}</main>
+        <OnThisPage />
       </div>
     </>
   )

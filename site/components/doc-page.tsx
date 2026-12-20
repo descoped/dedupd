@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getCMSContent, resolveSeoContent, SeoJsonLd } from '@krantho/ui-react/server'
 import { withDownloadLink } from '../lib/download'
+import { withHeadingIds } from '../lib/headings'
 import { docHref, docLinks, site } from '../lib/krantho'
 
 /** A docs page's title, description and canonical address */
@@ -30,7 +31,7 @@ export async function DocPage({ slug }: Readonly<{ slug: string }>): Promise<Rea
   // The markdown as krantho renders it (as CMSMarkdownServer would; each
   // picture with its smaller copies), with the download button's link set
   // here, before Next records the page
-  const html = await withDownloadLink((await getCMSContent('docs', slug)).html)
+  const html = withHeadingIds(await withDownloadLink((await getCMSContent('docs', slug)).html))
   return (
     <article className="doc">
       {/* The home page (the landing page) carries the data of the index entry, whose address is / */}
