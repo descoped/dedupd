@@ -61,13 +61,17 @@ jobs:
             *)
               both; exit 0 ;;
           esac
-          matches() { local pattern=$1; grep -qE "$pattern" <<< "$files" && echo true || echo false; }
-          # The Rust project is everything outside macos-app/. The Mac app carries the dedupd command and links
-          # the Rust client, so the crates belong to both halves.
+          # The Rust project is everything outside macos-app/.
           # Documentation, the notes and the spikes are not analysed and no test reads them, as in ci.yml.
           analysed=$(grep -vE '^(macos-app/|docs/|design/|spikes/|\.claude/)|\.md$' <<< "$files" || true)
           echo "rust=$([ -n "$analysed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "macos=$(matches '^(macos-app/|crates/|Cargo\.|\.cargo/|\.github/workflows/sonar\.yml$)')" >> "$GITHUB_OUTPUT"
+          # The Mac half is the app's only test gate on a pull request and takes about six minutes (the Rust client,
+          # then the Swift build), so it runs for what the app is built from or reads: its own files, the API and
+          # client crates it links, the recorded answers and profiles its tests read, and the build settings. Notes
+          # and documentation never; a change that stays inside dedupd-core, the server or the command is covered by
+          # the Rust gate and Sonar's Rust half.
+          app=$(grep -vE '\.md$' <<< "$files" || true)
+          echo "macos=$(grep -qE '^(macos-app/|crates/dedupd-api/|crates/dedupd-client/|crates/dedupd-server/tests/fixtures/|crates/dedupd-core/profiles/|Cargo\.|\.cargo/|\.github/workflows/sonar\.yml$)' <<< "$app" && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   rust:
     name: Rust
