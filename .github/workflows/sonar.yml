@@ -1,0 +1,156 @@
+name: SonarCloud
+
+# This repository is a monorepo with two SonarCloud projects bound to it (organisation descoped), each with its
+# own analysis, quality gate and pull request check:
+#
+#   descoped_dedupd_rust    everything but macos-app/: the Rust workspace, the site and the workflows
+#                           (sonar-project.properties)
+#   descoped_dedupd_macos   the Mac app in Swift (macos-app/sonar-project.properties)
+#
+# Each half runs only when something it is built from changes, runs that half's tests with coverage, and sends the
+# result to SonarCloud. A pull request fails when a project's quality gate fails, so findings are fixed before the
+# merge; main's analysis records only. A pull request from a fork is tested but not analysed: it gets no token.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to the same pull request or branch replaces a run still going
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.pick.outputs.rust }}
+      macos: ${{ steps.pick.outputs.macos }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          both() { echo "rust=true" >> "$GITHUB_OUTPUT"; echo "macos=true" >> "$GITHUB_OUTPUT"; }
+          case "$EVENT" in
+            pull_request)
+              files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename') ;;
+            push)
+              if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+                both; exit 0
+              fi
+              files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename')
+              # The comparison lists at most 300 files: past that, analyse both rather than guess.
+              if [ "$(wc -l <<< "$files")" -ge 300 ]; then both; exit 0; fi ;;
+            *)
+              both; exit 0 ;;
+          esac
+          matches() { local pattern=$1; grep -qE "$pattern" <<< "$files" && echo true || echo false; }
+          # The Rust project is everything outside macos-app/. The Mac app carries the dedupd command and links
+          # the Rust client, so the crates belong to both halves.
+          echo "rust=$(grep -qv '^macos-app/' <<< "$files" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "macos=$(matches '^(macos-app/|crates/|Cargo\.|\.github/workflows/sonar\.yml$)')" >> "$GITHUB_OUTPUT"
+
+  rust:
+    name: Rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    # macOS 26 on Apple silicon, as the Rust gate (ci.yml): the tests create real APFS clones.
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # SonarCloud needs the history to attribute new code.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02  # v2.91.1
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Test with coverage
+        run: |
+          set -euo pipefail
+          rustup component add llvm-tools-preview
+          mkdir -p target/sonar
+          cargo llvm-cov --workspace --locked --lcov --output-path target/sonar/lcov.info
+
+      - name: SonarCloud
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16  # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
+        with:
+          args: -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
+
+  macos:
+    name: Mac app
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
+    # The project is kept on Xcode 27.2, which this image carries.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose Xcode 27.2 and get the tools
+        run: |
+          set -euo pipefail
+          sudo xcode-select --switch /Applications/Xcode_27.2.app
+          xcodebuild -version
+          rustup show active-toolchain
+          for tool in xcodegen swiftlint; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+
+      # The app's build compiles the Rust client and the dedupd command (build-rust-client.sh, bundle-daemon.sh).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+
+      # The unit tests only: the UI tests take over a screen and run by hand (uitest.yml). Signed to run locally,
+      # without the team's certificate; the hardened runtime would keep the test bundle out of an app signed so.
+      - name: Test with coverage
+        run: |
+          set -euo pipefail
+          cd macos-app
+          xcodegen generate
+          mkdir -p build/sonar
+          xcodebuild -project Dedupd.xcodeproj -scheme Dedupd -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build/DerivedData -enableCodeCoverage YES \
+            -resultBundlePath build/sonar/Tests.xcresult -only-testing:DedupdTests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO test
+          python3 scripts/sonar-coverage.py
+
+      - name: SonarCloud
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16  # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
+        with:
+          projectBaseDir: macos-app
+          args: -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
