@@ -9,8 +9,7 @@ final class ShellCommandStore {
     private(set) var state: Loaded<ShellCommandState> = .idle
     /// An install or a removal is running.
     private(set) var isWorking = false
-    /// What the last install or removal said, or why it failed.
-    private(set) var lastOutput: String?
+    /// Why the last install or removal failed.
     private(set) var lastFailure: String?
     /// This copy of the app may make the link: the one installed in
     /// /Applications, not a trial, a canned daemon or a build run from Xcode,
@@ -49,10 +48,9 @@ final class ShellCommandStore {
         }
         isWorking = true
         defer { isWorking = false }
-        lastOutput = nil
         lastFailure = nil
         do {
-            lastOutput = try await action(control)
+            _ = try await action(control)
         } catch {
             lastFailure = describe(error)
         }

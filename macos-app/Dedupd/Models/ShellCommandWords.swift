@@ -1,9 +1,9 @@
 import Foundation
 
-/// What Settings says about the `dedupd` command in Terminal. Plain
+/// What Settings says about the dedupd command in Terminal. Plain
 /// functions of the command's answer, so a test can call each one.
 enum ShellCommandWords {
-    static let explanation = "Makes `dedupd` a command in Terminal. It is a link to the copy inside this app, "
+    static let explanation = "Makes dedupd a command in Terminal. It is a link to the copy inside this app, "
         + "so it stays in step when the app updates, and it needs no password."
 
     /// How the link stands, in a sentence.
@@ -12,7 +12,7 @@ enum ShellCommandWords {
         case .absent:
             "Not installed."
         case .linked:
-            "Installed. `dedupd` in Terminal runs this app's copy."
+            "Installed. dedupd in Terminal runs this app's copy."
         case .elsewhere:
             "Leads to another copy of the app, \(state.target ?? "?"). Install points it at this one."
         case .broken:

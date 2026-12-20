@@ -83,7 +83,7 @@ actor FixtureShellCommand: ShellCommandControl {
 
     func install() -> String {
         link = .linked
-        return "Put `dedupd` on your search path."
+        return "Put dedupd on your search path."
     }
 
     func remove() -> String {

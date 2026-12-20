@@ -137,10 +137,12 @@ pub fn is_in_app(program: &Path) -> bool {
         && text(name).as_deref() == Some(NAME)
 }
 
-/// A link dedupd made: a symbolic link whose target is the program of an app.
+/// A link dedupd made: a symbolic link whose target is the program of an app,
+/// written as the absolute path `install` always writes (a relative link of
+/// someone else's that happens to end the same way is not ours).
 fn ours(path: &Path) -> Option<PathBuf> {
     let target = std::fs::read_link(path).ok()?;
-    is_in_app(&target).then_some(target)
+    (target.is_absolute() && is_in_app(&target)).then_some(target)
 }
 
 fn state(program: &Path, path: &Path, dir: &Path) -> ShellCommandState {
@@ -200,7 +202,11 @@ fn install(program: &Path, dir: &Path, make_dir: bool) -> Result<PathBuf> {
     // Made beside the destination under a name of its own and renamed over
     // it, so a command that is run at that moment finds a whole link.
     let temporary = dir.join(format!(".{NAME}.{}.tmp", std::process::id()));
-    let _ = std::fs::remove_file(&temporary);
+    // What a stopped run of this command left under this name, and only a
+    // link: a file of anyone's is never removed.
+    if std::fs::symlink_metadata(&temporary).is_ok_and(|m| m.is_symlink()) {
+        let _ = std::fs::remove_file(&temporary);
+    }
     std::os::unix::fs::symlink(program, &temporary)
         .with_context(|| format!("making a link in {}", dir.display()))?;
     if let Err(e) = std::fs::rename(&temporary, &path) {
@@ -327,6 +333,16 @@ mod tests {
         );
         assert!(remove(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"#!/bin/sh\necho mine\n");
+        assert_eq!(
+            state(&program, &path, &dir).link,
+            ShellCommandLink::Occupied
+        );
+
+        // A relative link of someone else's that ends like an app's program.
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("Foo.app/Contents/Helpers/dedupd", &path).unwrap();
+        assert!(install(&program, &dir, false).is_err());
+        assert!(remove(&path).is_err());
         assert_eq!(
             state(&program, &path, &dir).link,
             ShellCommandLink::Occupied

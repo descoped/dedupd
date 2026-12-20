@@ -230,6 +230,7 @@ enum Command {
     /// Print the settings that point Hugging Face tools and Ollama at the daemon
     Env,
     /// Put `dedupd` on your search path as a link to the program inside the app
+    // Named for what it makes, a link: a variant called `ShellCommand` would end with the enum's name.
     #[command(name = "shell-command")]
     Link {
         #[command(subcommand)]
@@ -741,12 +742,12 @@ fn cmd_backup(o: &Opened, dir: Option<PathBuf>) -> Result<()> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    // The agent is looked at and stopped without opening the store, so
-    // asking about a daemon that was never installed creates nothing.
     // A link in a folder of the owner's: no home, no store.
     if let Command::Link { action } = &cli.command {
         return shell_command::cmd_shell_command(action);
     }
+    // The agent is looked at and stopped without opening the store, so
+    // asking about a daemon that was never installed creates nothing.
     if let Command::Uninstall { label }
     | Command::Start { label }
     | Command::Stop { label }

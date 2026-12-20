@@ -70,10 +70,9 @@ struct ShellCommandTests {
         #expect(store.state.value?.link == .absent)
         await store.install()
         #expect(store.state.value?.link == .linked)
-        #expect(store.lastOutput == "Put `dedupd` on your search path." && store.lastFailure == nil)
+        #expect(store.lastFailure == nil)
         await store.remove()
         #expect(store.state.value?.link == .absent)
-        #expect(store.lastOutput == "Removed the link.")
     }
 
     @Test("A failure is shown, and the state is read again")
@@ -83,7 +82,7 @@ struct ShellCommandTests {
         #expect(store.lastFailure == "no room in that folder")
         #expect(store.state.failure == "not today", "the state is read again after the failure")
         await store.remove()
-        #expect(store.lastFailure == "not ours" && store.lastOutput == nil)
+        #expect(store.lastFailure == "not ours")
     }
 
     @Test("A copy that is not the installed app offers nothing and runs nothing")

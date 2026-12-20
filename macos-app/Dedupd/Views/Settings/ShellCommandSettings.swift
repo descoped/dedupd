@@ -8,8 +8,8 @@ struct ShellCommandSettings: View {
         if store.isOffered {
             Section("Command line") {
                 content
-                    .task { await store.reload() }
             }
+            .task { await store.reload() }
         }
     }
 
