@@ -264,6 +264,13 @@ typedef void (*UniffiCallbackInterfaceEventListenerMethod2)(uint64_t, RustBuffer
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_EVENT_LISTENER_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_EVENT_LISTENER_METHOD3
+typedef void (*UniffiCallbackInterfaceEventListenerMethod3)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_EVENT_LISTENER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_EVENT_LISTENER
 typedef struct UniffiVTableCallbackInterfaceEventListener {
@@ -272,6 +279,7 @@ typedef struct UniffiVTableCallbackInterfaceEventListener {
     UniffiCallbackInterfaceEventListenerMethod0 _Nonnull onEvent;
     UniffiCallbackInterfaceEventListenerMethod1 _Nonnull onConnection;
     UniffiCallbackInterfaceEventListenerMethod2 _Nonnull onUnreadable;
+    UniffiCallbackInterfaceEventListenerMethod3 _Nonnull onRefused;
 } UniffiVTableCallbackInterfaceEventListener;
 
 #endif
@@ -305,6 +313,11 @@ void uniffi_dedupd_client_fn_method_eventlistener_on_connection(uint64_t ptr, in
 void uniffi_dedupd_client_fn_method_eventlistener_on_unreadable(uint64_t ptr, RustBuffer reason, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_METHOD_EVENTLISTENER_ON_REFUSED
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_METHOD_EVENTLISTENER_ON_REFUSED
+void uniffi_dedupd_client_fn_method_eventlistener_on_refused(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_CLONE_EVENTSUBSCRIPTION
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_CLONE_EVENTSUBSCRIPTION
 uint64_t uniffi_dedupd_client_fn_clone_eventsubscription(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -322,7 +335,7 @@ void uniffi_dedupd_client_fn_method_eventsubscription_cancel(uint64_t ptr, RustC
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ACTIVITY
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ACTIVITY
-RustBuffer uniffi_dedupd_client_fn_func_activity(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_activity(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ADDRESS_IS_VALID
@@ -332,27 +345,27 @@ int8_t uniffi_dedupd_client_fn_func_address_is_valid(RustBuffer address, RustCal
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_APPS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_APPS
-RustBuffer uniffi_dedupd_client_fn_func_apps(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_apps(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ARCHIVE_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ARCHIVE_MODEL
-void uniffi_dedupd_client_fn_func_archive_model(RustBuffer address, RustBuffer repo, RustBuffer to, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_archive_model(RustBuffer daemon, RustBuffer repo, RustBuffer to, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ARCHIVE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ARCHIVE_PLAN
-RustBuffer uniffi_dedupd_client_fn_func_archive_plan(RustBuffer address, RustBuffer repo, RustBuffer to, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_archive_plan(RustBuffer daemon, RustBuffer repo, RustBuffer to, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CHECK_UPSTREAM
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CHECK_UPSTREAM
-RustBuffer uniffi_dedupd_client_fn_func_check_upstream(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_check_upstream(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CLEAR_DOWNLOADS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CLEAR_DOWNLOADS
-uint64_t uniffi_dedupd_client_fn_func_clear_downloads(RustBuffer address, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_dedupd_client_fn_func_clear_downloads(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DEFAULT_ADDRESS
@@ -363,32 +376,32 @@ RustBuffer uniffi_dedupd_client_fn_func_default_address(RustCallStatus *_Nonnull
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_MODEL
-void uniffi_dedupd_client_fn_func_delete_model(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_delete_model(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DELETE_PLAN
-RustBuffer uniffi_dedupd_client_fn_func_delete_plan(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_delete_plan(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOAD
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOAD
-RustBuffer uniffi_dedupd_client_fn_func_download(RustBuffer address, int64_t id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_download(RustBuffer daemon, int64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOAD_ACTION
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOAD_ACTION
-void uniffi_dedupd_client_fn_func_download_action(RustBuffer address, int64_t id, RustBuffer action, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_download_action(RustBuffer daemon, int64_t id, RustBuffer action, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOADS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DOWNLOADS
-RustBuffer uniffi_dedupd_client_fn_func_downloads(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_downloads(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ENQUEUE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ENQUEUE
-RustBuffer uniffi_dedupd_client_fn_func_enqueue(RustBuffer address, RustBuffer model, RustBuffer apps, RustBuffer include, int8_t offline, RustBuffer kind, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_enqueue(RustBuffer daemon, RustBuffer model, RustBuffer apps, RustBuffer include, int8_t offline, RustBuffer kind, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ERROR_MESSAGE
@@ -398,137 +411,137 @@ RustBuffer uniffi_dedupd_client_fn_func_error_message(RustBuffer error, RustCall
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FAVORITES
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FAVORITES
-RustBuffer uniffi_dedupd_client_fn_func_favorites(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_favorites(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FORGET
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FORGET
-void uniffi_dedupd_client_fn_func_forget(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_forget(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_GC_APPLY
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_GC_APPLY
-RustBuffer uniffi_dedupd_client_fn_func_gc_apply(RustBuffer address, RustBuffer orphans, RustBuffer offload, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_gc_apply(RustBuffer daemon, RustBuffer orphans, RustBuffer offload, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_GC_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_GC_PLAN
-RustBuffer uniffi_dedupd_client_fn_func_gc_plan(RustBuffer address, int8_t offload, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_gc_plan(RustBuffer daemon, int8_t offload, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_HUB_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_HUB_MODEL
-RustBuffer uniffi_dedupd_client_fn_func_hub_model(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_hub_model(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_LOCATIONS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_LOCATIONS
-RustBuffer uniffi_dedupd_client_fn_func_locations(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_locations(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_LOG_TAIL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_LOG_TAIL
-RustBuffer uniffi_dedupd_client_fn_func_log_tail(RustBuffer address, uint32_t lines, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_log_tail(RustBuffer daemon, uint32_t lines, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODEL
-RustBuffer uniffi_dedupd_client_fn_func_model(RustBuffer address, RustBuffer repo, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_model(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODEL_MOVE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODEL_MOVE
-RustBuffer uniffi_dedupd_client_fn_func_model_move(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_model_move(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODELS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODELS
-RustBuffer uniffi_dedupd_client_fn_func_models(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_models(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_PULL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_PULL
-RustBuffer uniffi_dedupd_client_fn_func_pull(RustBuffer address, RustBuffer model, RustBuffer apps, RustBuffer include, int8_t offline, RustBuffer kind, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_pull(RustBuffer daemon, RustBuffer model, RustBuffer apps, RustBuffer include, int8_t offline, RustBuffer kind, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_RESTART
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_RESTART
-void uniffi_dedupd_client_fn_func_restart(RustBuffer address, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_restart(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_RESTORE_MODEL
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_RESTORE_MODEL
-void uniffi_dedupd_client_fn_func_restore_model(RustBuffer address, RustBuffer repo, RustBuffer into, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_restore_model(RustBuffer daemon, RustBuffer repo, RustBuffer into, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_RESTORE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_RESTORE_PLAN
-RustBuffer uniffi_dedupd_client_fn_func_restore_plan(RustBuffer address, RustBuffer repo, RustBuffer into, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_restore_plan(RustBuffer daemon, RustBuffer repo, RustBuffer into, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SCAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SCAN
-RustBuffer uniffi_dedupd_client_fn_func_scan(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_scan(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SEARCH
-RustBuffer uniffi_dedupd_client_fn_func_search(RustBuffer address, RustBuffer query, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_search(RustBuffer daemon, RustBuffer query, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SET_ARCHIVES
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SET_ARCHIVES
-RustBuffer uniffi_dedupd_client_fn_func_set_archives(RustBuffer address, RustBuffer archives, RustBuffer backup, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_set_archives(RustBuffer daemon, RustBuffer archives, RustBuffer backup, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SET_FAVORITE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SET_FAVORITE
-RustBuffer uniffi_dedupd_client_fn_func_set_favorite(RustBuffer address, RustBuffer repo, int8_t favorite, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_set_favorite(RustBuffer daemon, RustBuffer repo, int8_t favorite, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SET_STORES
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SET_STORES
-RustBuffer uniffi_dedupd_client_fn_func_set_stores(RustBuffer address, RustBuffer stores, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_set_stores(RustBuffer daemon, RustBuffer stores, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SETTINGS
-RustBuffer uniffi_dedupd_client_fn_func_settings(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_settings(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_START_STORE_CHECK
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_START_STORE_CHECK
-void uniffi_dedupd_client_fn_func_start_store_check(RustBuffer address, RustCallStatus *_Nonnull out_status
+void uniffi_dedupd_client_fn_func_start_store_check(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_STATUS
-RustBuffer uniffi_dedupd_client_fn_func_status(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_status(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_STORE_CHECK
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_STORE_CHECK
-RustBuffer uniffi_dedupd_client_fn_func_store_check(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_store_check(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SYNC_FAVORITES
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SYNC_FAVORITES
-RustBuffer uniffi_dedupd_client_fn_func_sync_favorites(RustBuffer address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_sync_favorites(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_UNPLACE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_UNPLACE
-RustBuffer uniffi_dedupd_client_fn_func_unplace(RustBuffer address, RustBuffer repo, RustBuffer app, int8_t apply, RustBuffer paths, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_unplace(RustBuffer daemon, RustBuffer repo, RustBuffer app, int8_t apply, RustBuffer paths, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_UPDATE_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_UPDATE_SETTINGS
-RustBuffer uniffi_dedupd_client_fn_func_update_settings(RustBuffer address, RustBuffer changes, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_dedupd_client_fn_func_update_settings(RustBuffer daemon, RustBuffer changes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SUBSCRIBE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_SUBSCRIBE
-uint64_t uniffi_dedupd_client_fn_func_subscribe(RustBuffer address, uint64_t listener, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_dedupd_client_fn_func_subscribe(RustBuffer daemon, uint64_t listener, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_DEDUPD_CLIENT_RUSTBUFFER_ALLOC
@@ -1058,6 +1071,12 @@ uint16_t uniffi_dedupd_client_checksum_method_eventlistener_on_connection(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_METHOD_EVENTLISTENER_ON_UNREADABLE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_METHOD_EVENTLISTENER_ON_UNREADABLE
 uint16_t uniffi_dedupd_client_checksum_method_eventlistener_on_unreadable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_METHOD_EVENTLISTENER_ON_REFUSED
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_METHOD_EVENTLISTENER_ON_REFUSED
+uint16_t uniffi_dedupd_client_checksum_method_eventlistener_on_refused(void
     
 );
 #endif

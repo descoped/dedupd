@@ -112,8 +112,8 @@ app-screenshots:
     echo "Screenshots saved to macos-app/$OUT_DIR"
 
 # End to end against a running daemon: the app finds a model, downloads it and lists it. Use a daemon with a scratch home.
-app-live address model="bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M": app-gen
-    cd macos-app && rm -rf build/LiveResults.xcresult && TEST_RUNNER_DEDUPD_LIVE_ADDRESS={{address}} TEST_RUNNER_DEDUPD_LIVE_MODEL={{model}} {{xcb}} -only-testing:DedupdUITests/DedupdUITests/testLiveDaemonDownloadsAModel -resultBundlePath build/LiveResults.xcresult test
+app-live address home model="bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M": app-gen
+    cd macos-app && rm -rf build/LiveResults.xcresult && TEST_RUNNER_DEDUPD_LIVE_ADDRESS={{address}} TEST_RUNNER_DEDUPD_LIVE_HOME={{home}} TEST_RUNNER_DEDUPD_LIVE_MODEL={{model}} {{xcb}} -only-testing:DedupdUITests/DedupdUITests/testLiveDaemonDownloadsAModel -resultBundlePath build/LiveResults.xcresult test
 
 # Build the app and start it; it appears in the menu bar
 app-run: app-build

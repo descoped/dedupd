@@ -99,7 +99,7 @@ final class AppEnvironment {
             let launchAddress = options.malformed.contains("-daemonAddress")
                 ? "-daemonAddress without a value" : options.daemonAddress
             settings = AppSettings(defaults: hosted ?? .standard, launchAddress: launchAddress)
-            client = LiveDaemonClient()
+            client = LiveDaemonClient(home: options.agentHome ?? LiveDaemonClient.standardHome)
             // A trial names its home and its label. With either name there
             // and its value missing, the commands would run on the real
             // home, so none is run.

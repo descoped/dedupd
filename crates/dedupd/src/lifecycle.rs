@@ -96,10 +96,10 @@ pub fn cmd_deactivate(o: &Opened, repo: &str, apps: Vec<App>, apply: bool) -> Re
         let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, repo, app)?;
         let done = match (apply, &daemon) {
             (false, _) => None,
-            (true, Some(address)) => {
+            (true, Some(daemon)) => {
                 let paths = plan.remove.iter().map(|f| f.path.clone()).collect();
                 let did = dedupd_client::unplace(
-                    address.clone(),
+                    daemon.clone(),
                     repo.to_string(),
                     app,
                     true,
@@ -133,24 +133,24 @@ fn moved_by_daemon(
     kind: MoveKind,
     to: Option<&str>,
 ) -> Result<Option<ModelMove>> {
-    let Some(address) = crate::daemon_here(o) else {
+    let Some(daemon) = crate::daemon_here(o) else {
         return Ok(None);
     };
     eprintln!("The dedupd daemon is running; it does the work.");
     match kind {
         MoveKind::Archive => {
-            dedupd_client::archive_model(address.clone(), repo.to_string(), to.map(str::to_string))?
+            dedupd_client::archive_model(daemon.clone(), repo.to_string(), to.map(str::to_string))?
         }
         MoveKind::Restore => {
-            dedupd_client::restore_model(address.clone(), repo.to_string(), to.map(str::to_string))?
+            dedupd_client::restore_model(daemon.clone(), repo.to_string(), to.map(str::to_string))?
         }
-        MoveKind::Delete => dedupd_client::delete_model(address.clone(), repo.to_string())?,
+        MoveKind::Delete => dedupd_client::delete_model(daemon.clone(), repo.to_string())?,
     }
     let mut said = String::new();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        let Some(now) = dedupd_client::model_move(address.clone())?
-            .filter(|m| m.kind == kind && m.repo == repo)
+        let Some(now) =
+            dedupd_client::model_move(daemon.clone())?.filter(|m| m.kind == kind && m.repo == repo)
         else {
             bail!("the daemon no longer tells how the move of {repo} goes; see `dedupd status`");
         };

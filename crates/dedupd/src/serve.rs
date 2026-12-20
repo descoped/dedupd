@@ -73,6 +73,8 @@ pub async fn cmd_serve(o: &Opened, listen: Option<String>) -> Result<()> {
     if !is_loopback(&addr) {
         bail!("{}", not_loopback(&addr));
     }
+    // `localhost` is held as 127.0.0.1, which is where the client asks.
+    let addr = dedupd_api::url::socket_address(&addr);
     // Held until the process ends or becomes the next daemon.
     let only = only_daemon_here(&o.home)?;
     if let Err(e) = trim_log(&o.home, LOG_LIMIT, LOG_KEPT) {

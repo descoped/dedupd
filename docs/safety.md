@@ -101,6 +101,25 @@ Hugging Face scans repositories too, and shows the result on the repository's pa
 - Do not set a loader's `trust_remote_code` for a model whose code you have not read.
 - Treat the text a model produces as untrusted before pasting it into a terminal.
 
+## Who may call the daemon
+
+The control API, which the app and the command line use, can change settings (including where files are fetched
+from, and so where the Hugging Face token is sent), remove models and start downloads. It therefore asks every caller
+for a token. The daemon makes a new random token each time it starts and writes it to `control-token` in its home
+folder, readable by its owner only; the app and the command line read it for each call and send it in the
+`x-dedupd-token` header. A call without it, or with another, is answered 401 before anything else is done.
+
+A new token at each start means that a program which takes the daemon's port while the daemon is stopped receives, at
+most, a token that no daemon accepts. The token protects against other users' programs and against apps that cannot
+read the owner's home folder. A program that runs as the owner can read the file and call the API; dedupd does not
+defend against that. The routes that other apps use (the Hugging Face API and the Ollama registry on the same port)
+ask for no token, since those apps cannot send one. `localhost` as the daemon's address is held and asked as `127.0.0.1`,
+because the name may resolve to `[::1]` first, where another user's program could listen.
+
+If the app shows that the daemon does not take it, stop the daemon and start it again on the Daemon screen. A trial
+against a daemon on another home folder needs that home named (`-daemonHome`; `just app-live` takes it as its second
+argument).
+
 ## Hostile input
 
 The readers of GGUF and safetensors headers, and the template search, are written for input made to break them:

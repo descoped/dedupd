@@ -617,6 +617,13 @@ public protocol EventListener: AnyObject, Sendable {
      */
     func onUnreadable(reason: String) 
     
+    /**
+     * The daemon answers, but does not take this caller: the token in its
+     * home folder was not sent or is not its own. Told once until the
+     * daemon takes the caller.
+     */
+    func onRefused() 
+    
 }
 /**
  * Receives what the daemon says. Called on a background thread, with one
@@ -718,6 +725,19 @@ open func onUnreadable(reason: String)  {try! rustCall() {
 }
 }
     
+    /**
+     * The daemon answers, but does not take this caller: the token in its
+     * home folder was not sent or is not its own. Told once until the
+     * daemon takes the caller.
+     */
+open func onRefused()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_method_eventlistener_on_refused(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
 
     
 }
@@ -807,6 +827,28 @@ fileprivate struct UniffiCallbackInterfaceEventListener {
                 }
                 return uniffiObj.onUnreadable(
                      reason: try FfiConverterString.lift(reason)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        onRefused: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeEventListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onRefused(
                 )
             }
 
@@ -1029,6 +1071,79 @@ public func FfiConverterTypeEventSubscription_lower(_ value: EventSubscription) 
 
 
 
+/**
+ * A daemon to call: the address it listens on and the home folder it runs
+ * on. The control API asks for the token the daemon keeps in its home
+ * (`dedupd_api::access`), so a call needs both. Plain data: the token is
+ * read from the file for each call, never held, so a daemon that starts
+ * again with a new token is followed without a new `Daemon`.
+ */
+public struct Daemon: Equatable, Hashable {
+    /**
+     * `host:port` on this Mac itself.
+     */
+    public var address: String
+    /**
+     * The folder the daemon runs on (`~/.dedupd`, or another with `--home`).
+     */
+    public var home: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `host:port` on this Mac itself.
+         */address: String, 
+        /**
+         * The folder the daemon runs on (`~/.dedupd`, or another with `--home`).
+         */home: String) {
+        self.address = address
+        self.home = home
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Daemon: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDaemon: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Daemon {
+        return
+            try Daemon(
+                address: FfiConverterString.read(from: &buf), 
+                home: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Daemon, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterString.write(value.home, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDaemon_lift(_ buf: RustBuffer) throws -> Daemon {
+    return try FfiConverterTypeDaemon.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDaemon_lower(_ value: Daemon) -> RustBuffer {
+    return FfiConverterTypeDaemon.lower(value)
+}
+
+
 public 
 enum ClientError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -1038,6 +1153,13 @@ enum ClientError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      * Nothing answered at the address: the daemon is not running.
      */
     case NotRunning(address: String
+    )
+    /**
+     * The daemon answered, and does not take this caller: the token in its
+     * home folder was not sent (the folder could not be read, or holds none)
+     * or is not the one this daemon made.
+     */
+    case NotTrusted(address: String
     )
     /**
      * The daemon answered that the request failed.
@@ -1090,14 +1212,17 @@ public struct FfiConverterTypeClientError: FfiConverterRustBuffer {
         case 1: return .NotRunning(
             address: try FfiConverterString.read(from: &buf)
             )
-        case 2: return .Failed(
+        case 2: return .NotTrusted(
+            address: try FfiConverterString.read(from: &buf)
+            )
+        case 3: return .Failed(
             message: try FfiConverterString.read(from: &buf)
             )
-        case 3: return .Protocol(
+        case 4: return .Protocol(
             message: try FfiConverterString.read(from: &buf)
             )
-        case 4: return .TimedOut
-        case 5: return .BadAddress(
+        case 5: return .TimedOut
+        case 6: return .BadAddress(
             address: try FfiConverterString.read(from: &buf)
             )
 
@@ -1117,22 +1242,27 @@ public struct FfiConverterTypeClientError: FfiConverterRustBuffer {
             FfiConverterString.write(address, into: &buf)
             
         
-        case let .Failed(message):
+        case let .NotTrusted(address):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(address, into: &buf)
             
         
-        case let .Protocol(message):
+        case let .Failed(message):
             writeInt(&buf, Int32(3))
             FfiConverterString.write(message, into: &buf)
             
         
-        case .TimedOut:
+        case let .Protocol(message):
             writeInt(&buf, Int32(4))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case .TimedOut:
+            writeInt(&buf, Int32(5))
         
         
         case let .BadAddress(address):
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(6))
             FfiConverterString.write(address, into: &buf)
             
         }
@@ -1379,11 +1509,11 @@ fileprivate struct FfiConverterSequenceTypeModelApp: FfiConverterRustBuffer {
  * What happened to the models in the apps, newest first: activations,
  * deactivations, archives and restores, each with its result.
  */
-public func activity(address: String)throws  -> [ActivityEntry]  {
+public func activity(daemon: Daemon)throws  -> [ActivityEntry]  {
     return try  FfiConverterSequenceTypeActivityEntry.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_activity(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1405,11 +1535,11 @@ public func addressIsValid(address: String) -> Bool  {
  * Every app with its installed version and the formats dedupd can put
  * into it, in the daemon's order, and the Mac they are on.
  */
-public func apps(address: String)throws  -> AppList  {
+public func apps(daemon: Daemon)throws  -> AppList  {
     return try  FfiConverterTypeAppList_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_apps(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1419,10 +1549,10 @@ public func apps(address: String)throws  -> AppList  {
  * once the archive holds a good copy of every file. Returns at once; the
  * event stream tells how it goes (`moving`).
  */
-public func archiveModel(address: String, repo: String, to: String?)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func archiveModel(daemon: Daemon, repo: String, to: String?)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_archive_model(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),
         FfiConverterOptionString.lower(to),uniffiCallStatus
     )
@@ -1433,11 +1563,11 @@ public func archiveModel(address: String, repo: String, to: String?)throws   {tr
  * much leaves the internal disk. Nothing is changed. Refused when the
  * archive disk is not attached.
  */
-public func archivePlan(address: String, repo: String, to: String?)throws  -> ArchivePlan  {
+public func archivePlan(daemon: Daemon, repo: String, to: String?)throws  -> ArchivePlan  {
     return try  FfiConverterTypeArchivePlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_archive_plan(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),
         FfiConverterOptionString.lower(to),uniffiCallStatus
     )
@@ -1446,11 +1576,11 @@ public func archivePlan(address: String, repo: String, to: String?)throws  -> Ar
 /**
  * Ask the provider whether it still has `repo` and whether `main` moved.
  */
-public func checkUpstream(address: String, repo: String)throws  -> UpstreamCheck  {
+public func checkUpstream(daemon: Daemon, repo: String)throws  -> UpstreamCheck  {
     return try  FfiConverterTypeUpstreamCheck_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_check_upstream(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),uniffiCallStatus
     )
 })
@@ -1459,11 +1589,11 @@ public func checkUpstream(address: String, repo: String)throws  -> UpstreamCheck
  * Drop the finished and cancelled jobs from the list. Returns how many
  * there were.
  */
-public func clearDownloads(address: String)throws  -> UInt64  {
+public func clearDownloads(daemon: Daemon)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_clear_downloads(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1481,10 +1611,10 @@ public func defaultAddress() -> String  {
  * Delete `repo` for good. Returns at once; the event stream tells how it
  * goes (`moving`).
  */
-public func deleteModel(address: String, repo: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func deleteModel(daemon: Daemon, repo: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_delete_model(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),uniffiCallStatus
     )
 }
@@ -1493,11 +1623,11 @@ public func deleteModel(address: String, repo: String)throws   {try rustCallWith
  * What deleting `repo` for good would remove: from the apps, the stores
  * and the archives. Nothing is changed.
  */
-public func deletePlan(address: String, repo: String)throws  -> DeletePlan  {
+public func deletePlan(daemon: Daemon, repo: String)throws  -> DeletePlan  {
     return try  FfiConverterTypeDeletePlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_delete_plan(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),uniffiCallStatus
     )
 })
@@ -1505,11 +1635,11 @@ public func deletePlan(address: String, repo: String)throws  -> DeletePlan  {
 /**
  * One job with its files and its history.
  */
-public func download(address: String, id: Int64)throws  -> JobDetail  {
+public func download(daemon: Daemon, id: Int64)throws  -> JobDetail  {
     return try  FfiConverterTypeJobDetail_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_download(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterInt64.lower(id),uniffiCallStatus
     )
 })
@@ -1518,10 +1648,10 @@ public func download(address: String, id: Int64)throws  -> JobDetail  {
  * Act on a job. The job's `actions` say which ones its state allows; the
  * daemon refuses the others.
  */
-public func downloadAction(address: String, id: Int64, action: JobAction)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func downloadAction(daemon: Daemon, id: Int64, action: JobAction)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_download_action(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterInt64.lower(id),
         FfiConverterTypeJobAction_lower(action),uniffiCallStatus
     )
@@ -1531,11 +1661,11 @@ public func downloadAction(address: String, id: Int64, action: JobAction)throws 
  * The download queue. The event stream delivers the same thing whenever
  * it changes; this is for asking once.
  */
-public func downloads(address: String)throws  -> Downloads  {
+public func downloads(daemon: Daemon)throws  -> Downloads  {
     return try  FfiConverterTypeDownloads_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_downloads(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1546,11 +1676,11 @@ public func downloads(address: String)throws  -> Downloads  {
  * a stored model without asking the provider. `kind` says whether the job
  * is shown as a download or as an activation.
  */
-public func enqueue(address: String, model: String, apps: [ModelApp], include: [String], offline: Bool, kind: JobKind)throws  -> Enqueued  {
+public func enqueue(daemon: Daemon, model: String, apps: [ModelApp], include: [String], offline: Bool, kind: JobKind)throws  -> Enqueued  {
     return try  FfiConverterTypeEnqueued_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_enqueue(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(model),
         FfiConverterSequenceTypeModelApp.lower(apps),
         FfiConverterSequenceString.lower(include),
@@ -1575,11 +1705,11 @@ public func errorMessage(error: ClientError) -> String  {
  * The favorite models, newest first, and how the likes on Hugging Face
  * are brought in.
  */
-public func favorites(address: String)throws  -> Favorites  {
+public func favorites(daemon: Daemon)throws  -> Favorites  {
     return try  FfiConverterTypeFavorites_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_favorites(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1587,10 +1717,10 @@ public func favorites(address: String)throws  -> Favorites  {
  * Drop `repo` from the library, so its files can be cleaned up.
  * Refused while an app still has files of it.
  */
-public func forget(address: String, repo: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func forget(daemon: Daemon, repo: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_forget(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),uniffiCallStatus
     )
 }
@@ -1600,11 +1730,11 @@ public func forget(address: String, repo: String)throws   {try rustCallWithError
  * removable. `orphans` are deleted for good; `offload` loses only its
  * local copy.
  */
-public func gcApply(address: String, orphans: [String], offload: [String])throws  -> GcPlan  {
+public func gcApply(daemon: Daemon, orphans: [String], offload: [String])throws  -> GcPlan  {
     return try  FfiConverterTypeGcPlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_gc_apply(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterSequenceString.lower(orphans),
         FfiConverterSequenceString.lower(offload),uniffiCallStatus
     )
@@ -1614,11 +1744,11 @@ public func gcApply(address: String, orphans: [String], offload: [String])throws
  * The stored files that could be removed. With `offload`, also the local
  * copies of files that are on the archive disk and in no app.
  */
-public func gcPlan(address: String, offload: Bool)throws  -> GcPlan  {
+public func gcPlan(daemon: Daemon, offload: Bool)throws  -> GcPlan  {
     return try  FfiConverterTypeGcPlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_gc_plan(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterBool.lower(offload),uniffiCallStatus
     )
 })
@@ -1627,11 +1757,11 @@ public func gcPlan(address: String, offload: Bool)throws  -> GcPlan  {
  * Everything the provider says about one model, before anything is
  * downloaded: its files, the ways it can be used, and related models.
  */
-public func hubModel(address: String, repo: String)throws  -> HubModel  {
+public func hubModel(daemon: Daemon, repo: String)throws  -> HubModel  {
     return try  FfiConverterTypeHubModel_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_hub_model(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),uniffiCallStatus
     )
 })
@@ -1639,22 +1769,22 @@ public func hubModel(address: String, repo: String)throws  -> HubModel  {
 /**
  * The store, the archive and each app's folder, with what is in them.
  */
-public func locations(address: String)throws  -> Locations  {
+public func locations(daemon: Daemon)throws  -> Locations  {
     return try  FfiConverterTypeLocations_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_locations(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
 /**
  * The last `lines` lines of the daemon's log.
  */
-public func logTail(address: String, lines: UInt32)throws  -> LogTail  {
+public func logTail(daemon: Daemon, lines: UInt32)throws  -> LogTail  {
     return try  FfiConverterTypeLogTail_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_log_tail(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterUInt32.lower(lines),uniffiCallStatus
     )
 })
@@ -1663,11 +1793,11 @@ public func logTail(address: String, lines: UInt32)throws  -> LogTail  {
  * Everything about one model in the library: its revisions and files,
  * where each app has them, and how it can be used.
  */
-public func model(address: String, repo: String)throws  -> ModelDetail  {
+public func model(daemon: Daemon, repo: String)throws  -> ModelDetail  {
     return try  FfiConverterTypeModelDetail_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_model(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),uniffiCallStatus
     )
 })
@@ -1676,22 +1806,22 @@ public func model(address: String, repo: String)throws  -> ModelDetail  {
  * The archive or restore that is running, or the last one; `None` when
  * there has been none since the daemon started.
  */
-public func modelMove(address: String)throws  -> ModelMove?  {
+public func modelMove(daemon: Daemon)throws  -> ModelMove?  {
     return try  FfiConverterOptionTypeModelMove.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_model_move(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
 /**
  * Every model the daemon knows.
  */
-public func models(address: String)throws  -> [LibraryModel]  {
+public func models(daemon: Daemon)throws  -> [LibraryModel]  {
     return try  FfiConverterSequenceTypeLibraryModel.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_models(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1702,11 +1832,11 @@ public func models(address: String)throws  -> [LibraryModel]  {
  * dedupd has kept is used. `kind` says whether the job is shown as a
  * download or as an activation of a stored model.
  */
-public func pull(address: String, model: String, apps: [ModelApp], include: [String], offline: Bool, kind: JobKind)throws  -> PullResult  {
+public func pull(daemon: Daemon, model: String, apps: [ModelApp], include: [String], offline: Bool, kind: JobKind)throws  -> PullResult  {
     return try  FfiConverterTypePullResult_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_pull(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(model),
         FfiConverterSequenceTypeModelApp.lower(apps),
         FfiConverterSequenceString.lower(include),
@@ -1718,10 +1848,10 @@ public func pull(address: String, model: String, apps: [ModelApp], include: [Str
 /**
  * Have the daemon stop and start again, which makes it read its settings.
  */
-public func restart(address: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func restart(daemon: Daemon)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_restart(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 }
 }
@@ -1730,10 +1860,10 @@ public func restart(address: String)throws   {try rustCallWithError(FfiConverter
  * store), from another store or an archive. Returns at once; the event
  * stream tells how it goes (`moving`). The model is put into no app.
  */
-public func restoreModel(address: String, repo: String, into: String?)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func restoreModel(daemon: Daemon, repo: String, into: String?)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_restore_model(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),
         FfiConverterOptionString.lower(into),uniffiCallStatus
     )
@@ -1743,11 +1873,11 @@ public func restoreModel(address: String, repo: String, into: String?)throws   {
  * What restoring `repo` into the store named `into` (without it, the
  * primary store) would copy, and from where.
  */
-public func restorePlan(address: String, repo: String, into: String?)throws  -> RestorePlan  {
+public func restorePlan(daemon: Daemon, repo: String, into: String?)throws  -> RestorePlan  {
     return try  FfiConverterTypeRestorePlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_restore_plan(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),
         FfiConverterOptionString.lower(into),uniffiCallStatus
     )
@@ -1757,11 +1887,11 @@ public func restorePlan(address: String, repo: String, into: String?)throws  -> 
  * Have the daemon look at the app folders now instead of waiting for its
  * next pass.
  */
-public func scan(address: String)throws  -> ScanResult  {
+public func scan(daemon: Daemon)throws  -> ScanResult  {
     return try  FfiConverterTypeScanResult_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_scan(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1769,11 +1899,11 @@ public func scan(address: String)throws  -> ScanResult  {
  * Search the provider. The daemon asks, with its token and within the
  * provider's limits, and marks what is already here.
  */
-public func search(address: String, query: SearchQuery)throws  -> SearchPage  {
+public func search(daemon: Daemon, query: SearchQuery)throws  -> SearchPage  {
     return try  FfiConverterTypeSearchPage_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_search(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterTypeSearchQuery_lower(query),uniffiCallStatus
     )
 })
@@ -1783,11 +1913,11 @@ public func search(address: String, query: SearchQuery)throws  -> SearchPage  {
  * archive (or none). It takes effect at once. Refused, with nothing
  * changed, when two have one name or one folder.
  */
-public func setArchives(address: String, archives: [ArchiveEntry], backup: String?)throws  -> DaemonSettings  {
+public func setArchives(daemon: Daemon, archives: [ArchiveEntry], backup: String?)throws  -> DaemonSettings  {
     return try  FfiConverterTypeDaemonSettings_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_set_archives(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterSequenceTypeArchiveEntry.lower(archives),
         FfiConverterOptionString.lower(backup),uniffiCallStatus
     )
@@ -1796,11 +1926,11 @@ public func setArchives(address: String, archives: [ArchiveEntry], backup: Strin
 /**
  * Mark `repo` (`org/repo`) as a favorite, or no longer.
  */
-public func setFavorite(address: String, repo: String, favorite: Bool)throws  -> Favorites  {
+public func setFavorite(daemon: Daemon, repo: String, favorite: Bool)throws  -> Favorites  {
     return try  FfiConverterTypeFavorites_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_set_favorite(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),
         FfiConverterBool.lower(favorite),uniffiCallStatus
     )
@@ -1811,11 +1941,11 @@ public func setFavorite(address: String, repo: String, favorite: Bool)throws  ->
  * once. Refused, with nothing changed, when a store would not be on an
  * attached APFS disk of its own, or two have one name or one folder.
  */
-public func setStores(address: String, stores: [ArchiveEntry])throws  -> DaemonSettings  {
+public func setStores(daemon: Daemon, stores: [ArchiveEntry])throws  -> DaemonSettings  {
     return try  FfiConverterTypeDaemonSettings_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_set_stores(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterSequenceTypeArchiveEntry.lower(stores),uniffiCallStatus
     )
 })
@@ -1823,11 +1953,11 @@ public func setStores(address: String, stores: [ArchiveEntry])throws  -> DaemonS
 /**
  * The daemon's settings.
  */
-public func settings(address: String)throws  -> DaemonSettings  {
+public func settings(daemon: Daemon)throws  -> DaemonSettings  {
     return try  FfiConverterTypeDaemonSettings_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_settings(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1835,10 +1965,10 @@ public func settings(address: String)throws  -> DaemonSettings  {
  * Start a check of the whole store. It runs in the daemon, for as long
  * as hashing everything takes.
  */
-public func startStoreCheck(address: String)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
+public func startStoreCheck(daemon: Daemon)throws   {try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_start_store_check(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 }
 }
@@ -1846,33 +1976,33 @@ public func startStoreCheck(address: String)throws   {try rustCallWithError(FfiC
  * What the daemon holds and what it is doing. Fails with `NotRunning` when
  * no daemon answers, which is also how to find out whether one is there.
  */
-public func status(address: String)throws  -> DaemonStatus  {
+public func status(daemon: Daemon)throws  -> DaemonStatus  {
     return try  FfiConverterTypeDaemonStatus_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_status(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
 /**
  * The running check, or what the last one found.
  */
-public func storeCheck(address: String)throws  -> StoreCheck  {
+public func storeCheck(daemon: Daemon)throws  -> StoreCheck  {
     return try  FfiConverterTypeStoreCheck_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_store_check(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
 /**
  * Read the likes on Hugging Face now, and bring them in.
  */
-public func syncFavorites(address: String)throws  -> Favorites  {
+public func syncFavorites(daemon: Daemon)throws  -> Favorites  {
     return try  FfiConverterTypeFavorites_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_sync_favorites(
-        FfiConverterString.lower(address),uniffiCallStatus
+        FfiConverterTypeDaemon_lower(daemon),uniffiCallStatus
     )
 })
 }
@@ -1881,11 +2011,11 @@ public func syncFavorites(address: String)throws  -> Favorites  {
  * `paths` limits the removal to the files the owner saw and agreed to.
  * The store keeps everything, so the model can be activated again.
  */
-public func unplace(address: String, repo: String, app: ModelApp, apply: Bool, paths: [String]?)throws  -> UnplacePlan  {
+public func unplace(daemon: Daemon, repo: String, app: ModelApp, apply: Bool, paths: [String]?)throws  -> UnplacePlan  {
     return try  FfiConverterTypeUnplacePlan_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_unplace(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterString.lower(repo),
         FfiConverterTypeModelApp_lower(app),
         FfiConverterBool.lower(apply),
@@ -1897,24 +2027,24 @@ public func unplace(address: String, repo: String, app: ModelApp, apply: Bool, p
  * Change settings in the daemon's config file. The download limits apply
  * at once; the answer says whether the rest needs a restart.
  */
-public func updateSettings(address: String, changes: [SettingChange])throws  -> DaemonSettings  {
+public func updateSettings(daemon: Daemon, changes: [SettingChange])throws  -> DaemonSettings  {
     return try  FfiConverterTypeDaemonSettings_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_update_settings(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterSequenceTypeSettingChange.lower(changes),uniffiCallStatus
     )
 })
 }
 /**
- * Follow the daemon at `address`. Events go to `listener` until the
- * returned subscription is cancelled.
+ * Follow `daemon`. Events go to `listener` until the returned
+ * subscription is cancelled.
  */
-public func subscribe(address: String, listener: EventListener) -> EventSubscription  {
+public func subscribe(daemon: Daemon, listener: EventListener) -> EventSubscription  {
     return try!  FfiConverterTypeEventSubscription_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_dedupd_client_fn_func_subscribe(
-        FfiConverterString.lower(address),
+        FfiConverterTypeDaemon_lower(daemon),
         FfiConverterTypeEventListener_lower(listener),uniffiCallStatus
     )
 })
@@ -1935,130 +2065,130 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_activity() != 9968) {
+    if (uniffi_dedupd_client_checksum_func_activity() != 49482) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_address_is_valid() != 56474) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_apps() != 6439) {
+    if (uniffi_dedupd_client_checksum_func_apps() != 29228) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_archive_model() != 29083) {
+    if (uniffi_dedupd_client_checksum_func_archive_model() != 54974) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_archive_plan() != 36345) {
+    if (uniffi_dedupd_client_checksum_func_archive_plan() != 37678) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_check_upstream() != 35364) {
+    if (uniffi_dedupd_client_checksum_func_check_upstream() != 41903) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_clear_downloads() != 25931) {
+    if (uniffi_dedupd_client_checksum_func_clear_downloads() != 29856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_default_address() != 26255) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_delete_model() != 57749) {
+    if (uniffi_dedupd_client_checksum_func_delete_model() != 46016) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_delete_plan() != 55032) {
+    if (uniffi_dedupd_client_checksum_func_delete_plan() != 8952) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_download() != 1254) {
+    if (uniffi_dedupd_client_checksum_func_download() != 54731) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_download_action() != 45859) {
+    if (uniffi_dedupd_client_checksum_func_download_action() != 44181) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_downloads() != 62493) {
+    if (uniffi_dedupd_client_checksum_func_downloads() != 21499) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_enqueue() != 17010) {
+    if (uniffi_dedupd_client_checksum_func_enqueue() != 34291) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_error_message() != 37688) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_favorites() != 50348) {
+    if (uniffi_dedupd_client_checksum_func_favorites() != 11084) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_forget() != 9779) {
+    if (uniffi_dedupd_client_checksum_func_forget() != 57046) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_gc_apply() != 3648) {
+    if (uniffi_dedupd_client_checksum_func_gc_apply() != 38761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_gc_plan() != 59473) {
+    if (uniffi_dedupd_client_checksum_func_gc_plan() != 48866) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_hub_model() != 26948) {
+    if (uniffi_dedupd_client_checksum_func_hub_model() != 17234) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_locations() != 59743) {
+    if (uniffi_dedupd_client_checksum_func_locations() != 45136) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_log_tail() != 35577) {
+    if (uniffi_dedupd_client_checksum_func_log_tail() != 52259) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_model() != 8282) {
+    if (uniffi_dedupd_client_checksum_func_model() != 10649) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_model_move() != 57724) {
+    if (uniffi_dedupd_client_checksum_func_model_move() != 37745) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_models() != 10648) {
+    if (uniffi_dedupd_client_checksum_func_models() != 9262) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_pull() != 19734) {
+    if (uniffi_dedupd_client_checksum_func_pull() != 36863) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_restart() != 33512) {
+    if (uniffi_dedupd_client_checksum_func_restart() != 15719) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_restore_model() != 35252) {
+    if (uniffi_dedupd_client_checksum_func_restore_model() != 18248) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_restore_plan() != 50123) {
+    if (uniffi_dedupd_client_checksum_func_restore_plan() != 3937) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_scan() != 22202) {
+    if (uniffi_dedupd_client_checksum_func_scan() != 30215) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_search() != 1763) {
+    if (uniffi_dedupd_client_checksum_func_search() != 36713) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_set_archives() != 1060) {
+    if (uniffi_dedupd_client_checksum_func_set_archives() != 61184) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_set_favorite() != 53814) {
+    if (uniffi_dedupd_client_checksum_func_set_favorite() != 44508) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_set_stores() != 39371) {
+    if (uniffi_dedupd_client_checksum_func_set_stores() != 17675) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_settings() != 39721) {
+    if (uniffi_dedupd_client_checksum_func_settings() != 35284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_start_store_check() != 5532) {
+    if (uniffi_dedupd_client_checksum_func_start_store_check() != 41296) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_status() != 22653) {
+    if (uniffi_dedupd_client_checksum_func_status() != 16168) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_store_check() != 7645) {
+    if (uniffi_dedupd_client_checksum_func_store_check() != 54281) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_sync_favorites() != 8080) {
+    if (uniffi_dedupd_client_checksum_func_sync_favorites() != 31055) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_unplace() != 63773) {
+    if (uniffi_dedupd_client_checksum_func_unplace() != 18863) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_update_settings() != 49118) {
+    if (uniffi_dedupd_client_checksum_func_update_settings() != 17596) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_client_checksum_func_subscribe() != 54494) {
+    if (uniffi_dedupd_client_checksum_func_subscribe() != 45705) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_method_eventlistener_on_event() != 441) {
@@ -2068,6 +2198,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_method_eventlistener_on_unreadable() != 53521) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_method_eventlistener_on_refused() != 46938) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_method_eventsubscription_cancel() != 57346) {

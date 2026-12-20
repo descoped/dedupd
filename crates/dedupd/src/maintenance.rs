@@ -101,10 +101,10 @@ pub fn cmd_gc(o: &Opened, offload: bool, apply: bool) -> Result<()> {
         let freed = match crate::daemon_here(o) {
             // The daemon removes exactly what was listed here, as far as
             // it is still removable.
-            Some(address) => {
+            Some(daemon) => {
                 eprintln!("The dedupd daemon is running; it does the work.");
                 let shas = |blobs: &[BlobRow]| blobs.iter().map(|b| b.sha256.clone()).collect();
-                dedupd_client::gc_apply(address, shas(&plan.orphans), shas(&plan.offload))?
+                dedupd_client::gc_apply(daemon, shas(&plan.orphans), shas(&plan.offload))?
                     .freed
                     .unwrap_or(0)
             }
@@ -139,9 +139,9 @@ pub fn cmd_forget(o: &Opened, repo: &str, apply: bool) -> Result<()> {
         return Ok(());
     }
     match crate::daemon_here(o) {
-        Some(address) => {
+        Some(daemon) => {
             eprintln!("The dedupd daemon is running; it does the work.");
-            dedupd_client::forget(address, repo.to_string())?;
+            dedupd_client::forget(daemon, repo.to_string())?;
         }
         None => maintain::forget(&e.db, repo)?,
     }

@@ -11,7 +11,7 @@ struct MenuPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            if daemon.connection == .notRunning || daemon.isOtherBuild {
+            if daemon.connection == .notRunning || daemon.isOtherBuild || daemon.isRefused {
                 notRunning
             } else {
                 // What is downloading, and whatever explains a warning in
@@ -57,7 +57,9 @@ struct MenuPanel: View {
     private var notRunning: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(
-                verbatim: daemon.isOtherBuild
+                verbatim: daemon.isRefused
+                    ? "The daemon at \(daemon.address) does not take this app. \(DaemonStore.refusedWords)"
+                    : daemon.isOtherBuild
                     ? "The daemon at \(daemon.address) is another build of dedupd. Update it on the Daemon screen."
                     : "No dedupd daemon answers at \(daemon.address). Your models are untouched; the apps keep using them."
             )

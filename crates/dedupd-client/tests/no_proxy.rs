@@ -30,7 +30,10 @@ fn a_proxy_in_the_environment_is_not_used_for_the_daemon() {
         String::from_utf8_lossy(&request[..n]).into_owned()
     });
 
-    let answer = dedupd_client::status(address.clone());
+    let answer = dedupd_client::status(dedupd_client::Daemon {
+        address: address.clone(),
+        home: "/nonexistent/dedupd-home".into(),
+    });
 
     // The stand-in daemon was asked directly, in the form a server is asked
     // (a proxy is asked with the whole address on the request line).

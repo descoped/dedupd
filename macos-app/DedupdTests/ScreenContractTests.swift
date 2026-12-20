@@ -35,7 +35,7 @@ enum Recorded {
 /// the app. A change to the control API that the app cannot read fails here.
 @Suite("The app reads what the daemon sends for each screen")
 struct ScreenContractTests {
-    private let client = LiveDaemonClient()
+    private let client = LiveDaemonClient.withoutToken
 
     @Test("Library: the list and one model")
     func library() async throws {

@@ -19,6 +19,9 @@ final class DaemonStore {
         /// A daemon answers, but it is another build of dedupd and the app
         /// cannot read what it says; `reason` says what did not fit.
         case otherBuild(reason: String)
+        /// A daemon answers and does not take this app: the token in its
+        /// home folder was not read, or is not its own.
+        case refused
         case running
     }
 
@@ -129,7 +132,7 @@ final class DaemonStore {
             "square.stack.3d.up"
         case .notRunning:
             "square.stack.3d.up.slash"
-        case .otherBuild:
+        case .otherBuild, .refused:
             "exclamationmark.triangle"
         case .running:
             if needsOwner {
@@ -150,6 +153,18 @@ final class DaemonStore {
         return false
     }
 
+    /// A daemon answers and does not take this app (`Connection.refused`).
+    var isRefused: Bool {
+        connection == .refused
+    }
+
+    /// What to do about a daemon that does not take this app, in a
+    /// sentence: it makes a new token each time it starts.
+    static let refusedWords =
+        "It asks for a token in its home folder, and this app could not read it or it is not the daemon's own. "
+        + "Stop the daemon and start it again on the Daemon screen: it then makes a new one. If the app was started for "
+        + "a daemon on another home folder, name that folder with -daemonHome. Your models are untouched."
+
     /// One line on the daemon's state, for headers and for VoiceOver.
     var summary: String {
         switch connection {
@@ -159,6 +174,8 @@ final class DaemonStore {
             "The daemon is not running"
         case .otherBuild:
             "The daemon is another build of dedupd"
+        case .refused:
+            "The daemon does not take this app"
         case .running:
             status.map { "Running, version \($0.version)" } ?? "Running"
         }
@@ -239,6 +256,12 @@ final class DaemonStore {
             library = nil
         case let .unreadable(reason):
             connection = .otherBuild(reason: reason)
+            downloads = nil
+            checking = false
+            moving = nil
+            library = nil
+        case .refused:
+            connection = .refused
             downloads = nil
             checking = false
             moving = nil

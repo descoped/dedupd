@@ -357,19 +357,14 @@ final class DedupdUITests: XCTestCase {
     /// The real thing: the app, the Rust client and a running daemon. Skipped
     /// unless a daemon's address is given, because it downloads a model:
     ///
-    ///     just app-live 127.0.0.1:8643
+    ///     just app-live 127.0.0.1:8643 /path/to/scratch-home
     ///
-    /// Point it at a daemon with a scratch home, not at the real one.
+    /// Point it at a daemon with a scratch home, not at the real one. The
+    /// home is given too: the daemon asks for the token in its folder.
     func testLiveDaemonDownloadsAModel() throws {
-        let environment = ProcessInfo.processInfo.environment
-        let address = (environment["DEDUPD_LIVE_ADDRESS"] ?? "").trimmingCharacters(in: .whitespaces)
-        try XCTSkipIf(address.isEmpty, "set DEDUPD_LIVE_ADDRESS to run against a daemon")
-        let model = environment["DEDUPD_LIVE_MODEL"] ?? "bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M"
-        let parts = model.split(separator: ":").map(String.init)
-        let repository = try XCTUnwrap(parts.first, "DEDUPD_LIVE_MODEL is empty")
-        let variant = parts.count > 1 ? parts[1] : "all files"
-
-        let window = launch(arguments: ["-mainWindow", "YES", "-daemonAddress", address, "-pane", "discover"])
+        let live = try LiveDaemonSettings.fromEnvironment()
+        let (address, repository, variant, model) = (live.address, live.repository, live.variant, live.model)
+        let window = launch(arguments: live.launchArguments)
         XCTAssertTrue(
             element("sidebar-status", in: window).label.contains("Running, version"),
             "the daemon at \(address) answers"

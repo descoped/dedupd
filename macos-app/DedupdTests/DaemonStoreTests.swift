@@ -42,6 +42,23 @@ struct DaemonStoreTests {
         #expect(daemon.summary == "The daemon is not running")
     }
 
+    @Test("A daemon that does not take this app is told apart from one that is away")
+    func refused() async {
+        let daemon = makeDaemon()
+        await daemon.receive(.event(event([job(1, .downloading, done: 40_000_000)])))
+        await daemon.receive(.refused)
+        #expect(daemon.connection == .refused)
+        #expect(daemon.isRefused)
+        #expect(!daemon.isOtherBuild)
+        #expect(!daemon.isRunning)
+        #expect(daemon.jobs.isEmpty)
+        #expect(daemon.summary == "The daemon does not take this app")
+        #expect(daemon.menuBarSymbol == "exclamationmark.triangle")
+        // Once it takes the app, its lines are read again.
+        await daemon.receive(.event(event([])))
+        #expect(daemon.isRunning)
+    }
+
     @Test("A daemon of another build is told apart from one that is away, until a line can be read")
     func otherBuild() async {
         let daemon = makeDaemon()

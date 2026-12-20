@@ -73,6 +73,10 @@ private struct DaemonStateCard: View {
                 )
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            } else if daemon.isRefused {
+                Text(verbatim: "A daemon answers at \(daemon.address), but \(DaemonStore.refusedWords)")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if daemon.connection == .notRunning {
                 Text(
                     verbatim: "No daemon answers at \(daemon.address). Your models are untouched and the apps keep using them; "

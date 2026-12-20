@@ -2,6 +2,7 @@
 //! registry API on one port, answered from the store and the archive, with
 //! everything else passed through to Hugging Face.
 
+pub mod access;
 mod answer;
 mod control;
 pub mod daemon;
@@ -13,6 +14,7 @@ mod moves;
 mod proxy;
 mod registry;
 
+use anyhow::Context;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -87,6 +89,8 @@ pub struct Server {
     unlooked: Mutex<HashMap<String, Instant>>,
     /// Seconds since the epoch when this daemon started.
     pub started_at: i64,
+    /// What a caller of `/dedupd/v1` must send; made when the daemon starts.
+    pub caller: access::CallerToken,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
     pub shutdown: CancellationToken,
     /// Set when the daemon was asked to start again after stopping.
@@ -110,11 +114,14 @@ impl Server {
         // archive disk.
         engine.store.clear_leftovers();
         dedupd_core::ollama_mlx::clear_leftovers(&engine.dirs);
+        let caller = access::CallerToken::issue(&home)
+            .context("making the token that callers of the control API send")?;
         let queue = Queue::open(engine.clone())?;
         let server = Arc::new(Self {
             engine,
             config,
             home,
+            caller,
             refs: Default::default(),
             assemblies: Default::default(),
             queue,
@@ -460,6 +467,51 @@ pub(crate) fn json(status: StatusCode, value: &serde_json::Value) -> Response {
 
 async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
     let (parts, body) = req.into_parts();
+    let host = parts
+        .headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or(server.config.listen())
+        .to_string();
+
+    // These checks come before the body is read, so a caller that is turned
+    // away does not make the daemon buffer up to `BODY_LIMIT`.
+    //
+    // A web page must not be able to use the daemon, on any route. Browsers
+    // send Origin on cross-site requests, and no real client does. A page
+    // that points its own name at this Mac sends none, but it names itself
+    // in Host; real clients address the daemon by a loopback name.
+    if parts.headers.contains_key(header::ORIGIN) {
+        return plain(StatusCode::FORBIDDEN, "dedupd is not for web pages");
+    }
+    if !addressed_to_us(&host, server.config.listen()) {
+        return plain(
+            StatusCode::MISDIRECTED_REQUEST,
+            "dedupd answers only under its own address",
+        );
+    }
+    // The control API changes settings, removes files and uses the owner's
+    // token on the provider, so it is for callers that can read the token
+    // file in dedupd's home. The Hub and registry routes are for the apps,
+    // which cannot send one.
+    let is_control = parts
+        .uri
+        .path()
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .take(2)
+        .eq(["dedupd", "v1"]);
+    let sent = parts
+        .headers
+        .get(CALLER_HEADER)
+        .and_then(|v| v.to_str().ok());
+    if is_control && !server.caller.accepts(sent) {
+        return plain(
+            StatusCode::UNAUTHORIZED,
+            "the control API asks for the token in dedupd's home folder; none was sent, or it is not this daemon's",
+        );
+    }
+
     let body = match axum::body::to_bytes(body, BODY_LIMIT).await {
         Ok(b) => b,
         Err(e) => {
@@ -482,12 +534,6 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
             };
         }
     };
-    let host = parts
-        .headers
-        .get(header::HOST)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or(server.config.listen())
-        .to_string();
     let call = Call {
         method: parts.method,
         path: parts.uri.path().to_string(),
@@ -496,20 +542,6 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
         headers: parts.headers,
         body,
     };
-
-    // A web page must not be able to use the daemon, on any route. Browsers
-    // send Origin on cross-site requests, and no real client does. A page
-    // that points its own name at this Mac sends none, but it names itself
-    // in Host; real clients address the daemon by a loopback name.
-    if call.header(header::ORIGIN).is_some() {
-        return plain(StatusCode::FORBIDDEN, "dedupd is not for web pages");
-    }
-    if !addressed_to_us(&host, server.config.listen()) {
-        return plain(
-            StatusCode::MISDIRECTED_REQUEST,
-            "dedupd answers only under its own address",
-        );
-    }
 
     let segments: Vec<&str> = call.path.split('/').filter(|s| !s.is_empty()).collect();
     // The path becomes an address on the provider, where `..` would climb
@@ -539,6 +571,10 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
         _ => proxy::pass_through_as_client(&server, &call).await,
     }
 }
+
+/// The header that carries a caller's token.
+const CALLER_HEADER: header::HeaderName =
+    header::HeaderName::from_static(dedupd_api::access::HEADER);
 
 /// The longest request body that is read. Every body is read whole before
 /// it is passed on, so an upload larger than this cannot go through dedupd.

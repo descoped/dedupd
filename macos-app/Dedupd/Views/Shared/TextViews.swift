@@ -104,6 +104,17 @@ struct DaemonAwayView: View {
         if daemon.connection == .connecting {
             ProgressView("Looking for the daemon…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if daemon.isRefused {
+            ContentUnavailableView {
+                Label("The daemon does not take this app", systemImage: "lock.trianglebadge.exclamationmark")
+            } description: {
+                Text(verbatim: "The daemon at \(daemon.address) answers, but \(DaemonStore.refusedWords)")
+            } actions: {
+                Button("Go to the Daemon Screen") {
+                    navigation.pane = .daemon
+                }
+                .accessibilityIdentifier("go-to-daemon")
+            }
         } else if case let .otherBuild(reason) = daemon.connection {
             ContentUnavailableView {
                 Label("The daemon is another build", systemImage: "exclamationmark.triangle")
