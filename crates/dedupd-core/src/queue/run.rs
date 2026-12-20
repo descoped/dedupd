@@ -10,6 +10,7 @@ use crate::now;
 use crate::pull::preflight::Forbidden;
 use crate::pull::{self, Plan, PullRequest};
 use dedupd_api::app::App;
+use dedupd_api::audit::ScannerState;
 use dedupd_api::jobs::{JobKind, JobState, PullResult};
 use std::sync::Arc;
 use std::time::Duration;
@@ -147,6 +148,24 @@ impl Queue {
     /// now waits for the owner.
     async fn audited(&self, job: &Arc<Job>, req: &PullRequest, plan: &Plan, look: Look) -> bool {
         let consent = job.record().consent.clone();
+        // The job says what it is doing: a scan of a large file, or the wait
+        // for newer signatures, takes a while, and the job is neither
+        // downloading nor done meanwhile.
+        let scanner = self.engine.scanner.clone();
+        let scanning = tokio::task::spawn_blocking(move || {
+            matches!(
+                scanner.info().state,
+                ScannerState::Ready | ScannerState::Stale | ScannerState::Idle
+            )
+        })
+        .await
+        .unwrap_or(false);
+        // Only when a file that can hold code is among those downloaded does the scanner have anything to do.
+        let scanning = scanning && plan.entries.iter().any(|e| crate::scan::wants(&e.path));
+        let words = crate::audit::words::checking(matches!(look, Look::After), scanning);
+        if !self.set(job, JobState::Checking, Some(words)) {
+            return false;
+        }
         match pull::preflight::check_with(&self.engine, req, plan, consent.as_deref()).await {
             Ok(checked) => {
                 self.keep_check(job, look, checked.check);

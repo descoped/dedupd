@@ -85,6 +85,17 @@ pub fn stopped(findings: &[Finding]) -> String {
     )
 }
 
+/// What the job says while a safety check runs: which look it is, and what
+/// it covers. `scanning`: the virus scanner is set up and takes part in the
+/// look after the download.
+pub fn checking(after_download: bool, scanning: bool) -> String {
+    match (after_download, scanning) {
+        (false, _) => "Looking at the file names, the layout of the files and the chat templates before the download".into(),
+        (true, true) => "Checking the stored files: their layout and, with the virus scanner, the files that can hold code".into(),
+        (true, false) => "Looking at the stored files again".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -25,7 +25,7 @@ struct JobOutcomeTests {
             state: .done,
             notTakenBy: [.ollama: refusal]
         )
-        #expect(none.statusText == "Not activated in Ollama: \(refusal)")
+        #expect(none.statusText == "Not activated in Ollama: \(refusal) · checked: no findings")
 
         // Two apps, each with its own reason.
         let two = FixtureData.job(

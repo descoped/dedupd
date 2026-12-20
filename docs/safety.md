@@ -47,6 +47,14 @@ The second is after the files are stored and before any app gets the model, when
 one, can see the code files. The job keeps what each look covered and the app shows both in the **Safety check**
 section of a download: the stage, how many files were judged, how many findings, and what was asked of others.
 
+While a look runs, the job is in the state **Checking** and its line says which look it is: "Looking at the file names,
+the layout of the files and the chat templates before the download", then, after the download, "Checking the stored
+files: their layout and, with the virus scanner, the files that can hold code" (or "Looking at the stored files again"
+when there is no scanner). A large file or the wait for newer signatures can make that take a while, and the job can
+be paused or cancelled meanwhile. A finished job ends its line with how the check came out: "checked: no findings",
+"checked with the virus scanner: no findings", or "checked: 2 findings to read". That is what the look covered and found,
+never a statement that the model is safe. A job the check refused stops with the reason instead.
+
 dedupd also asks Hugging Face for its own scan result of the revision (`securityRepoStatus`, one more request to the
 Hub, not made offline) and respects it: a file of this download that Hugging Face lists with a virus or as unsafe is a
 forbidden finding, and a file it lists with an issue of another kind is a caution. A file Hugging Face lists that this
@@ -69,7 +77,11 @@ warning-triangle button (its tooltip says Download Anyway…; the job's right-cl
 menu bar panel does not offer it. Three steps stand between a click and the download, and none of
 them can be passed by a key press:
 
-1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous".
+1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous". Each finding
+   has its sentence (which file, and what is wrong with it), who found it (dedupd's own look before anything was run,
+   Hugging Face's scan of the revision, or the virus scanner on this Mac with the name it gave the file) and what that
+   kind of thing could do to the Mac. The last line describes the kind of danger, not what this file does: a finding
+   is a reason for caution, not proof of an attack.
 2. A second sheet asks for the model's name and for a sentence ("I accept the risk of contaminating this Mac") to be
    typed exactly, in two fields.
 3. The system asks for Touch ID or the login password. This is not `sudo` and needs no administrator rights.

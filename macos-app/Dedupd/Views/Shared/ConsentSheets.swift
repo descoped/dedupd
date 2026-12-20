@@ -69,7 +69,16 @@ private struct ConsentReviewSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(request.findings.enumerated()), id: \.offset) { _, finding in
                     Label {
-                        Text(verbatim: finding.words)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: finding.words)
+                            Text(verbatim: finding.foundBy)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: finding.risk)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: finding.symbol).foregroundStyle(finding.tint)
                     }

@@ -8350,6 +8350,12 @@ public enum JobState: Equatable, Hashable, CaseIterable {
     
     case queued
     case resolving
+    /**
+     * The safety check: before the download (names, layouts and chat
+     * templates), and after it (the same, and the virus scanner on the
+     * stored files).
+     */
+    case checking
     case downloading
     case verifying
     case placing
@@ -8396,23 +8402,25 @@ public struct FfiConverterTypeJobState: FfiConverterRustBuffer {
         
         case 2: return .resolving
         
-        case 3: return .downloading
+        case 3: return .checking
         
-        case 4: return .verifying
+        case 4: return .downloading
         
-        case 5: return .placing
+        case 5: return .verifying
         
-        case 6: return .done
+        case 6: return .placing
         
-        case 7: return .paused
+        case 7: return .done
         
-        case 8: return .waitingServer
+        case 8: return .paused
         
-        case 9: return .waitingNetwork
+        case 9: return .waitingServer
         
-        case 10: return .needsAttention
+        case 10: return .waitingNetwork
         
-        case 11: return .cancelled
+        case 11: return .needsAttention
+        
+        case 12: return .cancelled
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8430,40 +8438,44 @@ public struct FfiConverterTypeJobState: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .downloading:
+        case .checking:
             writeInt(&buf, Int32(3))
         
         
-        case .verifying:
+        case .downloading:
             writeInt(&buf, Int32(4))
         
         
-        case .placing:
+        case .verifying:
             writeInt(&buf, Int32(5))
         
         
-        case .done:
+        case .placing:
             writeInt(&buf, Int32(6))
         
         
-        case .paused:
+        case .done:
             writeInt(&buf, Int32(7))
         
         
-        case .waitingServer:
+        case .paused:
             writeInt(&buf, Int32(8))
         
         
-        case .waitingNetwork:
+        case .waitingServer:
             writeInt(&buf, Int32(9))
         
         
-        case .needsAttention:
+        case .waitingNetwork:
             writeInt(&buf, Int32(10))
         
         
-        case .cancelled:
+        case .needsAttention:
             writeInt(&buf, Int32(11))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(12))
         
         }
     }

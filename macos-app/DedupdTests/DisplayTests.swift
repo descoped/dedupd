@@ -70,7 +70,7 @@ struct DisplayTests {
         let done = job(2, .done)
         #expect(done.fraction == 1)
         #expect(done.progressText == "100.00 MB")
-        #expect(done.statusText == "Activated in Bionic and Ollama")
+        #expect(done.statusText == "Activated in Bionic and Ollama · checked: no findings")
 
         var unsized = job(3, .resolving)
         unsized.bytesTotal = 0
@@ -80,7 +80,7 @@ struct DisplayTests {
         var storeOnly = job(4, .done)
         storeOnly.apps = []
         #expect(storeOnly.appList == "the store only")
-        #expect(storeOnly.statusText == "In the store only")
+        #expect(storeOnly.statusText == "In the store only · checked: no findings")
     }
 
     @Test("An archived model says so, and where its files are")

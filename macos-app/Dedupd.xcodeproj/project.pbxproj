@@ -114,6 +114,7 @@
 		CDA4CC5DBC16EED43287699D /* FixtureServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C91A87A4646E2134F103BFB /* FixtureServer.swift */; };
 		CF61A5B7B2462BEDD9A5F9DE /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80C2447C5E4050B482849954 /* AppSettings.swift */; };
 		D08B25FD04A0E403358263E7 /* SettingsDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AB78835F45F2AD9EB20CAB7 /* SettingsDraft.swift */; };
+		D12D97CDC9AC012AC908E81D /* CheckingDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9902626608AA5D45FE6BEDBA /* CheckingDisplayTests.swift */; };
 		D50840F5A2BF6BE92A2E9413 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2428FD9F55E79D7FA4EAC935 /* DiscoverView.swift */; };
 		D592A3B32528770A87981A61 /* StorageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 562B7D9FB7AE35DB3C4E6C75 /* StorageStore.swift */; };
 		D6423611BAAFF17143538EB1 /* StoresCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A91D7D2A0B9E6F57055A8E /* StoresCard.swift */; };
@@ -256,6 +257,7 @@
 		942965A9DC3D46A3BE8DB6EA /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
 		945B138200E7E5D800191E09 /* StorageCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageCards.swift; sourceTree = "<group>"; };
 		96A91D7D2A0B9E6F57055A8E /* StoresCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoresCard.swift; sourceTree = "<group>"; };
+		9902626608AA5D45FE6BEDBA /* CheckingDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckingDisplayTests.swift; sourceTree = "<group>"; };
 		9A5514AD825D1F5D2AE9C649 /* FixtureDaemonClient+Queue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FixtureDaemonClient+Queue.swift"; sourceTree = "<group>"; };
 		9A7876623E8ED3978D1523B7 /* FixtureData+Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FixtureData+Stores.swift"; sourceTree = "<group>"; };
 		9B6FA8A21318F6E14F521B40 /* FavoritesList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesList.swift; sourceTree = "<group>"; };
@@ -503,6 +505,7 @@
 				F3D5FC6ED10147AAC2AC8B02 /* AppSettingsTests.swift */,
 				6BCED76434D6586E71734E3C /* ArchiveStoreTests.swift */,
 				6D0B83263644996DDF22EDAD /* ByteFormatTests.swift */,
+				9902626608AA5D45FE6BEDBA /* CheckingDisplayTests.swift */,
 				485343F149130DDDE1FFD3D4 /* ContractTests.swift */,
 				C762101D553FCD327F8986B9 /* DaemonStoreTests.swift */,
 				4070E9EE36A2CB759E66A166 /* DisplayTests.swift */,
@@ -931,6 +934,7 @@
 				09A82F26B3E014B9A9EBAD47 /* AppSettingsTests.swift in Sources */,
 				ED9AF86BE96964139DCB6453 /* ArchiveStoreTests.swift in Sources */,
 				449528589E2D233EDBD70AB5 /* ByteFormatTests.swift in Sources */,
+				D12D97CDC9AC012AC908E81D /* CheckingDisplayTests.swift in Sources */,
 				A0B0AFB37DF1534E16D19012 /* ContractTests.swift in Sources */,
 				F4C81C84750436332D54C304 /* DaemonStoreTests.swift in Sources */,
 				72AE3DC29EEF642ABC85BF78 /* DisplayTests.swift in Sources */,

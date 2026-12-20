@@ -378,6 +378,7 @@ extension FixtureData {
         switch state {
         case .queued: "queued"
         case .resolving: "resolving"
+        case .checking: "checking"
         case .downloading: "downloading"
         case .verifying: "verifying"
         case .placing: "placing"
