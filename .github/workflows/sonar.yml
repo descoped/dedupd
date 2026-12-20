@@ -34,6 +34,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       rust: ${{ steps.pick.outputs.rust }}
       macos: ${{ steps.pick.outputs.macos }}
@@ -42,6 +43,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
           PR: ${{ github.event.pull_request.number }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
@@ -50,7 +52,18 @@ jobs:
           both() { echo "rust=true" >> "$GITHUB_OUTPUT"; echo "macos=true" >> "$GITHUB_OUTPUT"; }
           case "$EVENT" in
             pull_request)
-              files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename') ;;
+              files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
+              # A further push to a pull request whose last run passed is judged by what that push changed, so a
+              # note or a documentation fix does not run the six-minute Mac half again for code that has been
+              # through it. When the last run failed or was cancelled, or the earlier commit is gone (a rebase),
+              # the whole pull request counts as before.
+              if [ "$ACTION" = synchronize ] && [ -n "$BEFORE" ]; then
+                last=$(gh run list --workflow sonar.yml --commit "$BEFORE" --json conclusion --jq '.[0].conclusion' 2>/dev/null || true)
+                since=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename' 2>/dev/null || true)
+                if [ "$last" = success ] && [ -n "$since" ] && [ "$(wc -l <<< "$since")" -lt 300 ]; then
+                  files=$since
+                fi
+              fi ;;
             push)
               if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
                 both; exit 0
