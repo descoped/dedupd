@@ -8,6 +8,7 @@ pub mod events;
 
 use dedupd_api::activity::{ActivityEntry, ActivityList};
 use dedupd_api::app::{App, AppList};
+use dedupd_api::consent::{ConsentGiven, ConsentRequest, EnrollKey, OverrideKey};
 use dedupd_api::daemon::{
     ArchiveEntry, ArchivesBody, DEFAULT_ADDRESS, DaemonSettings, DaemonStatus, Failure, LogTail,
     ScanResult, SettingChange, Started, StoreCheck, StoresBody,
@@ -611,6 +612,41 @@ pub fn set_stores(
 #[uniffi::export]
 pub fn log_tail(daemon: Daemon, lines: u32) -> Result<LogTail, ClientError> {
     get(&daemon, &format!("log?lines={lines}"), QUICK)
+}
+
+/// The key the daemon holds for checking the owner's agreement to a model
+/// the safety check forbids, if one is enrolled.
+#[uniffi::export]
+pub fn override_key(daemon: Daemon) -> Result<OverrideKey, ClientError> {
+    get(&daemon, "override/key", QUICK)
+}
+
+/// Enroll the owner's public key, or replace the enrolled one with a key
+/// that the old one signed for (`EnrollKey::signature`).
+#[uniffi::export]
+pub fn enroll_override_key(daemon: Daemon, key: EnrollKey) -> Result<OverrideKey, ClientError> {
+    let request = daemon.sign(agent(Some(QUICK)).put(url(&daemon, "override/key")?));
+    finish(&daemon, request.send_json(&key))
+}
+
+/// What the owner must sign to let download `id`, which the safety check
+/// stopped, go on. Fails with `Failed` when no key is enrolled or the job
+/// is not waiting on the check.
+#[uniffi::export]
+pub fn consent_request(daemon: Daemon, id: i64) -> Result<ConsentRequest, ClientError> {
+    post(
+        &daemon,
+        &format!("downloads/{id}/override/request"),
+        &serde_json::json!({}),
+        QUICK,
+    )
+}
+
+/// Give the owner's signature of a [`ConsentRequest`]'s message. The
+/// daemon checks it against the enrolled key before the job goes on.
+#[uniffi::export]
+pub fn consent_give(daemon: Daemon, id: i64, given: ConsentGiven) -> Result<(), ClientError> {
+    post::<JobRef>(&daemon, &format!("downloads/{id}/override"), &given, QUICK).map(|_| ())
 }
 
 /// Have the daemon stop and start again, which makes it read its settings.

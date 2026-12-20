@@ -1356,6 +1356,180 @@ public func FfiConverterTypeBudget_lower(_ value: Budget) -> RustBuffer {
 
 
 /**
+ * The owner's signature of a [`ConsentRequest`]'s message.
+ */
+public struct ConsentGiven: Equatable, Hashable {
+    public var id: String
+    /**
+     * Hexadecimal of an ASN.1 DER ECDSA signature over the SHA-256 of the
+     * message.
+     */
+    public var signature: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, 
+        /**
+         * Hexadecimal of an ASN.1 DER ECDSA signature over the SHA-256 of the
+         * message.
+         */signature: String) {
+        self.id = id
+        self.signature = signature
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ConsentGiven: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConsentGiven: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConsentGiven {
+        return
+            try ConsentGiven(
+                id: FfiConverterString.read(from: &buf), 
+                signature: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ConsentGiven, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.signature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConsentGiven_lift(_ buf: RustBuffer) throws -> ConsentGiven {
+    return try FfiConverterTypeConsentGiven.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConsentGiven_lower(_ value: ConsentGiven) -> RustBuffer {
+    return FfiConverterTypeConsentGiven.lower(value)
+}
+
+
+/**
+ * What the daemon asks the owner to sign to let one job go on.
+ */
+public struct ConsentRequest: Equatable, Hashable {
+    /**
+     * Names this request when the signature is returned.
+     */
+    public var id: String
+    /**
+     * The text to sign, as it is. It names the action, the job, the model,
+     * its commit, a digest of the findings and when the request runs out.
+     */
+    public var message: String
+    /**
+     * `download` (the model is stored and put into no app) or `activation`.
+     */
+    public var action: String
+    public var repo: String
+    public var commit: String
+    /**
+     * The findings the signature is for, in the order the job holds them.
+     */
+    public var findings: [Finding]
+    /**
+     * Seconds since the epoch.
+     */
+    public var expiresAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Names this request when the signature is returned.
+         */id: String, 
+        /**
+         * The text to sign, as it is. It names the action, the job, the model,
+         * its commit, a digest of the findings and when the request runs out.
+         */message: String, 
+        /**
+         * `download` (the model is stored and put into no app) or `activation`.
+         */action: String, repo: String, commit: String, 
+        /**
+         * The findings the signature is for, in the order the job holds them.
+         */findings: [Finding], 
+        /**
+         * Seconds since the epoch.
+         */expiresAt: Int64) {
+        self.id = id
+        self.message = message
+        self.action = action
+        self.repo = repo
+        self.commit = commit
+        self.findings = findings
+        self.expiresAt = expiresAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ConsentRequest: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConsentRequest: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConsentRequest {
+        return
+            try ConsentRequest(
+                id: FfiConverterString.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf), 
+                action: FfiConverterString.read(from: &buf), 
+                repo: FfiConverterString.read(from: &buf), 
+                commit: FfiConverterString.read(from: &buf), 
+                findings: FfiConverterSequenceTypeFinding.read(from: &buf), 
+                expiresAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ConsentRequest, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+        FfiConverterString.write(value.action, into: &buf)
+        FfiConverterString.write(value.repo, into: &buf)
+        FfiConverterString.write(value.commit, into: &buf)
+        FfiConverterSequenceTypeFinding.write(value.findings, into: &buf)
+        FfiConverterInt64.write(value.expiresAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConsentRequest_lift(_ buf: RustBuffer) throws -> ConsentRequest {
+    return try FfiConverterTypeConsentRequest.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConsentRequest_lower(_ value: ConsentRequest) -> RustBuffer {
+    return FfiConverterTypeConsentRequest.lower(value)
+}
+
+
+/**
  * One line of the daemon's event stream: everything that changes often.
  */
 public struct DaemonEvent: Equatable, Hashable {
@@ -2292,6 +2466,65 @@ public func FfiConverterTypeEnqueued_lower(_ value: Enqueued) -> RustBuffer {
 
 
 /**
+ * A key to enroll. The first one needs nothing more. To replace one that
+ * is enrolled, `signature` is the old key's (hexadecimal, ASN.1 DER) of
+ * `dedupd-override-key-v1`, a line break and the new public key.
+ */
+public struct EnrollKey: Equatable, Hashable {
+    public var publicKey: String
+    public var signature: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(publicKey: String, signature: String?) {
+        self.publicKey = publicKey
+        self.signature = signature
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EnrollKey: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEnrollKey: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EnrollKey {
+        return
+            try EnrollKey(
+                publicKey: FfiConverterString.read(from: &buf), 
+                signature: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EnrollKey, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.publicKey, into: &buf)
+        FfiConverterOptionString.write(value.signature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnrollKey_lift(_ buf: RustBuffer) throws -> EnrollKey {
+    return try FfiConverterTypeEnrollKey.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnrollKey_lower(_ value: EnrollKey) -> RustBuffer {
+    return FfiConverterTypeEnrollKey.lower(value)
+}
+
+
+/**
  * One favorite model.
  */
 public struct Favorite: Equatable, Hashable {
@@ -3051,6 +3284,17 @@ public struct Job: Equatable, Hashable {
      */
     public var findings: [Finding]
     /**
+     * The safety check stopped this job and the owner may agree to it in
+     * the app (`consent`): it waits, has a forbidden finding and has not
+     * been agreed to yet.
+     */
+    public var overridable: Bool
+    /**
+     * The owner agreed, with the key in the Secure Enclave, that this job
+     * goes on despite its findings.
+     */
+    public var overridden: Bool
+    /**
      * What the owner can do to it now.
      */
     public var actions: [JobAction]
@@ -3095,6 +3339,15 @@ public struct Job: Equatable, Hashable {
          * that was stopped before downloading waits for the owner.
          */findings: [Finding], 
         /**
+         * The safety check stopped this job and the owner may agree to it in
+         * the app (`consent`): it waits, has a forbidden finding and has not
+         * been agreed to yet.
+         */overridable: Bool, 
+        /**
+         * The owner agreed, with the key in the Secure Enclave, that this job
+         * goes on despite its findings.
+         */overridden: Bool, 
+        /**
          * What the owner can do to it now.
          */actions: [JobAction], 
         /**
@@ -3122,6 +3375,8 @@ public struct Job: Equatable, Hashable {
         self.notActivated = notActivated
         self.notes = notes
         self.findings = findings
+        self.overridable = overridable
+        self.overridden = overridden
         self.actions = actions
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -3166,6 +3421,8 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
                 notActivated: FfiConverterSequenceTypeNotActivated.read(from: &buf), 
                 notes: FfiConverterSequenceString.read(from: &buf), 
                 findings: FfiConverterSequenceTypeFinding.read(from: &buf), 
+                overridable: FfiConverterBool.read(from: &buf), 
+                overridden: FfiConverterBool.read(from: &buf), 
                 actions: FfiConverterSequenceTypeJobAction.read(from: &buf), 
                 createdAt: FfiConverterInt64.read(from: &buf), 
                 updatedAt: FfiConverterInt64.read(from: &buf), 
@@ -3196,6 +3453,8 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
         FfiConverterSequenceTypeNotActivated.write(value.notActivated, into: &buf)
         FfiConverterSequenceString.write(value.notes, into: &buf)
         FfiConverterSequenceTypeFinding.write(value.findings, into: &buf)
+        FfiConverterBool.write(value.overridable, into: &buf)
+        FfiConverterBool.write(value.overridden, into: &buf)
         FfiConverterSequenceTypeJobAction.write(value.actions, into: &buf)
         FfiConverterInt64.write(value.createdAt, into: &buf)
         FfiConverterInt64.write(value.updatedAt, into: &buf)
@@ -4619,6 +4878,87 @@ public func FfiConverterTypeNotActivated_lift(_ buf: RustBuffer) throws -> NotAc
 #endif
 public func FfiConverterTypeNotActivated_lower(_ value: NotActivated) -> RustBuffer {
     return FfiConverterTypeNotActivated.lower(value)
+}
+
+
+/**
+ * The key the daemon holds for checking a consent.
+ */
+public struct OverrideKey: Equatable, Hashable {
+    /**
+     * Whether a key is enrolled.
+     */
+    public var enrolled: Bool
+    /**
+     * The public key, as the hexadecimal of its 65-byte uncompressed point;
+     * empty when none is enrolled.
+     */
+    public var publicKey: String
+    /**
+     * Seconds since the epoch; 0 when none is enrolled.
+     */
+    public var enrolledAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Whether a key is enrolled.
+         */enrolled: Bool, 
+        /**
+         * The public key, as the hexadecimal of its 65-byte uncompressed point;
+         * empty when none is enrolled.
+         */publicKey: String, 
+        /**
+         * Seconds since the epoch; 0 when none is enrolled.
+         */enrolledAt: Int64) {
+        self.enrolled = enrolled
+        self.publicKey = publicKey
+        self.enrolledAt = enrolledAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OverrideKey: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverrideKey: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OverrideKey {
+        return
+            try OverrideKey(
+                enrolled: FfiConverterBool.read(from: &buf), 
+                publicKey: FfiConverterString.read(from: &buf), 
+                enrolledAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OverrideKey, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.enrolled, into: &buf)
+        FfiConverterString.write(value.publicKey, into: &buf)
+        FfiConverterInt64.write(value.enrolledAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverrideKey_lift(_ buf: RustBuffer) throws -> OverrideKey {
+    return try FfiConverterTypeOverrideKey.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverrideKey_lower(_ value: OverrideKey) -> RustBuffer {
+    return FfiConverterTypeOverrideKey.lower(value)
 }
 
 
@@ -6673,6 +7013,11 @@ public enum ActivityAction: Equatable, Hashable, CaseIterable {
      * was downloaded (its signatures had not known it then).
      */
     case scan
+    /**
+     * The owner's key was enrolled or replaced, or the owner agreed that a
+     * model the safety check forbids goes on.
+     */
+    case override
 
 
 
@@ -6706,6 +7051,8 @@ public struct FfiConverterTypeActivityAction: FfiConverterRustBuffer {
         
         case 6: return .scan
         
+        case 7: return .override
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -6736,6 +7083,10 @@ public struct FfiConverterTypeActivityAction: FfiConverterRustBuffer {
         
         case .scan:
             writeInt(&buf, Int32(6))
+        
+        
+        case .override:
+            writeInt(&buf, Int32(7))
         
         }
     }

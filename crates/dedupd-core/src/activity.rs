@@ -62,6 +62,27 @@ pub fn malware_found(scanner: &str, file: &str, name: &str) -> String {
     )
 }
 
+/// The owner's key for agreeing to what the safety check forbids was
+/// enrolled (or replaced), in the history of no model.
+pub fn override_key(replaced: bool) -> String {
+    if replaced {
+        "The key for agreeing to what the safety check forbids was replaced".to_string()
+    } else {
+        "A key for agreeing to what the safety check forbids was enrolled".to_string()
+    }
+}
+
+/// The owner agreed, with the key and the system's authentication, that a
+/// job goes on despite what the safety check found.
+pub fn consented(action: &str, findings: &str) -> String {
+    match action {
+        "activation" => format!("Agreed to activate it despite the safety check: {findings}"),
+        _ => format!(
+            "Agreed to download it despite the safety check, to be stored and put into no app: {findings}"
+        ),
+    }
+}
+
 /// The sentence for a model taken out of `app`.
 pub fn deactivated(app: App) -> String {
     format!("Deactivated in {}", app.title())

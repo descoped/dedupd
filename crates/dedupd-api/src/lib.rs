@@ -50,6 +50,7 @@ pub mod access;
 pub mod activity;
 pub mod app;
 pub mod audit;
+pub mod consent;
 pub mod daemon;
 pub mod favorites;
 pub mod hub;

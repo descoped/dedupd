@@ -57,6 +57,12 @@ pub struct JobRecord {
     /// What the audit of the files found. Older builds kept none.
     #[serde(default)]
     pub findings: Vec<dedupd_api::audit::Finding>,
+    /// The owner agreed, with a signature, that the job goes on despite
+    /// its forbidden findings: the digest (`consent::digest`) of the
+    /// findings that were signed for. Findings other than those still stop
+    /// the job.
+    #[serde(default)]
+    pub consent: Option<String>,
     /// What the pull did, once it is done.
     pub outcome: Option<PullResult>,
     pub created_at: i64,
@@ -146,14 +152,24 @@ impl JobRecord {
     /// What the owner is offered. A job the audit stopped is not offered
     /// Try Again: it would be refused the same way.
     fn actions(&self) -> Vec<dedupd_api::jobs::JobAction> {
-        let refused =
-            dedupd_api::audit::worst(&self.findings) == Some(dedupd_api::audit::Level::Forbidden);
+        // A job the owner agreed to is not refused for its findings.
+        let refused = self.consent.is_none()
+            && dedupd_api::audit::worst(&self.findings)
+                == Some(dedupd_api::audit::Level::Forbidden);
         self.state
             .actions()
             .iter()
             .copied()
             .filter(|a| !(refused && *a == dedupd_api::jobs::JobAction::Retry))
             .collect()
+    }
+
+    /// The owner may agree to this job in the app: it waits, the safety
+    /// check forbids it and no consent has been given.
+    pub fn overridable(&self) -> bool {
+        self.state == JobState::NeedsAttention
+            && self.consent.is_none()
+            && dedupd_api::audit::worst(&self.findings) == Some(dedupd_api::audit::Level::Forbidden)
     }
 
     pub fn summary(&self) -> JobSummary {
@@ -185,6 +201,8 @@ impl JobRecord {
             not_activated: self.not_activated(),
             notes: self.notes(),
             findings: self.findings.clone(),
+            overridable: self.overridable(),
+            overridden: self.consent.is_some(),
             actions: self.actions(),
             created_at: self.created_at,
             updated_at: self.updated_at,

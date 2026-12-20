@@ -163,11 +163,18 @@ struct DownloadMenu: View {
     let discover: DiscoverStore
     let daemon: DaemonStore
     let navigation: Navigation
+    let override: OverrideStore
 
     var body: some View {
         ForEach(job.actions, id: \.self) { action in
             Button(action.title, systemImage: action.symbol) {
                 Task { await daemon.act(action, on: job) }
+            }
+        }
+        if job.overridable {
+            Button(job.anywayTitle, systemImage: "nosign") {
+                navigation.pane = .downloads
+                override.begin(job)
             }
         }
         Divider()

@@ -11,6 +11,7 @@ extension ActivityEntry {
         case .restore: "arrow.uturn.backward.circle"
         case .delete: "trash"
         case .scan: "exclamationmark.shield.fill"
+        case .override: "key.fill"
         }
     }
 
@@ -24,6 +25,7 @@ extension ActivityEntry {
         case .restore: "Not restored"
         case .delete: "Not deleted"
         case .scan: "Found by the virus scanner"
+        case .override: "Not agreed to"
         }
     }
 }

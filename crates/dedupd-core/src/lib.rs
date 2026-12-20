@@ -7,6 +7,7 @@ pub mod archive;
 pub mod audit;
 pub mod clone;
 pub mod config;
+pub mod consent;
 pub mod db;
 pub mod delete;
 pub mod engine;

@@ -69,6 +69,8 @@
     "not_activated": [],
     "notes": [],
     "offline": true,
+    "overridable": false,
+    "overridden": false,
     "quant": "model",
     "repo": "org/Repo-GGUF",
     "revision": "main",

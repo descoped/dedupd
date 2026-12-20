@@ -4,6 +4,7 @@
 
 pub mod access;
 mod answer;
+mod consent;
 mod control;
 pub mod daemon;
 mod discover;
@@ -91,6 +92,8 @@ pub struct Server {
     pub started_at: i64,
     /// What a caller of `/dedupd/v1` must send; made when the daemon starts.
     pub caller: access::CallerToken,
+    /// Requests for the owner's signature that wait for it.
+    pub(crate) consents: consent::Requests,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
     pub shutdown: CancellationToken,
     /// Set when the daemon was asked to start again after stopping.
@@ -122,6 +125,7 @@ impl Server {
             config,
             home,
             caller,
+            consents: Default::default(),
             refs: Default::default(),
             assemblies: Default::default(),
             queue,

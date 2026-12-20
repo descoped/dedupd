@@ -21,6 +21,9 @@ pub enum ActivityAction {
     /// The virus scanner found a stored file to be malware, after the model
     /// was downloaded (its signatures had not known it then).
     Scan,
+    /// The owner's key was enrolled or replaced, or the owner agreed that a
+    /// model the safety check forbids goes on.
+    Override,
 }
 
 /// One thing that happened to a model.

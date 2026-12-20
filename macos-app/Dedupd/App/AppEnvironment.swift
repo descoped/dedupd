@@ -64,6 +64,7 @@ final class AppEnvironment {
     let discover: DiscoverStore
     let storage: StorageStore
     let favorites: FavoritesStore
+    let override: OverrideStore
     let service: ServiceStore
     let loginItem: LoginItemStore
     let notifier: Notifier
@@ -117,6 +118,10 @@ final class AppEnvironment {
         discover = DiscoverStore(daemon: daemon)
         storage = StorageStore(daemon: daemon)
         favorites = FavoritesStore(daemon: daemon)
+        override = OverrideStore(
+            daemon: daemon,
+            signer: options.fixture == nil && !options.isHostingUnitTests ? SecureEnclaveSigner() : FixtureSigner()
+        )
         service = ServiceStore(daemon: daemon, control: control)
         // A canned daemon and the tests' host must not register anything
         // with macOS.
@@ -174,6 +179,7 @@ extension View {
             .environment(environment.discover)
             .environment(environment.storage)
             .environment(environment.favorites)
+            .environment(environment.override)
             .environment(environment.service)
             .environment(environment.loginItem)
             .environment(environment.windows)

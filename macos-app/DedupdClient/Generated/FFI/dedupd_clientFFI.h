@@ -368,6 +368,16 @@ RustBuffer uniffi_dedupd_client_fn_func_check_upstream(RustBuffer daemon, RustBu
 uint64_t uniffi_dedupd_client_fn_func_clear_downloads(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CONSENT_GIVE
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CONSENT_GIVE
+void uniffi_dedupd_client_fn_func_consent_give(RustBuffer daemon, int64_t id, RustBuffer given, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CONSENT_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CONSENT_REQUEST
+RustBuffer uniffi_dedupd_client_fn_func_consent_request(RustBuffer daemon, int64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DEFAULT_ADDRESS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_DEFAULT_ADDRESS
 RustBuffer uniffi_dedupd_client_fn_func_default_address(RustCallStatus *_Nonnull out_status
@@ -402,6 +412,11 @@ RustBuffer uniffi_dedupd_client_fn_func_downloads(RustBuffer daemon, RustCallSta
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ENQUEUE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ENQUEUE
 RustBuffer uniffi_dedupd_client_fn_func_enqueue(RustBuffer daemon, RustBuffer model, RustBuffer apps, RustBuffer include, int8_t offline, RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ENROLL_OVERRIDE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ENROLL_OVERRIDE_KEY
+RustBuffer uniffi_dedupd_client_fn_func_enroll_override_key(RustBuffer daemon, RustBuffer key, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_ERROR_MESSAGE
@@ -457,6 +472,11 @@ RustBuffer uniffi_dedupd_client_fn_func_model_move(RustBuffer daemon, RustCallSt
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODELS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_MODELS
 RustBuffer uniffi_dedupd_client_fn_func_models(RustBuffer daemon, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_OVERRIDE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_OVERRIDE_KEY
+RustBuffer uniffi_dedupd_client_fn_func_override_key(RustBuffer daemon, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_PULL
@@ -846,6 +866,18 @@ uint16_t uniffi_dedupd_client_checksum_func_clear_downloads(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_CONSENT_GIVE
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_CONSENT_GIVE
+uint16_t uniffi_dedupd_client_checksum_func_consent_give(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_CONSENT_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_CONSENT_REQUEST
+uint16_t uniffi_dedupd_client_checksum_func_consent_request(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DEFAULT_ADDRESS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_DEFAULT_ADDRESS
 uint16_t uniffi_dedupd_client_checksum_func_default_address(void
@@ -885,6 +917,12 @@ uint16_t uniffi_dedupd_client_checksum_func_downloads(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ENQUEUE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ENQUEUE
 uint16_t uniffi_dedupd_client_checksum_func_enqueue(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ENROLL_OVERRIDE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ENROLL_OVERRIDE_KEY
+uint16_t uniffi_dedupd_client_checksum_func_enroll_override_key(void
     
 );
 #endif
@@ -951,6 +989,12 @@ uint16_t uniffi_dedupd_client_checksum_func_model_move(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_MODELS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_MODELS
 uint16_t uniffi_dedupd_client_checksum_func_models(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_OVERRIDE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_OVERRIDE_KEY
+uint16_t uniffi_dedupd_client_checksum_func_override_key(void
     
 );
 #endif

@@ -138,7 +138,8 @@ impl Queue {
     /// are the result, and a forbidden one stops it. `false` when the job
     /// now waits for the owner.
     async fn audited(&self, job: &Arc<Job>, req: &PullRequest, plan: &Plan) -> bool {
-        match pull::preflight::check(&self.engine, req, plan).await {
+        let consent = job.record().consent.clone();
+        match pull::preflight::check_with(&self.engine, req, plan, consent.as_deref()).await {
             Ok(findings) => {
                 self.keep_findings(job, findings);
                 true

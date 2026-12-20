@@ -28,11 +28,7 @@ impl CallerToken {
     /// then does not start, because it would have no way to tell its owner
     /// from anyone else.
     pub fn issue(home: &Home) -> Result<Self> {
-        let mut bytes = [0u8; access::BYTES];
-        std::fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut bytes))
-            .context("reading random numbers from /dev/urandom")?;
-        let value: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let value = random_hex(access::BYTES)?;
         debug_assert!(access::is_token(&value));
         write_private(&home.control_token_path(), &value)?;
         Ok(Self { value })
@@ -47,6 +43,15 @@ impl CallerToken {
     pub fn value(&self) -> &str {
         &self.value
     }
+}
+
+/// `bytes` random bytes from the system, as hexadecimal.
+pub(crate) fn random_hex(bytes: usize) -> Result<String> {
+    let mut random = vec![0u8; bytes];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut random))
+        .context("reading random numbers from /dev/urandom")?;
+    Ok(random.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// `text` as a file at `path`, mode 0600 from the moment it exists, under a
