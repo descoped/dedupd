@@ -148,12 +148,15 @@ jobs:
             command -v "$tool" >/dev/null || brew install "$tool"
           done
 
-      # The app's build compiles the Rust client and the dedupd command (build-rust-client.sh, bundle-daemon.sh).
+      # The app's build compiles the Rust client (build-rust-client.sh); the dedupd command is left out (DEDUPD_SKIP_DAEMON).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
 
       # The unit tests only: the UI tests take over a screen and run by hand (uitest.yml). Signed to run locally,
       # without the team's certificate; the hardened runtime would keep the test bundle out of an app signed so.
       - name: Test with coverage
+        env:
+          # The unit tests never start the command inside the app: skip its optimised build (bundle-daemon.sh).
+          DEDUPD_SKIP_DAEMON: "1"
         run: |
           set -euo pipefail
           cd macos-app
