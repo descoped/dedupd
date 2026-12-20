@@ -64,8 +64,9 @@ jobs:
           matches() { local pattern=$1; grep -qE "$pattern" <<< "$files" && echo true || echo false; }
           # The Rust project is everything outside macos-app/. The Mac app carries the dedupd command and links
           # the Rust client, so the crates belong to both halves.
-          echo "rust=$(grep -qv '^macos-app/' <<< "$files" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "macos=$(matches '^(macos-app/|crates/|Cargo\.|\.github/workflows/sonar\.yml$)')" >> "$GITHUB_OUTPUT"
+          # Documentation, the notes and the spikes are not analysed and no test reads them, as in ci.yml.
+          echo "rust=$(grep -vE '^(macos-app/|docs/|design/|spikes/|\.claude/)|\.md$' <<< "$files" | grep -q . && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "macos=$(matches '^(macos-app/|crates/|Cargo\.|\.cargo/|\.github/workflows/sonar\.yml$)')" >> "$GITHUB_OUTPUT"
 
   rust:
     name: Rust

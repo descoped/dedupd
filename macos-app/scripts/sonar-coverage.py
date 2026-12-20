@@ -29,7 +29,8 @@ def main() -> None:
         xml.write('<coverage version="1">\n')
         for path, lines in sorted(json.loads(report).items()):
             real = os.path.realpath(path)
-            if not real.startswith(base):
+            # Only the app's own sources (sonar.sources), not the generated client or the test bundle.
+            if not real.startswith(base + "Dedupd" + os.sep):
                 continue
             files += 1
             xml.write(f"  <file path={quoteattr(real[len(base):])}>\n")
@@ -40,7 +41,7 @@ def main() -> None:
             xml.write("  </file>\n")
         xml.write("</coverage>\n")
     if files == 0:
-        sys.exit(f"no coverage for any file under {base}")
+        sys.exit(f"no coverage for any file under {base}Dedupd")
     print(f"coverage of {files} files written to {OUT}")
 
 
