@@ -23,5 +23,4 @@ export interface Home {
   }
   fit: { heading: string; paragraphs: string[] }
   keep: { heading: string; paragraphs: string[] }
-  cta: { heading: string; text: string; button: string; docs: string }
 }

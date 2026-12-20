@@ -718,7 +718,7 @@ html {
 }
 
 .home + .site-footer {
-  margin-top: 5rem;
+  margin-top: 2rem;
 }
 
 @media (max-width: 48rem) {

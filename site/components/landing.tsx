@@ -67,7 +67,7 @@ function Checks({ checks, caption }: Readonly<{ checks: Home['security']['checks
 
 export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React.ReactElement> {
   const download = await downloadHref()
-  const { hero, save, security, fit, keep, cta } = home
+  const { hero, save, security, fit, keep } = home
   return (
     <>
       <section className="hero">
@@ -151,19 +151,6 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
         {keep.paragraphs.map((text) => (
           <p key={text}>{text}</p>
         ))}
-      </section>
-
-      <section className="cta">
-        <h2>{cta.heading}</h2>
-        <p>{cta.text}</p>
-        <div className="hero-actions">
-          <a className="button" href={download}>
-            {cta.button}
-          </a>
-          <Link className="button button-quiet" href="/introduction/">
-            {cta.docs}
-          </Link>
-        </div>
       </section>
     </>
   )
