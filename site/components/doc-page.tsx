@@ -33,7 +33,8 @@ export async function DocPage({ slug }: Readonly<{ slug: string }>): Promise<Rea
   const html = await withDownloadLink((await getCMSContent('docs', slug)).html)
   return (
     <article className="doc">
-      <SeoJsonLd collection="docs" slug={slug} />
+      {/* The home page (the landing page) carries the data of the index entry, whose address is / */}
+      {slug !== 'index' && <SeoJsonLd collection="docs" slug={slug} />}
       {!ownHeading && <h1>{String(doc.fields.title)}</h1>}
       {!ownHeading && <p className="lead">{String(doc.fields.description)}</p>}
       <div className="cms-markdown prose" dangerouslySetInnerHTML={{ __html: html }} />

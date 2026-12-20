@@ -20,7 +20,7 @@ The method is the `krantho-docs-site` skill. This file holds the owner's decisio
 - No dashes as punctuation, no colon that reveals the point, no "not X but Y", no stock phrases, no speed claims that were not measured.
 - Planned is called planned, untested is called untested. A clean scan never reads as "safe".
 - No Touch ID in the copy: the override asks for the login password (and Touch ID or an Apple Watch where the Mac has one, which the site does not mention).
-- Nothing about the owner's Mac, and no analytics, anywhere in the repository.
+- Nothing about the owner's Mac anywhere in the repository; that goes into the dossier.
 
 ## Facts
 

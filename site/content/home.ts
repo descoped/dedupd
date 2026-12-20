@@ -53,7 +53,7 @@ export const home: Home = {
       heading: 'Find a model once and every app can use it',
       paragraphs: [
         'Discover searches Hugging Face from inside dedupd, and each result says whether you already have the model and whether it fits your Mac. You press Download once, and dedupd activates the model in each app you ticked.',
-        "Point Ollama or the Hugging Face tools at dedupd's local address in one setting, and what they download is stored once.",
+        "Point the Hugging Face tools at dedupd's local address with one setting, and what they download is stored once. Ollama has no such setting, so dedupd places models into it.",
       ],
       detail: 'Paste huggingface.co/org/name into the menu bar panel and press Return to open that model in Discover.',
     },
@@ -70,7 +70,7 @@ export const home: Home = {
       id: 'safe',
       heading: 'dedupd looks at a model before it fetches the weights',
       paragraphs: [
-        "Anyone can publish a model, and some files can run code when an app loads them. dedupd reads file names, headers and chat templates first, asks Hugging Face for its own scan result, and uses ClamAV if you have installed it. This check never runs a file or opens the weights, the large files that hold the model itself.",
+        "Anyone can publish a model, and some files can run code when an app loads them. dedupd reads file names, headers and chat templates first, asks Hugging Face for its own scan result, and uses ClamAV if you have installed it and set it up in dedupd. This check never runs a file or opens the weights, the large files that hold the model itself.",
         'If it finds something no ordinary model has, the download stops before the weights are fetched. Only you can override a stop, in the app, after two confirmation sheets and your login password. A clean result says what was covered and never that a model is safe.',
         'If the virus scanner finds malware in a stored file, the file stays in the store and no app gets the model.',
       ],

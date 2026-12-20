@@ -7,7 +7,7 @@ import { Shot } from './shot'
 // look. Each part is one row of the page and answers one question.
 
 const shots: Record<
-  Home['tour'][number]['id'],
+  Exclude<Home['tour'][number]['id'], 'safe'>,
   { name: string; alt: string; width: number; height: number; crop?: { ratio: number; position: string } }
 > = {
   download: {
@@ -24,7 +24,6 @@ const shots: Record<
     height: 860,
     crop: { ratio: 1440 / 700, position: '50% 0%' },
   },
-  safe: { name: '', alt: '', width: 0, height: 0 },
   keep: {
     name: 'archive',
     alt: 'The archive dialog of the app: what will happen to one model before it is moved to another disk',
@@ -169,7 +168,7 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
 
       <div id="tour">
         {tour.map((item, i) => {
-          const shot = shots[item.id]
+          const shot = item.id === 'safe' ? undefined : shots[item.id]
           return (
             <section className={`part part-wide feature${i % 2 ? ' feature-flip' : ''}`} key={item.id} id={item.id}>
               <div className="part-text">
@@ -179,7 +178,7 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
                 ))}
                 <p className="detail">{item.detail}</p>
               </div>
-              {item.id === 'safe' ? (
+              {shot === undefined ? (
                 <Checks />
               ) : (
                 <Shot
