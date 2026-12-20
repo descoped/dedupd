@@ -21,8 +21,9 @@ use dedupd_core::queue::QueueError;
 use crate::answer::{error, internal, ok};
 use crate::{Server, access, epoch, held};
 
-/// How many requests wait for a signature at once. A caller that asks for
-/// more pushes out the oldest, so asking cannot fill the memory.
+/// How many requests wait for a signature at once (one for each job; the
+/// queue holds few). A caller that asks for more pushes out the oldest, so
+/// asking cannot fill the memory.
 const MOST_PENDING: usize = 16;
 
 /// A request that waits for its signature.
@@ -42,7 +43,9 @@ pub struct Requests(Mutex<HashMap<String, Pending>>);
 impl Requests {
     fn add(&self, id: String, pending: Pending, now: i64) {
         let mut all = held(&self.0);
-        all.retain(|_, p| p.expires > now);
+        // One open request for each job: asking again replaces it, and a
+        // caller that asks for other jobs cannot push this one out.
+        all.retain(|_, p| p.expires > now && p.job != pending.job);
         while all.len() >= MOST_PENDING {
             let Some(oldest) = all
                 .iter()
@@ -77,16 +80,22 @@ fn key_answer(key: Option<Key>) -> OverrideKey {
     }
 }
 
-fn say(server: &Server, text: String) {
-    activity::record(
-        &server.home,
-        Happened {
-            action: dedupd_api::activity::ActivityAction::Override,
-            repo: String::new(),
-            app: None,
-            result: Ok(text),
-        },
-    );
+/// Add a line to the history (a file, under a lock), off the request threads.
+async fn say(server: &Server, repo: String, text: String) {
+    let home = server.home.clone();
+    let _ = crate::answer::blocking(move || {
+        activity::record(
+            &home,
+            Happened {
+                action: dedupd_api::activity::ActivityAction::Override,
+                repo,
+                app: None,
+                result: Ok(text),
+            },
+        );
+        Ok(())
+    })
+    .await;
 }
 
 /// The key that is enrolled, if any.
@@ -111,7 +120,7 @@ pub async fn enroll(server: &Arc<Server>, body: EnrollKey) -> Response {
     let result = crate::answer::blocking(move || {
         let current = Key::load(&home)?;
         if let Some(old) = &current {
-            let message = consent::replace_message(&public_key);
+            let message = consent::replace_message(old, &public_key);
             let signed = body
                 .signature
                 .as_deref()
@@ -130,7 +139,7 @@ pub async fn enroll(server: &Arc<Server>, body: EnrollKey) -> Response {
     .await;
     match result {
         Ok(Ok((key, replaced))) => {
-            say(server, activity::override_key(replaced));
+            say(server, String::new(), activity::override_key(replaced)).await;
             ok(key_answer(Some(key)))
         }
         Ok(Err(status)) => error(
@@ -250,7 +259,10 @@ pub async fn give(server: &Arc<Server>, id: i64, body: ConsentGiven) -> Response
             "the signature is not the enrolled key's for this request",
         );
     }
-    match server.queue.consent(id, &pending.digest) {
+    let queue = server.queue.clone();
+    let digest = pending.digest.clone();
+    let given = crate::answer::blocking(move || queue.consent(id, &digest)).await;
+    match given {
         Ok(()) => {
             let words = server
                 .queue
@@ -263,15 +275,12 @@ pub async fn give(server: &Arc<Server>, id: i64, body: ConsentGiven) -> Response
                         .join("; ")
                 })
                 .unwrap_or_default();
-            activity::record(
-                &server.home,
-                Happened {
-                    action: dedupd_api::activity::ActivityAction::Override,
-                    repo: pending.repo,
-                    app: None,
-                    result: Ok(activity::consented(pending.action, &words)),
-                },
-            );
+            say(
+                server,
+                pending.repo,
+                activity::consented(pending.action, &words),
+            )
+            .await;
             server.touch();
             ok(JobRef { id })
         }

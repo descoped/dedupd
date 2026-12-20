@@ -15,6 +15,12 @@ extension ActivityEntry {
         }
     }
 
+    /// What the row is about: the model, or for an entry that has none (the
+    /// key for agreeing to flagged models was enrolled or replaced), a name.
+    var subject: String {
+        repo.isEmpty ? "Key for agreeing to flagged models" : repo
+    }
+
     /// What did not happen, in front of the reason: "Not activated in Ollama".
     var failureTitle: String {
         let app = app.map { " in \($0.title)" } ?? ""

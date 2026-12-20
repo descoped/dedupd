@@ -65,7 +65,10 @@ signs only after the authentication. The daemon keeps only the public half. It a
 names the job, the model, its commit, a digest of the forbidden findings and a time (valid for two minutes, used
 once); it checks the signature before the job goes on. A signature for other findings, another job or another
 model is refused, and a finding that was not in the signed list stops the job again. The first key is accepted
-when it is first used (trust on first use); replacing it needs a signature by the old key.
+when it is first heard of (trust on first use): the app hands the daemon its public key as soon as it connects to
+one that holds none, so the window in which another program that can read the control token could enroll its own
+key first is the time between the daemon's first start and the app's first connection. After that, replacing the key
+needs a signature by the old key over the old key, the time it was enrolled and the new key.
 
 A model downloaded this way is stored and put into no app, whatever apps were asked for. Activating it is another
 agreement with the same steps, asked for when the owner activates it, and nothing else activates it. The

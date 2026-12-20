@@ -118,10 +118,13 @@ final class AppEnvironment {
         discover = DiscoverStore(daemon: daemon)
         storage = StorageStore(daemon: daemon)
         favorites = FavoritesStore(daemon: daemon)
-        override = OverrideStore(
-            daemon: daemon,
-            signer: options.fixture == nil && !options.isHostingUnitTests ? SecureEnclaveSigner() : FixtureSigner()
-        )
+        let isEnclave = options.fixture == nil && !options.isHostingUnitTests
+        override = OverrideStore(daemon: daemon, signer: isEnclave ? SecureEnclaveSigner() : FixtureSigner())
+        if isEnclave {
+            // The daemon's first key is trusted when it comes: give ours at once.
+            let enroller = override
+            daemon.whenConnected = { await enroller.enrollIfNone() }
+        }
         service = ServiceStore(daemon: daemon, control: control)
         // A canned daemon and the tests' host must not register anything
         // with macOS.

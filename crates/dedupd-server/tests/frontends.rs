@@ -2145,7 +2145,7 @@ async fn control_api_answers_match_the_recorded_ones() {
                         "resets_in" => json!(100),
                         "window" => json!(2),
                         "started_at" | "created_at" | "updated_at" | "finished_at"
-                        | "fetched_at" | "checked_at" | "at"
+                        | "fetched_at" | "checked_at" | "at" | "enrolled_at"
                             if field.is_number() =>
                         {
                             json!(1_700_000_000)
@@ -2308,9 +2308,34 @@ async fn control_api_answers_match_the_recorded_ones() {
         "no token, nothing read"
     );
 
+    // A refused download, the owner's key and what the owner is asked to sign.
+    let refused = fixture_with_slack(64).await;
+    let stopped = download(&refused, json!({"model": REPO, "apps": ["bionic"]})).await;
+    let (_, key_before) = control(&refused, "GET", "override/key", None).await;
+    let (_, public) = owners_key(7);
+    let (_, key) = control(
+        &refused,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": public})),
+    )
+    .await;
+    let id = stopped["job"]["id"].as_i64().unwrap();
+    let (_, mut ask) = ask_to_agree(&refused, id).await;
+    // The request's id, its text and its time differ from run to run.
+    ask["id"] = json!("0123456789abcdef0123456789abcdef");
+    ask["message"] = json!(
+        "dedupd-override-v1\ndownload\n1\norg/Repo-GGUF\n0123456789abcdef0123456789abcdef01234567\ndigest\n1700000120\nnonce"
+    );
+    ask["expires_at"] = json!(1_700_000_120);
+
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/control");
     let update = std::env::var_os("DEDUPD_UPDATE_FIXTURES").is_some();
     for (name, body) in [
+        ("download-refused.json", stopped),
+        ("override-key-none.json", key_before),
+        ("override-key.json", key),
+        ("consent-request.json", ask),
         ("status.json", status),
         ("pull.json", pull),
         ("scan.json", scan),
@@ -2807,7 +2832,10 @@ async fn the_owner_can_agree_to_a_forbidden_model_with_a_signature_and_it_is_onl
     );
 
     // The key is replaced only with the old key's signature of the new one.
-    let words = format!("dedupd-override-key-v1\n{other_public}");
+    let words = format!(
+        "dedupd-override-key-v1\n{public}\n{}\n{other_public}",
+        key["enrolled_at"]
+    );
     let (code, _) = control(
         &fx,
         "PUT",
@@ -2824,6 +2852,41 @@ async fn the_owner_can_agree_to_a_forbidden_model_with_a_signature_and_it_is_onl
     )
     .await;
     assert_eq!(code, 200);
+}
+
+#[tokio::test]
+async fn asking_again_for_a_job_replaces_its_open_request() {
+    let fx = fixture_with_slack(64).await;
+    let job = download(&fx, json!({"model": REPO, "apps": []})).await;
+    let id = job["job"]["id"].as_i64().unwrap();
+    let (owner, public) = owners_key(7);
+    control(
+        &fx,
+        "PUT",
+        "override/key",
+        Some(json!({"public_key": public})),
+    )
+    .await;
+    let (_, first) = ask_to_agree(&fx, id).await;
+    let (_, second) = ask_to_agree(&fx, id).await;
+    let message = first["message"].as_str().unwrap().to_string();
+    let (code, _) = agree(
+        &fx,
+        id,
+        first["id"].as_str().unwrap(),
+        signed(&owner, &message),
+    )
+    .await;
+    assert_eq!(code, 409, "the first request was replaced");
+    let message = second["message"].as_str().unwrap().to_string();
+    let (code, said) = agree(
+        &fx,
+        id,
+        second["id"].as_str().unwrap(),
+        signed(&owner, &message),
+    )
+    .await;
+    assert_eq!(code, 200, "{said}");
 }
 
 #[tokio::test]

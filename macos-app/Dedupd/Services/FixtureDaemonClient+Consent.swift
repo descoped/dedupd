@@ -62,11 +62,15 @@ extension FixtureDaemonClient {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else {
             throw ClientError.Failed(message: "there is no download \(id)")
         }
-        // Stored and put into no app, whatever apps were asked for.
+        // The real daemon queues the job again and it runs to its end; the
+        // canned one goes straight there. A download is stored and put into
+        // no app, whatever apps were asked for; an activation keeps its apps.
         jobs[index].overridable = false
         jobs[index].overridden = true
         jobs[index].state = .done
-        jobs[index].apps = []
+        if !jobs[index].isActivation {
+            jobs[index].apps = []
+        }
         jobs[index].detail = nil
         jobs[index].actions = jobActions(state: .done)
         note(FixtureData.Happened(

@@ -91,9 +91,16 @@ impl Consent<'_> {
     }
 }
 
-/// What replacing the enrolled key signs: the new key, by the old one.
-pub fn replace_message(new_public_key: &str) -> String {
-    format!("{REPLACE_VERSION}\n{new_public_key}")
+/// What replacing the enrolled key signs, by the old key: the old key, the
+/// time it was enrolled and the new key. The time makes the signature good
+/// for that enrollment only: if the key goes from A to B and back to A, the
+/// new enrollment of A has another time, so an old signature cannot move it
+/// again.
+pub fn replace_message(old: &Key, new_public_key: &str) -> String {
+    format!(
+        "{REPLACE_VERSION}\n{}\n{}\n{new_public_key}",
+        old.public_key, old.enrolled_at
+    )
 }
 
 /// The key that is enrolled: the public half of the one in the Secure

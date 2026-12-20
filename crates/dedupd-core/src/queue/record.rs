@@ -261,6 +261,31 @@ mod tests {
     }
 
     #[test]
+    fn a_job_the_check_stopped_is_asked_about_until_it_has_an_agreement() {
+        use dedupd_api::audit::{Finding, Kind, Level};
+        let mut stopped = finished(serde_json::json!({}));
+        stopped.state = JobState::NeedsAttention;
+        stopped.findings = vec![Finding {
+            name: String::new(),
+            level: Level::Forbidden,
+            kind: Kind::BytesAfterTensors,
+            file: "m.gguf".into(),
+            amount: 9,
+        }];
+        // Asked about, and no Try Again, which would be refused the same way.
+        assert!(stopped.overridable());
+        assert!(!stopped.summary().actions.contains(&JobAction::Retry));
+        // With an agreement it is neither: it goes on. The queue clears the
+        // agreement when the job stops again for other findings
+        // (`Queue::audited`), so these rules hold again for the new ones.
+        stopped.consent = Some("digest".into());
+        assert!(!stopped.overridable());
+        assert!(stopped.summary().actions.contains(&JobAction::Retry));
+        stopped.consent = None;
+        assert!(stopped.overridable());
+    }
+
+    #[test]
     fn a_finished_job_says_which_apps_took_the_model() {
         // Files of the app's own in the way: the app did not take the model.
         let blocked = finished(serde_json::json!({

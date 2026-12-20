@@ -39,6 +39,25 @@ final class OverrideStore {
         self.signer = signer
     }
 
+    /// Hand the daemon this app's public key if it holds none. The first key
+    /// is trusted when it comes, so it is given as soon as the daemon is
+    /// there, not when the owner first asks to agree to something: until
+    /// then another program that can call the control API could enroll its
+    /// own. Making the key and reading its public half asks for nothing.
+    /// A Mac with no Secure Enclave, or a daemon that does not answer, is
+    /// left alone here and told when the owner asks to agree.
+    func enrollIfNone() async {
+        guard let ours = try? await signer.publicKey(),
+              let held = try? await daemon.client.overrideKey(at: daemon.address),
+              !held.enrolled
+        else {
+            return
+        }
+        _ = try? await daemon.client.enrollOverrideKey(
+            EnrollKey(publicKey: ours, signature: nil), at: daemon.address
+        )
+    }
+
     /// Start agreeing to `job`, which the safety check stopped.
     func begin(_ job: Job) {
         guard flow == nil, job.overridable else {

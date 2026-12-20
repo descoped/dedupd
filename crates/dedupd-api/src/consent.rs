@@ -26,7 +26,8 @@ pub struct OverrideKey {
 
 /// A key to enroll. The first one needs nothing more. To replace one that
 /// is enrolled, `signature` is the old key's (hexadecimal, ASN.1 DER) of
-/// `dedupd-override-key-v1`, a line break and the new public key.
+/// `dedupd-override-key-v1`, the old public key, the time it was enrolled
+/// (`OverrideKey::enrolled_at`) and the new public key, one on each line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]

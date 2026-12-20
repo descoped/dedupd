@@ -147,6 +147,12 @@ impl Queue {
             Err(e) => {
                 let why = match e.downcast_ref::<Forbidden>() {
                     Some(stop) => {
+                        // Stopped by findings the owner did not agree to
+                        // (new ones, or other amounts): the agreement given
+                        // for the earlier ones is spent, so the owner is
+                        // asked again about these, and Try Again, which
+                        // would stop the same way, is not offered.
+                        job.record().consent = None;
                         self.keep_findings(job, stop.findings.clone());
                         crate::audit::words::stopped(&stop.findings)
                     }

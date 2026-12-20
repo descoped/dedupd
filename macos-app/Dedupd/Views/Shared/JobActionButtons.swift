@@ -7,7 +7,7 @@ struct JobActionButtons: View {
 
     @Environment(DaemonStore.self) private var daemon
     @Environment(OverrideStore.self) private var override
-    @Environment(\.openWindow) private var openWindow
+    @Environment(WindowControl.self) private var windows
 
     var body: some View {
         HStack(spacing: 2) {
@@ -22,7 +22,7 @@ struct JobActionButtons: View {
                 // Only the app can agree to this, and only with the system's
                 // authentication at the end. The sheets are the main window's.
                 Button(job.anywayTitle, systemImage: "nosign") {
-                    openWindow(id: MainWindow.id)
+                    windows.show()
                     override.begin(job)
                 }
                 .labelStyle(.titleAndIcon)
