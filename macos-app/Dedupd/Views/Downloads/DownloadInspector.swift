@@ -49,6 +49,7 @@ struct DownloadInspector: View {
                             }
                         }
                     }
+                    SafetySection(job: job)
                     if let detail, detail.job.id == job.id {
                         files(detail)
                         history(detail)

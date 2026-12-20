@@ -16,6 +16,7 @@ use crate::audit::{Finding, Kind, Level, listing, safetensors, template, worst};
 use crate::engine::{Engine, blocking};
 use crate::hub::TreeEntry;
 use anyhow::{Context, Result};
+use dedupd_api::audit::SafetyCheck;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
@@ -29,25 +30,51 @@ const FIRST_LOOK: u64 = 1 << 20;
 #[error("{}", crate::audit::words::stopped(.findings))]
 pub struct Forbidden {
     pub findings: Vec<Finding>,
+    /// What the look that stopped it covered.
+    pub check: SafetyCheck,
+}
+
+/// What a look came to: the findings that do not stop the pull, and a
+/// record of what was looked at and what was asked of others.
+pub struct Checked {
+    pub findings: Vec<Finding>,
+    pub check: SafetyCheck,
 }
 
 /// Judge the plan's files. `Ok` holds the findings that do not stop the
 /// pull; a forbidden one is the error [`Forbidden`], found by downcast.
 pub async fn check(engine: &Arc<Engine>, req: &PullRequest, plan: &Plan) -> Result<Vec<Finding>> {
-    check_with(engine, req, plan, None).await
+    Ok(check_with(engine, req, plan, None).await?.findings)
 }
 
 /// [`check`] for a job the owner has agreed to (`consent`): the digest of
 /// the forbidden findings that the owner's signature stood for. Those
 /// findings do not stop it; any others, new or different, still do, and the
 /// owner is asked again for them.
+///
+/// Hugging Face's own scan result is asked for too (not when offline), and
+/// what it lists for these files joins the findings. A failed or missing
+/// answer says nothing, and the look is made without it.
 pub async fn check_with(
     engine: &Arc<Engine>,
     req: &PullRequest,
     plan: &Plan,
     consent: Option<&str>,
-) -> Result<Vec<Finding>> {
+) -> Result<Checked> {
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
+    let signals = if req.offline {
+        crate::hub::security::Signals::not_asked()
+    } else {
+        let names: Vec<&str> = plan.entries.iter().map(|e| e.path.as_str()).collect();
+        engine
+            .hub
+            .security_signals(&req.repo, &plan.snap.commit, &names)
+            .await
+            .unwrap_or_else(|_| crate::hub::security::Signals::not_asked())
+    };
+    let hub = signals.scan;
+    findings.extend(signals.findings);
+    let mut scan_files = 0u32;
     for entry in &plan.entries {
         let format = Format::of(&entry.path);
         let template = is_template_file(&entry.path);
@@ -73,6 +100,7 @@ pub async fn check_with(
             findings.extend(looked.with_context(|| format!("looking at {path}"))?);
         }
         if scanned && let Some((stored, sha)) = copy {
+            scan_files += 1;
             // The virus scanner, if the owner has one, on what is stored.
             let (file, bytes) = (path.clone(), entry.size);
             findings.extend(
@@ -90,13 +118,22 @@ pub async fn check_with(
             );
         }
     }
-    if worst(&findings) == Some(Level::Forbidden) {
-        if consent.is_some_and(|agreed| agreed == crate::consent::digest(&findings)) {
-            return Ok(findings);
-        }
-        return Err(Forbidden { findings }.into());
+    let scanner = engine.scanner.info();
+    let check = SafetyCheck {
+        at: crate::now(),
+        files: u32::try_from(plan.entries.len()).unwrap_or(u32::MAX),
+        findings: u32::try_from(findings.len()).unwrap_or(u32::MAX),
+        scan_files,
+        scanner: scanner.state,
+        signatures_at: scanner.signatures_at,
+        hub,
+    };
+    if worst(&findings) == Some(Level::Forbidden)
+        && !consent.is_some_and(|agreed| agreed == crate::consent::digest(&findings))
+    {
+        return Err(Forbidden { findings, check }.into());
     }
-    Ok(findings)
+    Ok(Checked { findings, check })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

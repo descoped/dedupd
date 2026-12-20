@@ -345,3 +345,68 @@ async fn a_template_file_of_a_safetensors_model_is_read_too() {
     );
     assert_eq!(refusal.findings[0].kind, Kind::TemplateCodeAccess);
 }
+
+/// Tell the fake Hub what its own scan says of the revision.
+async fn hub_scan(hub: &Hub, status: serde_json::Value) {
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/revision/{COMMIT}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"sha": COMMIT, "id": REPO, "securityRepoStatus": status})),
+        )
+        .mount(&hub.server)
+        .await;
+}
+
+#[tokio::test]
+async fn what_hugging_faces_own_scan_lists_is_a_finding_and_the_look_says_it_asked() {
+    let hub = hub(&[("model.gguf", common::gguf(4096))]).await;
+    hub_scan(
+        &hub,
+        json!({"scansDone": true, "filesWithIssues": [{"path": "model.gguf", "level": "unsafe"}]}),
+    )
+    .await;
+    let (_dir, e) = scratch(&hub);
+    let req = request(&["*.gguf"]);
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    let refusal = forbidden(preflight::check(&e, &req, &plan).await.unwrap_err());
+    assert_eq!(refusal.findings.len(), 1);
+    assert_eq!(refusal.findings[0].kind, Kind::HubUnsafe);
+    assert_eq!(refusal.check.hub, dedupd_api::audit::HubScan::Flagged);
+    assert_eq!(refusal.check.files, 1);
+    assert_eq!(refusal.check.findings, 1);
+    // Offline, the Hub is not asked, and nothing is said of its scan.
+    let mut offline = request(&["*.gguf"]);
+    offline.offline = true;
+    let checked = preflight::check_with(&e, &offline, &plan, None)
+        .await
+        .unwrap();
+    assert_eq!(checked.check.hub, dedupd_api::audit::HubScan::NotAsked);
+    assert!(checked.findings.is_empty());
+}
+
+#[tokio::test]
+async fn a_finished_hub_scan_without_issues_is_told_as_the_hubs_word_and_an_unfinished_one_as_unscanned()
+ {
+    let hub = hub(&[("model.gguf", common::gguf(4096))]).await;
+    hub_scan(&hub, json!({"scansDone": false, "filesWithIssues": []})).await;
+    let (_dir, e) = scratch(&hub);
+    let req = request(&["*.gguf"]);
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    let checked = preflight::check_with(&e, &req, &plan, None).await.unwrap();
+    assert_eq!(checked.check.hub, dedupd_api::audit::HubScan::NotScanned);
+
+    let hub = common_hub_clean().await;
+    let (_dir2, e2) = scratch(&hub);
+    let plan = pull::plan(&e2, &req, None).await.unwrap();
+    let checked = preflight::check_with(&e2, &req, &plan, None).await.unwrap();
+    assert_eq!(checked.check.hub, dedupd_api::audit::HubScan::Clean);
+    // No scanner was configured: nothing is said about scanning.
+    assert_eq!(checked.check.scan_files, 0);
+}
+
+async fn common_hub_clean() -> Hub {
+    let hub = hub(&[("model.gguf", common::gguf(4096))]).await;
+    hub_scan(&hub, json!({"scansDone": true, "filesWithIssues": []})).await;
+    hub
+}

@@ -4,7 +4,7 @@
       {
         "name": "api",
         "quota": 500,
-        "remaining": 495,
+        "remaining": 493,
         "resets_in": 100
       }
     ],
@@ -27,6 +27,24 @@
       ],
       "bytes_done": 300008,
       "bytes_total": 300008,
+      "checked_after": {
+        "at": 1700000000,
+        "files": 2,
+        "findings": 0,
+        "hub": "not_asked",
+        "scan_files": 0,
+        "scanner": "off",
+        "signatures_at": null
+      },
+      "checked_before": {
+        "at": 1700000000,
+        "files": 2,
+        "findings": 0,
+        "hub": "not_asked",
+        "scan_files": 0,
+        "scanner": "off",
+        "signatures_at": null
+      },
       "commit": "0123456789abcdef0123456789abcdef01234567",
       "created_at": 1700000000,
       "detail": null,
@@ -63,6 +81,24 @@
       ],
       "bytes_done": 300008,
       "bytes_total": 300008,
+      "checked_after": {
+        "at": 1700000000,
+        "files": 2,
+        "findings": 0,
+        "hub": "not_asked",
+        "scan_files": 0,
+        "scanner": "off",
+        "signatures_at": null
+      },
+      "checked_before": {
+        "at": 1700000000,
+        "files": 2,
+        "findings": 0,
+        "hub": "not_asked",
+        "scan_files": 0,
+        "scanner": "off",
+        "signatures_at": null
+      },
       "commit": "0123456789abcdef0123456789abcdef01234567",
       "created_at": 1700000000,
       "detail": null,

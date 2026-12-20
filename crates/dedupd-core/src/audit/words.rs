@@ -48,6 +48,13 @@ pub fn sentence(f: &Finding) -> String {
         Kind::ScanSkipped => {
             format!("{file} ({n} bytes) was not scanned: it is larger than the virus scanner takes")
         }
+        Kind::HubMalware => {
+            format!("Hugging Face's own scan lists {file} as holding a virus")
+        }
+        Kind::HubUnsafe => format!("Hugging Face's own scan lists {file} as unsafe"),
+        Kind::HubFlagged => {
+            format!("Hugging Face lists {file} among its files with issues")
+        }
     }
 }
 

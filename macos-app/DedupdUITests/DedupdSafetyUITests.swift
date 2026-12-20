@@ -103,6 +103,20 @@ final class DedupdSafetyUITests: XCTestCase {
         wait(for: [expectation(for: closed, evaluatedWith: name)], timeout: 8)
     }
 
+    func testTheInspectorStatesWhatEachLookCovered() {
+        let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
+        let row = window.descendants(matching: .any)["download-9"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        let section = window.descendants(matching: .any)["safety-section"].firstMatch
+        XCTAssertTrue(section.waitForExistence(timeout: 5), "the inspector has a safety check section")
+        XCTAssertTrue(
+            window.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "Before the download: 4 files judged by name and header, 1 finding."))
+                .firstMatch.exists
+        )
+        picture(window, "35-safety-check-section")
+    }
+
     func testCancellingEitherSheetAgreesToNothing() {
         let window = launch(["-uiTestFixture", "refusedDownload", "-mainWindow", "YES", "-pane", "downloads"])
         window.descendants(matching: .any)["anyway-9"].firstMatch.click()

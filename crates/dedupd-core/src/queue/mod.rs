@@ -342,6 +342,8 @@ impl Queue {
             events: Vec::new(),
             fetches: false,
             findings: Vec::new(),
+            checked_before: None,
+            checked_after: None,
             consent: None,
             outcome: None,
             created_at: at,

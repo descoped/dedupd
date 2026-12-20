@@ -276,6 +276,13 @@ pub struct Job {
     /// that was stopped before downloading waits for the owner.
     #[serde(default)]
     pub findings: Vec<crate::audit::Finding>,
+    /// What the look at the files before the download covered (names,
+    /// headers, Hugging Face's own scan), and what the look after the
+    /// weights were stored did (the virus scanner too). `None` until it ran.
+    #[serde(default)]
+    pub checked_before: Option<crate::audit::SafetyCheck>,
+    #[serde(default)]
+    pub checked_after: Option<crate::audit::SafetyCheck>,
     /// The safety check stopped this job and the owner may agree to it in
     /// the app (`consent`): it waits, has a forbidden finding and has not
     /// been agreed to yet.

@@ -208,6 +208,8 @@ extension FixtureData {
                 : [],
             notes: [],
             findings: findings,
+            checkedBefore: state == .queued ? nil : check(request, findings),
+            checkedAfter: state == .done ? check(request, findings) : nil,
             overridable: state == .needsAttention && findings.hasForbidden,
             overridden: false,
             // The daemon offers no Try Again for a job the audit refused.
@@ -215,6 +217,16 @@ extension FixtureData {
             createdAt: 1_794_003_000 + id,
             updatedAt: 1_794_003_600 + id,
             finishedAt: finished ? 1_794_003_600 + id : nil
+        )
+    }
+
+    /// What one look at the files of a canned download covered: its four
+    /// files by name and header, and what Hugging Face said (it is not asked
+    /// when the request is offline). No virus scanner is there.
+    static func check(_ request: PullRequest, _ findings: [Finding]) -> SafetyCheck {
+        SafetyCheck(
+            at: 1_794_003_000, files: 4, findings: UInt32(findings.count), scanFiles: 0, scanner: .absent,
+            signaturesAt: nil, hub: request.offline ? .notAsked : (findings.hasForbidden ? .notAsked : .clean)
         )
     }
 

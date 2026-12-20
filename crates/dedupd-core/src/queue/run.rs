@@ -66,6 +66,14 @@ pub(super) enum Problem {
     },
 }
 
+/// Which look at the files a check is: before the weights are fetched, or
+/// after they are stored (when the virus scanner can see them).
+#[derive(Clone, Copy)]
+enum Look {
+    Before,
+    After,
+}
+
 impl Queue {
     /// Run one job to its end, or to where it waits for the owner: work
     /// out which apps to ask, settle the plan, fetch, place, and write the
@@ -93,7 +101,7 @@ impl Queue {
         let Some(plan) = self.settle(job, &req, pinned.as_deref()).await else {
             return;
         };
-        if !self.audited(job, &req, &plan).await {
+        if !self.audited(job, &req, &plan, Look::Before).await {
             return;
         }
         self.set(job, JobState::Downloading, None);
@@ -113,7 +121,7 @@ impl Queue {
         };
 
         // What is stored can now be scanned too, before any app gets it.
-        if !self.audited(job, &req, &plan).await {
+        if !self.audited(job, &req, &plan, Look::After).await {
             return;
         }
 
@@ -137,11 +145,12 @@ impl Queue {
     /// Look at the plan's files (see `pull::preflight`): the job's findings
     /// are the result, and a forbidden one stops it. `false` when the job
     /// now waits for the owner.
-    async fn audited(&self, job: &Arc<Job>, req: &PullRequest, plan: &Plan) -> bool {
+    async fn audited(&self, job: &Arc<Job>, req: &PullRequest, plan: &Plan, look: Look) -> bool {
         let consent = job.record().consent.clone();
         match pull::preflight::check_with(&self.engine, req, plan, consent.as_deref()).await {
-            Ok(findings) => {
-                self.keep_findings(job, findings);
+            Ok(checked) => {
+                self.keep_check(job, look, checked.check);
+                self.keep_findings(job, checked.findings);
                 true
             }
             Err(e) => {
@@ -153,6 +162,7 @@ impl Queue {
                         // asked again about these, and Try Again, which
                         // would stop the same way, is not offered.
                         job.record().consent = None;
+                        self.keep_check(job, look, stop.check.clone());
                         self.keep_findings(job, stop.findings.clone());
                         crate::audit::words::stopped(&stop.findings)
                     }
@@ -161,6 +171,15 @@ impl Queue {
                 self.needs_owner(job, req, why);
                 false
             }
+        }
+    }
+
+    /// Record what a look covered, for the job to tell.
+    fn keep_check(&self, job: &Job, look: Look, check: dedupd_api::audit::SafetyCheck) {
+        let mut r = job.record();
+        match look {
+            Look::Before => r.checked_before = Some(check),
+            Look::After => r.checked_after = Some(check),
         }
     }
 
