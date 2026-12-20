@@ -108,6 +108,7 @@ The last version check, which `just app-release-check` runs alone, refuses a rel
 - the tag already exists (for the workflow: the tag does not name the version and the commit being built);
 - the working tree has changes, or the commit is not on `main`;
 - `macos-app/release-notes/<version>.md` is missing;
+- the notes of an earlier tagged version differ from what its tag holds;
 - the app does not carry the update key.
 
 Each file of a release carries a build attestation, which says that the release workflow built it:

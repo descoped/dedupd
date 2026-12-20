@@ -165,6 +165,8 @@ if [ -n "$(git status --porcelain)" ]; then
   refuse "the working tree has changes; a release is built from a commit."
 fi
 git fetch -q origin main 2>/dev/null || true
+# Every tag, so the notes of each version that is out are compared (a tag pushed from CI or another Mac).
+git fetch -q --tags origin 2>/dev/null || true
 git merge-base --is-ancestor HEAD origin/main 2>/dev/null ||
   refuse "HEAD is not on origin/main; a release is built from main."
 notes=$app_dir/release-notes/$version.md
