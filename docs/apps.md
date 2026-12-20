@@ -64,3 +64,8 @@ Constraints:
 
 Hugging Face is the only supported source. The app recognises a ModelScope address and reports it as not yet
 supported; ModelScope is on the [roadmap](roadmap.md).
+
+A model that only Ollama's own library has (some of its speech models, for example) is not on Hugging Face under
+the same name, so dedupd cannot fetch or share it; Ollama pulls it itself. The Hugging Face edition of such a model
+is judged by its kind: Ollama and Bionic run language and embedding models, so dedupd says so and does not activate
+a speech model there. Further sources, the Ollama library among them, are on the [roadmap](roadmap.md).
