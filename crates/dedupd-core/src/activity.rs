@@ -54,6 +54,14 @@ pub fn removed_from(app: App, removed: usize) -> String {
     )
 }
 
+/// The sentence for a stored file that the virus scanner now knows as
+/// malware: told once, in the history, and not acted on by itself.
+pub fn malware_found(scanner: &str, file: &str, name: &str) -> String {
+    format!(
+        "{scanner} found {file} to be malware ({name}), with signatures that are newer than the download. Nothing was removed; deactivate or delete the model"
+    )
+}
+
 /// The sentence for a model taken out of `app`.
 pub fn deactivated(app: App) -> String {
     format!("Deactivated in {}", app.title())

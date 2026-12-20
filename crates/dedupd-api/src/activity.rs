@@ -18,6 +18,9 @@ pub enum ActivityAction {
     Restore,
     /// Taken out of every app, the library, the stores and the archives.
     Delete,
+    /// The virus scanner found a stored file to be malware, after the model
+    /// was downloaded (its signatures had not known it then).
+    Scan,
 }
 
 /// One thing that happened to a model.

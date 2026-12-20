@@ -10,6 +10,7 @@ extension ActivityEntry {
         case .archive: "archivebox"
         case .restore: "arrow.uturn.backward.circle"
         case .delete: "trash"
+        case .scan: "exclamationmark.shield.fill"
         }
     }
 
@@ -22,6 +23,7 @@ extension ActivityEntry {
         case .archive: "Not archived"
         case .restore: "Not restored"
         case .delete: "Not deleted"
+        case .scan: "Found by the virus scanner"
         }
     }
 }

@@ -20,6 +20,7 @@ const MAX_HEADER: u64 = 100_000_000;
 
 fn found(level: Level, kind: Kind, file: &str, amount: u64) -> Finding {
     Finding {
+        name: String::new(),
         level,
         kind,
         file: file.to_string(),

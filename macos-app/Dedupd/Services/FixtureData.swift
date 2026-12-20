@@ -105,7 +105,9 @@ enum FixtureData {
                 speedLimit: 0,
                 checking: false,
                 lastCheckAt: 1_793_900_000
-            )
+            ),
+            // The canned Mac has no scanner: nothing is claimed about files.
+            scanner: ScannerInfo(name: "", state: .absent, signaturesAt: nil)
         )
     }
 

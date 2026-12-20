@@ -183,6 +183,7 @@ pub fn judge(template: &str, file: &str) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut add = |level, kind| {
         found.push(Finding {
+            name: String::new(),
             level,
             kind,
             file: file.to_string(),

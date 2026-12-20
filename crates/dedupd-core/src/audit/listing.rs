@@ -48,6 +48,7 @@ pub fn judge<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<Finding> {
             continue;
         };
         found.push(Finding {
+            name: String::new(),
             level,
             kind,
             file: path.to_string(),

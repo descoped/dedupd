@@ -33,7 +33,8 @@ A finding has a level:
 
 ## Where it applies
 
-- A download or an activation in the queue, whether it was asked for in the app or with `dedupd pull` and
+- A download or an activation in the queue (the files that can hold code are also scanned when a virus scanner is
+  there, after they are stored), whether it was asked for in the app or with `dedupd pull` and
   `dedupd activate`. A model that is already stored is judged from the store when it is activated.
 - The Hugging Face Hub API on the local port: a file that fails the check is answered with HTTP 403 and the reason.
 - The Ollama registry API on the local port: a layer that fails the check, and a manifest whose template layer
@@ -48,6 +49,32 @@ offered, because it would be refused the same way. Nothing is stored.
 At present there is no way to download such a model through dedupd. A way to do it on purpose, in the app, is
 planned: it is to ask for the system's own authentication (Touch ID or the login password) and to never activate
 the model afterwards. Until that is built, a refused model has to be fetched with another tool.
+
+## The virus scanner
+
+dedupd does not include a virus scanner and does not start or update one. When ClamAV's `clamd` runs on this Mac
+(`brew install clamav`, then `brew services start clamav`; ClamAV's own `freshclam` keeps its signatures up to
+date), dedupd asks it about the files that can hold code: scripts and other code files, pickle weights, archives
+and programs. GGUF and safetensors weights are data and are not sent. Nothing leaves the Mac: the file goes to the
+scanner on its local socket.
+
+- A file can only be scanned once it is stored, so the scan comes after the download and before the model is put
+  into any app. A file the scanner knows as malware is a forbidden finding. The job stops as **Needs attention**
+  ("Not activated"), the file stays in the store, and no app gets the model.
+- The scanner's signatures change after a download. Each result is kept with the date of the signatures that
+  made it (`scans.json` in dedupd's home folder), and the daemon scans again, a few files at a time, what older
+  signatures called clean. A file that the scanner now knows is listed in Activity, with the model that holds it.
+  dedupd does not deactivate or delete anything by itself; the owner decides.
+- A file larger than the scanner takes is a caution ("was not scanned"), never a "clean".
+- With no scanner, nothing is said about scanning. The Daemon screen shows "None found", and no file is ever shown
+  as scanned or clean without a scanner and the date of its signatures. When the signatures are more than a week
+  old the screen says so.
+- Setting `virus_scanner = "off"` in `config.toml` stops dedupd from asking.
+
+The ClamAV client is tested against a stand-in that speaks `clamd`'s protocol; it has not yet been tried against a real `clamd`.
+
+Signature scanning finds known malware. It does not find a new one, and it does not find anything in weights. It is
+one more check beside the others on this page, and Hugging Face runs its own scans on its side.
 
 ## What dedupd cannot detect
 

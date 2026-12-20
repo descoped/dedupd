@@ -65,6 +65,13 @@ pub enum Kind {
     TemplateUrl,
     /// A chat template that holds a long run of encoded data.
     TemplateEncoded,
+    /// The virus scanner on this Mac found a file it knows as malware; the
+    /// finding's `name` is the signature's.
+    KnownMalware,
+    /// A file that can hold code was not scanned, though a scanner is
+    /// there: it is larger than the scanner takes, or the scanner failed.
+    /// The finding's `amount` is the file's size.
+    ScanSkipped,
 }
 
 /// One finding about one file of a model.
@@ -78,6 +85,39 @@ pub struct Finding {
     /// The number the kind speaks of (bytes after the tensors, the type's
     /// number), 0 when it has none.
     pub amount: u64,
+    /// The name a scanner gave what it found (`Win.Test.EICAR_HDB-1`); empty
+    /// for the findings that have none.
+    #[serde(default)]
+    pub name: String,
+}
+
+/// Whether a virus scanner is there to ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum ScannerState {
+    /// Switched off in `config.toml`.
+    Off,
+    /// None answers on its socket. Nothing is said about scanning.
+    #[default]
+    Absent,
+    /// It answers and its signatures are recent.
+    Ready,
+    /// It answers, and its signatures are more than a week old.
+    Stale,
+}
+
+/// The virus scanner on this Mac, as the status shows it. dedupd does not
+/// bring one and does not update one: the owner installs it and its own
+/// updater keeps its signatures.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct ScannerInfo {
+    /// Its name (`ClamAV`); empty when it is off.
+    pub name: String,
+    pub state: ScannerState,
+    /// The date of its signatures, seconds since 1970, when it says.
+    pub signatures_at: Option<i64>,
 }
 
 /// The worst level among findings, if there are any.
@@ -91,6 +131,7 @@ mod tests {
 
     fn finding(level: Level) -> Finding {
         Finding {
+            name: String::new(),
             level,
             kind: Kind::BytesAfterTensors,
             file: "m.gguf".into(),

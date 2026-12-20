@@ -365,6 +365,7 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
 /// What the layout says about the file called `file`.
 pub fn findings(layout: &Layout, file: &str) -> Vec<Finding> {
     let found = |level, kind, amount| Finding {
+        name: String::new(),
         level,
         kind,
         file: file.to_string(),
@@ -400,6 +401,7 @@ fn unread(why: &Unread, file: &str) -> Finding {
         _ => (Level::Caution, Kind::HeaderNotUnderstood),
     };
     Finding {
+        name: String::new(),
         level,
         kind,
         file: file.to_string(),

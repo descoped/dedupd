@@ -48,6 +48,10 @@ extension Finding {
             "The chat template in \(file) holds a web address."
         case .templateEncoded:
             "The chat template in \(file) holds a long run of encoded data."
+        case .knownMalware:
+            "The virus scanner on this Mac knows \(file) as malware (\(name))."
+        case .scanSkipped:
+            "\(file) was not scanned: it is larger than the virus scanner takes."
         }
     }
 }

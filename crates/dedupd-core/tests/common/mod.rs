@@ -108,6 +108,34 @@ pub fn engine_with_token(
     archive: Option<Home>,
     token: Option<&str>,
 ) -> Arc<Engine> {
+    engine_built(
+        home,
+        endpoint,
+        apps,
+        archive,
+        token,
+        Arc::new(dedupd_core::scan::Off),
+    )
+}
+
+/// The same engine, with a virus scanner.
+pub fn engine_with_scanner(
+    home: &Home,
+    endpoint: &str,
+    apps: &Path,
+    scanner: Arc<dyn dedupd_core::scan::Scanner>,
+) -> Arc<Engine> {
+    engine_built(home, endpoint, apps, None, None, scanner)
+}
+
+fn engine_built(
+    home: &Home,
+    endpoint: &str,
+    apps: &Path,
+    archive: Option<Home>,
+    token: Option<&str>,
+    scanner: Arc<dyn dedupd_core::scan::Scanner>,
+) -> Arc<Engine> {
     let token = token.map(str::to_string);
     // Small parts and short waits, so a test file of a few hundred kilobytes
     // goes through the same paths as a model of many gigabytes.
@@ -126,6 +154,7 @@ pub fn engine_with_token(
         machines: vec![test_machine()],
         fit_limits: Mutex::new(Default::default()),
         governor,
+        scanner,
     })
 }
 

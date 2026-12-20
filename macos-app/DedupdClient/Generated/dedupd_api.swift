@@ -1752,6 +1752,10 @@ public struct DaemonStatus: Equatable, Hashable {
     public var apps: [AppUsage]
     public var repositories: [Repository]
     public var daemon: DaemonInfo
+    /**
+     * The virus scanner, if the owner has one.
+     */
+    public var scanner: ScannerInfo
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1770,7 +1774,10 @@ public struct DaemonStatus: Equatable, Hashable {
          */sharedBytes: UInt64, 
         /**
          * Bytes of the downloads in flight, and how many have arrived.
-         */downloadingTotal: UInt64, downloadingDone: UInt64, apps: [AppUsage], repositories: [Repository], daemon: DaemonInfo) {
+         */downloadingTotal: UInt64, downloadingDone: UInt64, apps: [AppUsage], repositories: [Repository], daemon: DaemonInfo, 
+        /**
+         * The virus scanner, if the owner has one.
+         */scanner: ScannerInfo) {
         self.version = version
         self.home = home
         self.endpoint = endpoint
@@ -1786,6 +1793,7 @@ public struct DaemonStatus: Equatable, Hashable {
         self.apps = apps
         self.repositories = repositories
         self.daemon = daemon
+        self.scanner = scanner
     }
 
     
@@ -1818,7 +1826,8 @@ public struct FfiConverterTypeDaemonStatus: FfiConverterRustBuffer {
                 downloadingDone: FfiConverterUInt64.read(from: &buf), 
                 apps: FfiConverterSequenceTypeAppUsage.read(from: &buf), 
                 repositories: FfiConverterSequenceTypeRepository.read(from: &buf), 
-                daemon: FfiConverterTypeDaemonInfo.read(from: &buf)
+                daemon: FfiConverterTypeDaemonInfo.read(from: &buf), 
+                scanner: FfiConverterTypeScannerInfo.read(from: &buf)
         )
     }
 
@@ -1838,6 +1847,7 @@ public struct FfiConverterTypeDaemonStatus: FfiConverterRustBuffer {
         FfiConverterSequenceTypeAppUsage.write(value.apps, into: &buf)
         FfiConverterSequenceTypeRepository.write(value.repositories, into: &buf)
         FfiConverterTypeDaemonInfo.write(value.daemon, into: &buf)
+        FfiConverterTypeScannerInfo.write(value.scanner, into: &buf)
     }
 }
 
@@ -2426,6 +2436,11 @@ public struct Finding: Equatable, Hashable {
      * number), 0 when it has none.
      */
     public var amount: UInt64
+    /**
+     * The name a scanner gave what it found (`Win.Test.EICAR_HDB-1`); empty
+     * for the findings that have none.
+     */
+    public var name: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2436,11 +2451,16 @@ public struct Finding: Equatable, Hashable {
         /**
          * The number the kind speaks of (bytes after the tensors, the type's
          * number), 0 when it has none.
-         */amount: UInt64) {
+         */amount: UInt64, 
+        /**
+         * The name a scanner gave what it found (`Win.Test.EICAR_HDB-1`); empty
+         * for the findings that have none.
+         */name: String) {
         self.level = level
         self.kind = kind
         self.file = file
         self.amount = amount
+        self.name = name
     }
 
     
@@ -2462,7 +2482,8 @@ public struct FfiConverterTypeFinding: FfiConverterRustBuffer {
                 level: FfiConverterTypeLevel.read(from: &buf), 
                 kind: FfiConverterTypeKind.read(from: &buf), 
                 file: FfiConverterString.read(from: &buf), 
-                amount: FfiConverterUInt64.read(from: &buf)
+                amount: FfiConverterUInt64.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -2471,6 +2492,7 @@ public struct FfiConverterTypeFinding: FfiConverterRustBuffer {
         FfiConverterTypeKind.write(value.kind, into: &buf)
         FfiConverterString.write(value.file, into: &buf)
         FfiConverterUInt64.write(value.amount, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
     }
 }
 
@@ -5468,6 +5490,81 @@ public func FfiConverterTypeScanResult_lower(_ value: ScanResult) -> RustBuffer 
 
 
 /**
+ * The virus scanner on this Mac, as the status shows it. dedupd does not
+ * bring one and does not update one: the owner installs it and its own
+ * updater keeps its signatures.
+ */
+public struct ScannerInfo: Equatable, Hashable {
+    /**
+     * Its name (`ClamAV`); empty when it is off.
+     */
+    public var name: String
+    public var state: ScannerState
+    /**
+     * The date of its signatures, seconds since 1970, when it says.
+     */
+    public var signaturesAt: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its name (`ClamAV`); empty when it is off.
+         */name: String, state: ScannerState, 
+        /**
+         * The date of its signatures, seconds since 1970, when it says.
+         */signaturesAt: Int64?) {
+        self.name = name
+        self.state = state
+        self.signaturesAt = signaturesAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ScannerInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScannerInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScannerInfo {
+        return
+            try ScannerInfo(
+                name: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeScannerState.read(from: &buf), 
+                signaturesAt: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ScannerInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeScannerState.write(value.state, into: &buf)
+        FfiConverterOptionInt64.write(value.signaturesAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerInfo_lift(_ buf: RustBuffer) throws -> ScannerInfo {
+    return try FfiConverterTypeScannerInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerInfo_lower(_ value: ScannerInfo) -> RustBuffer {
+    return FfiConverterTypeScannerInfo.lower(value)
+}
+
+
+/**
  * One model of a search answer.
  */
 public struct SearchHit: Equatable, Hashable {
@@ -6571,6 +6668,11 @@ public enum ActivityAction: Equatable, Hashable, CaseIterable {
      * Taken out of every app, the library, the stores and the archives.
      */
     case delete
+    /**
+     * The virus scanner found a stored file to be malware, after the model
+     * was downloaded (its signatures had not known it then).
+     */
+    case scan
 
 
 
@@ -6602,6 +6704,8 @@ public struct FfiConverterTypeActivityAction: FfiConverterRustBuffer {
         
         case 5: return .delete
         
+        case 6: return .scan
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -6628,6 +6732,10 @@ public struct FfiConverterTypeActivityAction: FfiConverterRustBuffer {
         
         case .delete:
             writeInt(&buf, Int32(5))
+        
+        
+        case .scan:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -7491,6 +7599,17 @@ public enum Kind: Equatable, Hashable, CaseIterable {
      * A chat template that holds a long run of encoded data.
      */
     case templateEncoded
+    /**
+     * The virus scanner on this Mac found a file it knows as malware; the
+     * finding's `name` is the signature's.
+     */
+    case knownMalware
+    /**
+     * A file that can hold code was not scanned, though a scanner is
+     * there: it is larger than the scanner takes, or the scanner failed.
+     * The finding's `amount` is the file's size.
+     */
+    case scanSkipped
 
 
 
@@ -7539,6 +7658,10 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         case 13: return .templateUrl
         
         case 14: return .templateEncoded
+        
+        case 15: return .knownMalware
+        
+        case 16: return .scanSkipped
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -7602,6 +7725,14 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         
         case .templateEncoded:
             writeInt(&buf, Int32(14))
+        
+        
+        case .knownMalware:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .scanSkipped:
+            writeInt(&buf, Int32(16))
         
         }
     }
@@ -8099,6 +8230,101 @@ public func FfiConverterTypeOrigin_lift(_ buf: RustBuffer) throws -> Origin {
 #endif
 public func FfiConverterTypeOrigin_lower(_ value: Origin) -> RustBuffer {
     return FfiConverterTypeOrigin.lower(value)
+}
+
+
+
+/**
+ * Whether a virus scanner is there to ask.
+ */
+
+public enum ScannerState: Equatable, Hashable, CaseIterable {
+    
+    /**
+     * Switched off in `config.toml`.
+     */
+    case off
+    /**
+     * None answers on its socket. Nothing is said about scanning.
+     */
+    case absent
+    /**
+     * It answers and its signatures are recent.
+     */
+    case ready
+    /**
+     * It answers, and its signatures are more than a week old.
+     */
+    case stale
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ScannerState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScannerState: FfiConverterRustBuffer {
+    typealias SwiftType = ScannerState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScannerState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .off
+        
+        case 2: return .absent
+        
+        case 3: return .ready
+        
+        case 4: return .stale
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ScannerState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .off:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .absent:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ready:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .stale:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerState_lift(_ buf: RustBuffer) throws -> ScannerState {
+    return try FfiConverterTypeScannerState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScannerState_lower(_ value: ScannerState) -> RustBuffer {
+    return FfiConverterTypeScannerState.lower(value)
 }
 
 
