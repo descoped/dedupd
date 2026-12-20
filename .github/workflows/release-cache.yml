@@ -1,0 +1,50 @@
+name: Release cache
+
+# Compiles the third-party crates of the release build (the optimised build of the Rust client and of the dedupd
+# command, as the app's release makes it) and keeps them in the cache that release.yml reads. A run on a tag can read
+# a cache saved on main but not one saved on another tag, so this is where it is made. It runs when the dependencies or
+# the compiler change, and by hand (Actions > Release cache > Run workflow) when a release is near: GitHub drops a
+# cache that has not been used for seven days. When there is no cache, a release is only slower.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/*/Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.cargo/**'
+      - '.github/workflows/release-cache.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-cache
+  cancel-in-progress: true
+
+jobs:
+  cache:
+    name: Compile the dependencies
+    # The image the release runs on, so that the compiler and the system libraries are the same.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo xcode-select --switch /Applications/Xcode_27.2.app
+          rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: release
+      # What the app's release build compiles (build-rust-client.sh, bundle-daemon.sh), with the same flags.
+      - run: |
+          set -euo pipefail
+          cargo build --locked --release -p dedupd-client
+          cargo build --locked --release -p dedupd-client --features bindgen --bin uniffi-bindgen
+          cargo build --locked --release -p dedupd

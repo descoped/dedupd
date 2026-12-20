@@ -63,7 +63,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # No cache: a release is built from the commit and nothing a run before left.
+      # The compiled third-party crates are restored from the cache that release-cache.yml fills on main (the key
+      # is Cargo.lock and the compiler), which takes the optimised build from about eight minutes to a few. A run
+      # on a tag can read main's cache but never saves one: no later tag could read it. Nothing of dedupd's own is
+      # cached: the workspace's crates, the Swift app and everything signed are built from the commit each time.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Choose Xcode 27.2
         run: |
           set -euo pipefail
