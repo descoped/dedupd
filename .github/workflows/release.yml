@@ -92,7 +92,8 @@ jobs:
           security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
-          security find-identity -v -p codesigning "$keychain" | grep -q '"Developer ID Application:' ||
+          identities=$(security find-identity -v -p codesigning "$keychain")
+          grep -q '"Developer ID Application:' <<<"$identities" ||
             { echo "::error::DEVELOPER_ID_P12_BASE64 holds no Developer ID Application certificate with its key"; exit 1; }
 
       - name: Put the notary and update keys in files for this run

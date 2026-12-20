@@ -123,7 +123,9 @@ jobs:
             echo "::error::Claude posted no review in this run; it was skipped or failed (a pull request that changes claude.yml is never reviewed)"
             exit 1
           fi
-          if printf '%s' "$body" | grep -q -- '- \[ \]'; then
+          # A here-string, not a pipe: under pipefail, `grep -q` ending early
+          # can fail the pipe on printf's SIGPIPE and hide a match.
+          if grep -q -- '- \[ \]' <<<"$body"; then
             echo "::error::the review comment still has unchecked boxes; the review did not post"
             exit 1
           fi
