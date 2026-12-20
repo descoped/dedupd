@@ -186,6 +186,23 @@ async fn a_job_downloads_in_parts_verifies_and_places() {
     let record = settled(&s.queue, id).await;
 
     assert_eq!(record.state, JobState::Done, "{}", history(&record));
+    // The job said it was checking, before the download and after it.
+    let said = history(&record);
+    assert!(
+        said.contains("checking: Looking at the file names"),
+        "before the download: {said}"
+    );
+    assert!(
+        said.contains("checking: Looking at the stored files again")
+            || said.contains("checking: Checking the stored files"),
+        "after the download: {said}"
+    );
+    let at = |word: &str| {
+        said.find(word)
+            .unwrap_or_else(|| panic!("{word} in {said}"))
+    };
+    assert!(at("checking: Looking at the file names") < at("downloading"));
+    assert!(at("downloading") < at("placing"));
     assert_eq!(record.commit.as_deref(), Some(COMMIT));
     assert_eq!(record.bytes_total, record.bytes_done);
     assert_eq!(record.files.len(), 2);

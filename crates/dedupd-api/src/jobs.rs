@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 pub enum JobState {
     Queued,
     Resolving,
+    /// The safety check: before the download (names, layouts and chat
+    /// templates), and after it (the same, and the virus scanner on the
+    /// stored files).
+    Checking,
     Downloading,
     Verifying,
     Placing,
@@ -29,6 +33,7 @@ pub enum JobState {
 crate::all_variants!(
     JobState: Queued,
     Resolving,
+    Checking,
     Downloading,
     Verifying,
     Placing,
@@ -46,6 +51,7 @@ impl JobState {
         match self {
             JobState::Queued => "queued",
             JobState::Resolving => "resolving",
+            JobState::Checking => "checking",
             JobState::Downloading => "downloading",
             JobState::Verifying => "verifying",
             JobState::Placing => "placing",
@@ -63,6 +69,7 @@ impl JobState {
         matches!(
             self,
             JobState::Resolving
+                | JobState::Checking
                 | JobState::Downloading
                 | JobState::Verifying
                 | JobState::Placing
@@ -88,6 +95,7 @@ impl JobState {
         match self {
             JobState::Queued => &[Start, Pause, Cancel],
             JobState::Resolving
+            | JobState::Checking
             | JobState::Downloading
             | JobState::Verifying
             | JobState::WaitingServer

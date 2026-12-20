@@ -8,6 +8,7 @@ extension JobState {
         switch self {
         case .queued: "Queued"
         case .resolving: "Looking up"
+        case .checking: "Checking"
         case .downloading: "Downloading"
         case .verifying: "Verifying"
         case .placing: "Placing into apps"
@@ -24,8 +25,9 @@ extension JobState {
         switch self {
         case .queued: "clock"
         case .resolving: "magnifyingglass"
+        case .checking: "checkmark.shield"
         case .downloading: "arrow.down.circle.fill"
-        case .verifying: "checkmark.shield"
+        case .verifying: "checkmark.seal"
         case .placing: "square.on.square"
         case .done: "checkmark.circle.fill"
         case .paused: "pause.circle.fill"
@@ -41,7 +43,7 @@ extension JobState {
         case .done: .green
         case .needsAttention: .orange
         case .waitingServer, .waitingNetwork: .yellow
-        case .downloading, .verifying, .placing, .resolving: .accentColor
+        case .downloading, .verifying, .placing, .resolving, .checking: .accentColor
         case .queued, .paused, .cancelled: .secondary
         }
     }
@@ -148,10 +150,25 @@ extension Job {
             let left = secondsLeft.map { " · \(ByteFormat.duration(seconds: $0)) left" } ?? ""
             return "\(ByteFormat.speed(speed))\(left)"
         case .done:
-            return outcomeText
+            return [outcomeText, checkSummary].compactMap { $0 }.joined(separator: " · ")
         default:
             return state.title
         }
+    }
+
+    /// How the safety check came out, for a finished job: nil when no look
+    /// after the download was recorded. Said as what was looked at and that
+    /// nothing turned up, never as "clean": a look cannot tell that.
+    var checkSummary: String? {
+        guard let after = checkedAfter else {
+            return nil
+        }
+        let scanned = after.scanFiles > 0 ? " with the virus scanner" : ""
+        if findings.isEmpty {
+            return "checked\(scanned): no findings"
+        }
+        let count = findings.count == 1 ? "1 note" : "\(findings.count) notes"
+        return "checked\(scanned): \(count) to read"
     }
 
     /// The job puts a stored model into apps, rather than fetching one.

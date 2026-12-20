@@ -47,6 +47,14 @@ The second is after the files are stored and before any app gets the model, when
 one, can see the code files. The job keeps what each look covered and the app shows both in the **Safety check**
 section of a download: the stage, how many files were judged, how many findings, and what was asked of others.
 
+While a look runs, the job is in the state **Checking** and its line says which look it is: "Looking at the file names,
+the layout of the files and the chat templates before the download", then, after the download, "Checking the stored
+files: their layout and, with the virus scanner, the files that can hold code" (or "Looking at the stored files again"
+when there is no scanner). A large file or the wait for newer signatures can make that take a while, and the job can
+be paused or cancelled meanwhile. A finished job ends its line with how the check came out: "checked: no findings",
+"checked with the virus scanner: no findings", or "checked: 2 notes to read". That is what the look covered and found,
+never a statement that the model is safe. A job the check refused stops with the reason instead.
+
 dedupd also asks Hugging Face for its own scan result of the revision (`securityRepoStatus`, one more request to the
 Hub, not made offline) and respects it: a file of this download that Hugging Face lists with a virus or as unsafe is a
 forbidden finding, and a file it lists with an issue of another kind is a caution. A file Hugging Face lists that this

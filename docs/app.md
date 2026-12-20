@@ -27,6 +27,9 @@ and Activate** (**Try Again Online** for a download): the app asks again without
 missing files from Hugging Face, and the stopped job is removed. A plain **Try Again** is not offered there, because
 it would stop the same way. The other buttons are the ones the Downloads and Activity screens have.
 
+While the safety check runs, a download or an activation shows the state Checking and says what is being looked at;
+when it is done, its line ends with how the check came out (see [safety](safety.md#looks-before-and-after-the-download-and-hugging-faces-own-scan)).
+
 A download that the [safety check](safety.md) refused before it fetched any weights has a red no-entry sign and says
 which file and why. It offers Cancel and Remove and no Try Again.
 
