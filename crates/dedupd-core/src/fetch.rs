@@ -175,6 +175,20 @@ impl Watch for Counted<'_> {
     }
 }
 
+/// The size of the whole file an answer is about: the total of a
+/// `Content-Range`, or the length of a full answer.
+fn total_size(resp: &reqwest::Response) -> Option<u64> {
+    if resp.status().as_u16() == 206 {
+        let range = resp
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)?
+            .to_str()
+            .ok()?;
+        return range.rsplit_once('/')?.1.parse().ok();
+    }
+    resp.content_length()
+}
+
 /// One failed request, by what to do about it.
 enum Failure {
     /// Trying again cannot help.
@@ -310,6 +324,64 @@ impl Fetcher {
     /// (`names::is_repo_name`, `names::is_sha256`).
     pub fn registry_blob_url(&self, repo: &str, sha256: &str) -> String {
         format!("{}/v2/{repo}/blobs/sha256:{sha256}", self.endpoint)
+    }
+
+    /// The first `n` bytes of the file at `url`, or all of it when it is
+    /// shorter, and the size of the whole file when the server says it
+    /// (`Content-Range`, or `Content-Length` of a full answer). Nothing is
+    /// stored: this is for looking at a file's header before the file is
+    /// downloaded. A server that ignores the range and sends the whole file
+    /// is read only as far as `n` and then dropped. Tries a few times when
+    /// the server is busy or the request breaks off. The errors are the
+    /// download's own: [`Unavailable`] is found by downcast. A dropped
+    /// future leaves nothing behind.
+    pub async fn prefix_sized(&self, url: &str, n: u64) -> Result<(Vec<u8>, Option<u64>)> {
+        let range = format!("bytes=0-{}", n.saturating_sub(1));
+        let mut failures = 0u32;
+        loop {
+            let tried = match self.open(url, Some(&range)).await {
+                Ok(resp) => {
+                    let total = total_size(&resp);
+                    self.read_up_to(resp, n).await.map(|bytes| (bytes, total))
+                }
+                Err(f) => Err(f),
+            };
+            let failure = match tried {
+                Ok(done) => return Ok(done),
+                Err(Failure::Fatal(e)) => return Err(e),
+                Err(f) => f,
+            };
+            failures += 1;
+            if failures >= 4 {
+                return Err(match failure {
+                    Failure::Network(e) => e,
+                    Failure::Busy(_) => anyhow!("the server stayed busy"),
+                    _ => anyhow!("the server did not give the start of the file"),
+                });
+            }
+            let wait = match failure {
+                Failure::Busy(Some(after)) => after.min(MAX_BACKOFF),
+                _ => self.pause(failures),
+            };
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    /// The first `n` bytes of the file at `url` (see [`Self::prefix_sized`]).
+    pub async fn prefix(&self, url: &str, n: u64) -> Result<Vec<u8>> {
+        Ok(self.prefix_sized(url, n).await?.0)
+    }
+
+    async fn read_up_to(&self, mut resp: reqwest::Response, n: u64) -> Result<Vec<u8>, Failure> {
+        let mut out = Vec::new();
+        while (out.len() as u64) < n {
+            let chunk = resp.chunk().await.map_err(|e| Failure::Network(e.into()))?;
+            let Some(chunk) = chunk else { break };
+            let room = usize::try_from(n - out.len() as u64).unwrap_or(usize::MAX);
+            out.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            self.governor.throttle(chunk.len()).await;
+        }
+        Ok(out)
     }
 
     /// Remove what an unfinished download of this file left behind.

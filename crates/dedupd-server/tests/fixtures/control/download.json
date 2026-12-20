@@ -30,7 +30,7 @@
       "done": 300000,
       "git_oid": "pointer",
       "path": "model.gguf",
-      "sha256": "565dbcf70c3f62f1b37108347d55f698417ddca8c31788432fc5a06b517a3cae",
+      "sha256": "8497e0c1d8043abf590294c040780894ab8a9b96b0559e9b491f8e7789646207",
       "size": 300000,
       "stage": "stored"
     },
@@ -60,6 +60,7 @@
     "detail": null,
     "files_done": 2,
     "files_total": 2,
+    "findings": [],
     "finished_at": 1700000000,
     "id": 2,
     "include": [],

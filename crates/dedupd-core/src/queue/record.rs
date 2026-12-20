@@ -54,6 +54,9 @@ pub struct JobRecord {
     /// store; such a job is a download, whatever it was asked as.
     #[serde(default)]
     pub fetches: bool,
+    /// What the audit of the files found. Older builds kept none.
+    #[serde(default)]
+    pub findings: Vec<dedupd_api::audit::Finding>,
     /// What the pull did, once it is done.
     pub outcome: Option<PullResult>,
     pub created_at: i64,
@@ -140,6 +143,19 @@ impl JobRecord {
 
     /// The job as the owner sees it in a list: without its files and
     /// history, with what it did and what can be done to it.
+    /// What the owner is offered. A job the audit stopped is not offered
+    /// Try Again: it would be refused the same way.
+    fn actions(&self) -> Vec<dedupd_api::jobs::JobAction> {
+        let refused =
+            dedupd_api::audit::worst(&self.findings) == Some(dedupd_api::audit::Level::Forbidden);
+        self.state
+            .actions()
+            .iter()
+            .copied()
+            .filter(|a| !(refused && *a == dedupd_api::jobs::JobAction::Retry))
+            .collect()
+    }
+
     pub fn summary(&self) -> JobSummary {
         let files_done = self
             .files
@@ -168,7 +184,8 @@ impl JobRecord {
             activated: self.activated(),
             not_activated: self.not_activated(),
             notes: self.notes(),
-            actions: self.state.actions().to_vec(),
+            findings: self.findings.clone(),
+            actions: self.actions(),
             created_at: self.created_at,
             updated_at: self.updated_at,
             finished_at: self.finished_at,

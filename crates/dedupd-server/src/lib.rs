@@ -74,6 +74,17 @@ pub struct Server {
     pub(crate) favorites: favorites::State,
     /// What the Hub said yes to lately, for layers that are not open to all.
     pub(crate) permits: registry::Permits,
+    /// What the audit found in files the front ends are asked for, by the
+    /// file's key, so a file is looked at once. Only findings that stop a
+    /// model are kept; a clean file is an empty list.
+    audits: Mutex<HashMap<String, Vec<dedupd_api::audit::Finding>>>,
+    /// One look at a time for a key: the parts of a layer that Ollama asks
+    /// for at once share the first look.
+    looking: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// When a look at a key last failed, so a provider that cannot be
+    /// reached is not asked again, and the failure not logged again, for a
+    /// minute.
+    unlooked: Mutex<HashMap<String, Instant>>,
     /// Seconds since the epoch when this daemon started.
     pub started_at: i64,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
@@ -116,6 +127,9 @@ impl Server {
             started_at: epoch(),
             favorites: Default::default(),
             permits: Default::default(),
+            audits: Default::default(),
+            looking: Default::default(),
+            unlooked: Default::default(),
             shutdown: CancellationToken::new(),
             restart: AtomicBool::new(false),
         });
@@ -304,6 +318,126 @@ impl Call {
             Body::empty()
         } else {
             body.into()
+        }
+    }
+}
+
+impl Server {
+    /// Whether the audit stops this file from being handed out to an app:
+    /// its name, then its header, from the store or by asking `url` for the
+    /// first bytes. `Some` is the answer to give (403 with the reason).
+    /// A file that cannot be looked at is not held back here: the same
+    /// request upstream would fail too, and a refusal is for what was seen.
+    pub(crate) async fn refuses(
+        &self,
+        key: String,
+        file: &str,
+        size: Option<u64>,
+        sha: Option<&str>,
+        url: &str,
+        sniff: bool,
+    ) -> Option<Response> {
+        let look =
+            dedupd_core::pull::preflight::judge_file(&self.engine, file, size, sha, url, sniff);
+        self.refusal(key, file, !url.is_empty(), look).await
+    }
+
+    /// The same for the template layer of an Ollama manifest.
+    pub(crate) async fn refuses_template(
+        &self,
+        key: String,
+        label: &str,
+        sha: &str,
+        url: &str,
+    ) -> Option<Response> {
+        let look =
+            dedupd_core::pull::preflight::judge_template_layer(&self.engine, label, sha, url);
+        self.refusal(key, label, true, look).await
+    }
+
+    /// The answer for what a look found, kept by `key` so a file is looked
+    /// at once. Only findings that stop a model count; a look that fails is
+    /// said in the log (when `say`) and holds nothing back.
+    async fn refusal(
+        &self,
+        key: String,
+        file: &str,
+        say: bool,
+        look: impl std::future::Future<Output = anyhow::Result<Vec<dedupd_api::audit::Finding>>>,
+    ) -> Option<Response> {
+        let known = held(&self.audits).get(&key).cloned();
+        let findings = match known {
+            Some(findings) => findings,
+            None => {
+                if held(&self.unlooked)
+                    .get(&key)
+                    .is_some_and(|at| at.elapsed() < LOOK_AGAIN_AFTER)
+                {
+                    return None;
+                }
+                // Parts that ask at once wait for the first one's look.
+                let gate = held(&self.looking).entry(key.clone()).or_default().clone();
+                let turn = gate.lock().await;
+                let findings = self.looked(&key, file, say, look).await;
+                drop(turn);
+                let mut gates = held(&self.looking);
+                // The map's own copy and this one: nobody else is waiting.
+                if Arc::strong_count(&gate) == 2 {
+                    gates.remove(&key);
+                }
+                findings?
+            }
+        };
+        (!findings.is_empty()).then(|| {
+            plain(
+                StatusCode::FORBIDDEN,
+                dedupd_core::audit::words::stopped(&findings),
+            )
+        })
+    }
+}
+
+/// How long a key is left alone after a look at it failed.
+const LOOK_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+impl Server {
+    /// The findings that stop a model, from the kept verdict if another
+    /// part made one while this waited, else from `look`. A failure is
+    /// remembered for a minute and said in the log (when `say`) once.
+    async fn looked(
+        &self,
+        key: &str,
+        file: &str,
+        say: bool,
+        look: impl std::future::Future<Output = anyhow::Result<Vec<dedupd_api::audit::Finding>>>,
+    ) -> Option<Vec<dedupd_api::audit::Finding>> {
+        if let Some(findings) = held(&self.audits).get(key).cloned() {
+            return Some(findings);
+        }
+        match look.await {
+            Ok(all) => {
+                let findings: Vec<_> = all
+                    .into_iter()
+                    .filter(|f| f.level == dedupd_api::audit::Level::Forbidden)
+                    .collect();
+                let mut audits = held(&self.audits);
+                if audits.len() > 4096 {
+                    audits.clear();
+                }
+                audits.insert(key.to_string(), findings.clone());
+                Some(findings)
+            }
+            Err(e) => {
+                if say {
+                    eprintln!("dedupd: {file} could not be looked at: {e:#}");
+                }
+                let mut failed = held(&self.unlooked);
+                if failed.len() > 4096 {
+                    failed.clear();
+                }
+                failed.insert(key.to_string(), Instant::now());
+                None
+            }
         }
     }
 }

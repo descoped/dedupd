@@ -23,7 +23,7 @@ dedupd is one process with four parts:
 |---|---|
 | Store | A content-addressed directory of model files, and a SQLite database that maps repositories, revisions and paths to content and records every file placed in an application |
 | Fetcher | Downloads from the model source with resume, verifies each file against its sha256, and resolves branch names to commits |
-| Front ends | The Hugging Face Hub API and the Ollama registry API on one local port, served from the store |
+| Front ends | The Hugging Face Hub API and the Ollama registry API on one local port, served from the store. A file that fails the safety check is refused (see [Safety](safety.md)) |
 | Placers | One per application. A placer knows the application's directory layout and creates the clones, manifests and cache entries the application expects |
 
 ## Requirements

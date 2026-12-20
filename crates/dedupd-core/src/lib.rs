@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod adopt;
 pub mod archive;
+pub mod audit;
 pub mod clone;
 pub mod config;
 pub mod db;

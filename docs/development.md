@@ -2,7 +2,7 @@
 title: "Development"
 description: "Building and testing dedupd: what you need, the commands, and how the code is laid out."
 group: Project
-order: 5
+order: 6
 ---
 
 # Development
@@ -25,6 +25,7 @@ just app-check    # the app: SwiftLint strict, build, unit tests
 ```sh
 cargo test -p dedupd-core --test pull          # adopt, pull, maintain
 cargo test -p dedupd-server --test frontends   # what clients ask the front ends
+cargo test -p dedupd-core --test audit         # the look at a model before its weights are fetched
 cargo test -p dedupd-core hub::tests::parses_link_header
 ```
 

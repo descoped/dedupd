@@ -120,7 +120,13 @@ async fn manifest(server: &Arc<Server>, call: &Call, name: &str, tag: &str) -> R
         let Ok(body) = resp.text().await else {
             return unreachable("the manifest was cut short");
         };
-        if Manifest::parse(&body).is_ok() {
+        if let Ok(parsed) = Manifest::parse(&body) {
+            // The template layer is what Ollama shows the model with every
+            // conversation: it is looked at before the manifest is kept or
+            // handed out.
+            if let Some(no) = refuses_template_of(server, name, &parsed).await {
+                return no;
+            }
             let kept = (
                 name.to_string(),
                 tag.to_string(),
@@ -243,6 +249,9 @@ async fn blob(server: &Arc<Server>, call: &Call, name: &str, digest: &str) -> Re
         };
     }
     if call.header(header::RANGE).is_none() {
+        if let Some(no) = refuses_audited(server, call, name, sha).await {
+            return no;
+        }
         return Response::builder()
             .status(StatusCode::TEMPORARY_REDIRECT)
             .header(
@@ -359,12 +368,71 @@ async fn refused(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Op
     }
 }
 
+/// What the audit says about the template layer of a manifest.
+async fn refuses_template_of(
+    server: &Arc<Server>,
+    name: &str,
+    manifest: &Manifest,
+) -> Option<Response> {
+    if !dedupd_core::names::is_repo_name(name) {
+        return None;
+    }
+    for layer in &manifest.layers {
+        if layer.media_type != "application/vnd.ollama.image.template" {
+            continue;
+        }
+        let Ok(sha) = layer.sha256() else { continue };
+        let url = server.engine.fetcher.registry_blob_url(name, sha);
+        let label = format!("{name}'s template");
+        if let Some(no) = server
+            .refuses_template(format!("template:{sha}"), &label, sha, &url)
+            .await
+        {
+            return Some(no);
+        }
+    }
+    None
+}
+
+/// What the audit says about a layer before any of it is handed out: a
+/// layer that is a GGUF or safetensors file is judged by its header. The
+/// small layers (the template, the parameters) are not model files.
+async fn refuses_layer(server: &Arc<Server>, name: &str, sha: &str) -> Option<Response> {
+    let url = if dedupd_core::names::is_repo_name(name) {
+        server.engine.fetcher.registry_blob_url(name, sha)
+    } else {
+        String::new()
+    };
+    let label = format!("the layer sha256:{}", sha.get(..12).unwrap_or(sha));
+    server
+        .refuses(format!("sha256:{sha}"), &label, None, Some(sha), &url, true)
+        .await
+}
+
+/// The audit of a layer, told only to a client the Hub lets have the
+/// layer: when the audit refuses it, the Hub's own answer for this client is
+/// asked for (once for a minute, see `Permits`), and a refusal of that is
+/// what the client gets, so a gated model's verdict is not given away. A
+/// layer the audit finds nothing in costs no request to the Hub.
+async fn refuses_audited(
+    server: &Arc<Server>,
+    call: &Call,
+    name: &str,
+    sha: &str,
+) -> Option<Response> {
+    let no = refuses_layer(server, name, sha).await?;
+    Some(refused(server, call, name, sha).await.unwrap_or(no))
+}
+
 async fn send_blob(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Response {
     let extra = [("docker-content-digest", format!("sha256:{sha}"))];
     // A gated or private model's layer is the Hub's to hand out: its sha256
     // is no secret, so holding the bytes is not reason enough to serve them.
     let held = stored(server, sha).await.is_some();
     if held && let Some(no) = refused(server, call, name, sha).await {
+        return no;
+    }
+    if let Some(no) = refuses_audited(server, call, name, sha).await {
         return no;
     }
     if let Some(served) = files::serve_stored(server, call, sha, None, &extra).await {

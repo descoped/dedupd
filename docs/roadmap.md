@@ -2,7 +2,7 @@
 title: "Roadmap"
 description: "What dedupd has today and what is planned: the catalogue, ModelScope, Linux with NVIDIA GPUs and more apps."
 group: Project
-order: 6
+order: 7
 ---
 
 # Roadmap
@@ -23,6 +23,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 | Store | One file per content, named by its sha256, shared with the apps as clones. Existing models are adopted; duplicate copies are replaced by clones |
 | Downloads | A durable queue with pause, resume and retry, paced by what the source allows. Every file is verified against its sha256 |
 | Fit | Every model in search results and the library says whether it runs on this Mac and in which app, judged by the memory the GPU may use (with limits you can set), the format and the kind of model, with one quantization recommended |
+| Safety | A look at a model before its weights are downloaded: names of files, the layout of GGUF and safetensors files, and chat templates. A model that fails is not downloaded and is shown with a no-entry sign and the reason. See [Safety](safety.md) |
 | Front ends | The Hugging Face Hub API and the Ollama registry API on a local port, answered from the store, also when the source is unreachable |
 | App profiles | The rules for each app as data: which formats it takes, by which method, at what cost in disk space, and with which versions of the app this was tested |
 | Stores | A store on each APFS volume that holds app folders, for example an external SSD for Ollama beside the internal disk for Bionic. An app is given models from the store on its volume; Activate copies what that store lacks, after showing the size; a download goes to the store of the apps it is for |
@@ -38,6 +39,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 | 2 | ModelScope | A second model source |
 | 3 | Linux | The daemon and the command line on Linux, for machines with NVIDIA GPUs |
 | 4 | More apps | Further app profiles, one at a time |
+| – | Download anyway | In the app, for a model that failed the look: system authentication, then a second confirmation, and never activated by the download. No command-line form. Not built yet |
 
 Each item is usable on its own.
 

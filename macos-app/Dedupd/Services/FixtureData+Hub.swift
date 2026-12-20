@@ -177,7 +177,8 @@ extension FixtureData {
         done: UInt64 = 0,
         speed: UInt64 = 0,
         detail: String? = nil,
-        notTakenBy: [ModelApp: String] = [:]
+        notTakenBy: [ModelApp: String] = [:],
+        findings: [Finding] = []
     ) -> Job {
         let named = request.model.split(separator: "@", maxSplits: 1).map(String.init)
         let parts = (named.first ?? request.model).split(separator: ":", maxSplits: 1).map(String.init)
@@ -206,7 +207,9 @@ extension FixtureData {
                 ? notTakenBy.sorted { $0.key.name < $1.key.name }.map { NotActivated(app: $0.key, reason: $0.value, temporary: false) }
                 : [],
             notes: [],
-            actions: jobActions(state: state),
+            findings: findings,
+            // The daemon offers no Try Again for a job the audit refused.
+            actions: jobActions(state: state).filter { !($0 == .retry && findings.hasForbidden) },
             createdAt: 1_794_003_000 + id,
             updatedAt: 1_794_003_600 + id,
             finishedAt: finished ? 1_794_003_600 + id : nil
@@ -254,6 +257,20 @@ extension FixtureData {
         state: .needsAttention,
         total: 0,
         detail: "1 files are not in the store, and it was asked to use only what is kept (first: README.md)"
+    )
+
+    /// A download the audit refused before it fetched any weights: bytes
+    /// after the last tensor of the file.
+    static let refusedDownload = job(
+        id: 9,
+        request: PullRequest(model: "example/Tiny-Chat-GGUF:Q4_K_M", apps: [.ollama]),
+        state: .needsAttention,
+        total: 0,
+        detail: "Not downloaded: Tiny-Chat-Q4_K_M.gguf has 4096 bytes after its last tensor, which no loader reads. "
+            + "dedupd does not download a model with a problem like this unless you choose to, in the app.",
+        findings: [
+            Finding(level: .forbidden, kind: .bytesAfterTensors, file: "Tiny-Chat-Q4_K_M.gguf", amount: 4096),
+        ]
     )
 
     static func jobDetail(_ job: Job) -> JobDetail {

@@ -1,0 +1,79 @@
+---
+title: "Safety"
+description: "What dedupd checks in a model before it is downloaded, what it does with a model that fails the check, and what it cannot detect."
+group: Guide
+order: 5
+---
+
+# Safety
+
+A model is a set of files from a source that anyone can publish to. dedupd looks at the files of a model before it
+downloads the weights, and it does not download a model that fails the look. This page says what is checked, what
+happens to a model that fails, and what is outside what dedupd can see.
+
+## What is checked
+
+The check reads names and headers. It never runs, unpickles or renders a file, and it reads no weights: a GGUF or
+safetensors file is judged from its first bytes, which dedupd asks the source for before the download.
+
+| What | How it is judged |
+|---|---|
+| Names of files | A program, library or installer in the repository (`.exe`, `.dll`, `.dylib`, `.so`, `.msi`, `.pkg`, scripts for Windows) is a finding. Scripts and code (`.py`, `.sh`), weights that load by running code (pickle: `.bin`, `.pt`, `.pth`, `.ckpt`, `.pkl`) and archives are findings of a lower level |
+| GGUF layout | The header says where the data ends. Bytes after the last tensor, more than the padding the format allows, are room for something that is not the model. A file named `.gguf` that is not one, a file cut short and a type of tensor this version does not know are reported |
+| Safetensors layout | The header's offsets must cover the data to the end of the file. Any byte after the last tensor is a finding, because the format's own loader refuses such a file |
+| Chat templates | The template in a GGUF file's metadata, in `tokenizer_config.json`, `chat_template.json` and `chat_template.jinja`, and the template layer of an Ollama model, is searched as text and never rendered. What stands inside the template's own tags (`{{ }}` and `{% %}`, with their quoted strings left out) is what the template engine runs: a call such as `eval`, `os.popen` or a command's name there is forbidden. Names that the engine's attackers use to get out of a template (`__globals__`, `__class__` and a few more) are forbidden wherever they stand. What stands outside the tags is what the model reads, and some templates carry a system prompt of hundreds of kilobytes: there only a payload counts (an encoded PowerShell command, a download piped into a shell, an order to ignore earlier instructions), and the name of a command, or a web address, is a caution |
+
+A finding has a level:
+
+- **Forbidden**: a fact that no ordinary model has (bytes after the tensors, a program among the files, a template
+  that runs a command). The model is not downloaded.
+- **Caution**: a doubt, or something that could not be checked (code that a loader may run, pickle weights, a web
+  address in a template, a layout that could not be read to the end). The finding is listed and the model is
+  downloaded.
+
+## Where it applies
+
+- A download or an activation in the queue, whether it was asked for in the app or with `dedupd pull` and
+  `dedupd activate`. A model that is already stored is judged from the store when it is activated.
+- The Hugging Face Hub API on the local port: a file that fails the check is answered with HTTP 403 and the reason.
+- The Ollama registry API on the local port: a layer that fails the check, and a manifest whose template layer
+  fails it, are answered with HTTP 403 and the reason.
+
+## What happens to a model that fails
+
+The job stops before any weights are fetched and waits as **Needs attention**, with the reason in words. The app
+shows a red no-entry sign on the job and in the menu bar panel, and offers Cancel and Remove; Try Again is not
+offered, because it would be refused the same way. Nothing is stored.
+
+At present there is no way to download such a model through dedupd. A way to do it on purpose, in the app, is
+planned: it is to ask for the system's own authentication (Touch ID or the login password) and to never activate
+the model afterwards. Until that is built, a refused model has to be fetched with another tool.
+
+## What dedupd cannot detect
+
+The check is about the container and the text around the weights. It does not find:
+
+- behaviour that was trained into a model, a backdoor, or weights chosen to look harmless in one precision and not
+  in another. These are not visible in the files, and no scanner can show their absence;
+- code that a runtime can be made to run by a flaw in the runtime. Keep the apps up to date;
+- a model that is what it says it is but was published by someone other than the publisher you meant. Check the
+  name of the account.
+
+Hugging Face scans repositories too, and shows the result on the repository's page. The two checks are separate.
+
+## Using models safely
+
+- Run a model that can use tools, run commands or read files in a sandbox the operating system enforces, with no
+  secrets in reach and the network off unless it is needed. The model's own refusals are not a control.
+- Prefer safetensors and GGUF files to pickle files.
+- Do not set a loader's `trust_remote_code` for a model whose code you have not read.
+- Treat the text a model produces as untrusted before pasting it into a terminal.
+
+## Hostile input
+
+The readers of GGUF and safetensors headers, and the template search, are written for input made to break them:
+every count and length is bounded before anything is allocated, sizes are summed with checked arithmetic, and a
+header is read to a fixed limit. Tests run them on thousands of damaged copies of valid files. The readers were also run on 583 real files from 204
+popular repositories (GGUF and safetensors headers by a ranged read, `tokenizer_config.json` and template files):
+569 had no finding, 9 a caution (a web address in a template, a tensor type newer than the table), 5 could not be
+looked at (gated models, which need a token). A coverage-guided fuzz run is planned before a release.

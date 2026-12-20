@@ -29,6 +29,9 @@ with a command line and a macOS app.
 - **What fits your Mac.** Every model in Discover and the Library says whether it runs on this Mac and in which app,
   judged by the memory the GPU may use and by what Bionic and Ollama take. See
   [the app](docs/app.md#what-fits-this-mac).
+- **A look before the download.** The names of a model's files, the layout of its GGUF and safetensors files and its
+  chat template are checked before the weights are fetched. A model with a finding that no ordinary model has is not
+  downloaded. See [safety](docs/safety.md).
 - **Archives.** Copies of models on other disks, each with a name. One archive can receive a copy of every stored
   file. A single model can be archived off the internal disk to the archive chosen, and restored later.
 - **Explicit removal only.** Cleaning up, deactivating and archiving list what they would remove and act only on
@@ -38,7 +41,7 @@ with a command line and a macOS app.
 
 | | |
 |---|---|
-| Version | 0.6.1 |
+| Version | 0.7.0 |
 | Platform | macOS 26 on Apple silicon |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
 | Model source | Hugging Face |
@@ -89,6 +92,7 @@ just app-run                          # build the app and start it in the menu b
 - [The macOS app](docs/app.md): the screens, with pictures.
 - [The command line](docs/command-line.md): command reference and settings.
 - [Apps and formats](docs/apps.md): compatibility per application and format, cost in disk space, limitations.
+- [Safety](docs/safety.md): what is checked in a model before it is downloaded, and what cannot be detected.
 - [Development](docs/development.md): building, testing and code layout.
 - [Roadmap](docs/roadmap.md): what is available and what is planned: the catalogue, ModelScope, Linux with NVIDIA GPUs.
 

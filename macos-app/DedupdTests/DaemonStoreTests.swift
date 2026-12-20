@@ -306,6 +306,23 @@ struct StoppedJobTests {
         #expect(online.panelActions == [.retry, .cancel])
     }
 
+    @Test("A download the audit refused has the forbidden sign and no Try Again, which would be refused the same way")
+    func refusedDownload() throws {
+        let refused = FixtureData.refusedDownload
+        #expect(refused.isForbidden)
+        #expect(refused.symbol == "nosign")
+        #expect(refused.actions == [.cancel])
+        #expect(refused.panelActions == [.cancel])
+        #expect(try #require(refused.findings.worst).words.contains("4.10 KB after its last tensor"))
+
+        var caution = refused
+        caution.findings = [Finding(level: .caution, kind: .codeFile, file: "run.py", amount: 0)]
+        caution.actions = [.retry, .cancel]  // what the daemon offers when nothing is forbidden
+        #expect(!caution.isForbidden)
+        #expect(caution.symbol == "exclamationmark.triangle.fill")
+        #expect(caution.panelActions == [.retry, .cancel])
+    }
+
     @Test("Asking again online queues the same model without the limit and takes the stopped job away")
     func fetchOnline() async throws {
         let daemon = await startedDaemon(.stoppedActivation)

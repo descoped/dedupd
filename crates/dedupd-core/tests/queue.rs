@@ -33,7 +33,15 @@ impl Upstream {
         format!("/{REPO}/resolve/{COMMIT}/{WEIGHTS}")
     }
 
-    /// The `Range` headers of the requests for the weights, in order.
+    /// The range of the one look at the start of the weights that the audit
+    /// takes before anything is downloaded (the file is smaller than its
+    /// first look, so it is the whole file).
+    fn first_look(&self) -> String {
+        format!("bytes=0-{}", self.weights.len() - 1)
+    }
+
+    /// The `Range` headers of the requests for the weights, in order,
+    /// without the audit's look at the start.
     async fn weight_ranges(&self) -> Vec<String> {
         let requests = self.server.received_requests().await.unwrap();
         requests
@@ -45,6 +53,7 @@ impl Upstream {
                     .map(|v| v.to_str().unwrap().to_string())
                     .unwrap_or_default()
             })
+            .filter(|range| *range != self.first_look())
             .collect()
     }
 }
@@ -52,7 +61,7 @@ impl Upstream {
 /// A Hub with one repository: weights of four parts and a small config.
 /// With `files`, the files themselves are served too.
 async fn upstream(files: bool) -> Upstream {
-    let weights: Vec<u8> = (0..4 * PART_SIZE as u32).map(|i| (i % 251) as u8).collect();
+    let weights = common::gguf(4 * PART_SIZE as usize);
     let config = b"{\"a\":1}\n".to_vec();
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -229,7 +238,18 @@ async fn parts_that_are_already_there_are_not_fetched_again() {
 #[tokio::test]
 async fn a_busy_server_is_waited_out_and_the_window_is_cut() {
     let up = upstream(false).await;
-    // The first two requests for the weights are told to come back later.
+    // The audit's look at the start is answered; the first two requests
+    // for the weights after it are told to come back later.
+    Mock::given(method("GET"))
+        .and(path(Upstream::weights_path()))
+        .and(wiremock::matchers::header(
+            "range",
+            up.first_look().as_str(),
+        ))
+        .respond_with(Ranged(up.weights.clone()))
+        .with_priority(1)
+        .mount(&up.server)
+        .await;
     Mock::given(method("GET"))
         .and(path(Upstream::weights_path()))
         .respond_with(
@@ -242,7 +262,7 @@ async fn a_busy_server_is_waited_out_and_the_window_is_cut() {
                 ),
         )
         .up_to_n_times(2)
-        .with_priority(1)
+        .with_priority(2)
         .mount(&up.server)
         .await;
     serve_files(&up).await;
@@ -440,7 +460,8 @@ async fn a_model_the_hub_will_not_show_needs_the_owner() {
 async fn a_file_that_arrives_damaged_twice_needs_the_owner() {
     let up = upstream(false).await;
     let mut damaged = up.weights.clone();
-    damaged[7] ^= 0xff;
+    let last = damaged.len() - 5;
+    damaged[last] ^= 0xff;
     for (file, body) in [(WEIGHTS, &damaged), ("config.json", &up.config)] {
         Mock::given(method("GET"))
             .and(path(format!("/{REPO}/resolve/{COMMIT}/{file}")))

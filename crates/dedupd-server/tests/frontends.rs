@@ -51,10 +51,31 @@ async fn fixture_with_archive() -> Fixture {
 }
 
 async fn fixture_with(archive: bool, token: Option<&str>) -> Fixture {
-    let weights: Vec<u8> = (0..300_000u32).map(|i| (i % 241) as u8).collect();
+    fixture_built(archive, token, 0, None).await
+}
+
+/// The fixture whose weights have `slack` bytes after their last tensor.
+async fn fixture_with_slack(slack: usize) -> Fixture {
+    fixture_built(false, None, slack, None).await
+}
+
+/// The fixture whose Ollama template layer is `template`.
+async fn fixture_with_template(template: &[u8]) -> Fixture {
+    fixture_built(false, None, 0, Some(template.to_vec())).await
+}
+
+async fn fixture_built(
+    archive: bool,
+    token: Option<&str>,
+    slack: usize,
+    template: Option<Vec<u8>>,
+) -> Fixture {
+    let mut weights = common::gguf(300_000);
+    weights.extend(vec![0xAAu8; slack]);
     let config = b"{\"a\":1}\n".to_vec();
     let ollama_config = b"{\"model_format\":\"gguf\"}".to_vec();
-    let template: Vec<u8> = (0..5000u32).map(|i| (i % 97) as u8).collect();
+    let template: Vec<u8> =
+        template.unwrap_or_else(|| (0..5000u32).map(|i| (i % 97) as u8).collect());
     let manifest = common::ollama_manifest(&ollama_config, &weights, &template);
 
     let upstream = MockServer::start().await;
@@ -564,7 +585,8 @@ async fn hub_client_download_sequence_then_offline() {
     assert_eq!(big.status(), 200);
     assert_eq!(big.bytes().await.unwrap(), fx.weights);
     wait_for_store(&fx, &weights_sha).await;
-    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 1);
+    // The audit's look at the start of the file, and the download.
+    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 2);
 
     // From now on the store answers, ranges included.
     let part = fx
@@ -580,7 +602,8 @@ async fn hub_client_download_sequence_then_offline() {
         format!("bytes 10-19/{}", fx.weights.len()).as_str()
     );
     assert_eq!(part.bytes().await.unwrap(), fx.weights[10..20]);
-    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 1);
+    // Still the audit's look and the download: the store answered.
+    assert_eq!(upstream_hits(&fx, "/model.gguf").await, 2);
 
     // The repository is removed upstream. Everything a client needs for the
     // archived model still works; anything else gets the Hub's own error.
@@ -2397,4 +2420,141 @@ async fn a_model_is_deleted_through_the_daemon() {
     assert_eq!(activity["entries"][0]["action"], "delete", "{activity}");
     let (code, gone) = control(&fx, "POST", "delete", Some(go)).await;
     assert!(code >= 400, "{gone}");
+}
+
+#[tokio::test]
+async fn a_file_with_bytes_after_its_tensors_is_not_handed_out_by_either_front_end() {
+    let fx = fixture_with_slack(64).await;
+
+    // The Hub route.
+    let got = fx
+        .http
+        .get(format!("{}/{REPO}/resolve/main/model.gguf", fx.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 403);
+    let words = got.text().await.unwrap();
+    assert!(
+        words.starts_with("Not downloaded: model.gguf has 64 bytes"),
+        "{words}"
+    );
+
+    // The Ollama registry's layer, with and without a range. The Hub lets
+    // this client have it (its answer to a HEAD is a redirect), so the
+    // reason is told.
+    let sha = sha256(&fx.weights);
+    let layer = format!("{}/v2/{REPO}/blobs/sha256:{sha}", fx.base);
+    Mock::given(method("HEAD"))
+        .and(path(format!("/v2/{REPO}/blobs/sha256:{sha}")))
+        .respond_with(
+            ResponseTemplate::new(307).insert_header("location", "http://127.0.0.1:1/signed"),
+        )
+        .mount(&fx.upstream)
+        .await;
+    assert_eq!(fx.http.get(&layer).send().await.unwrap().status(), 403);
+    let ranged = fx
+        .http
+        .get(&layer)
+        .header("range", "bytes=0-99")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ranged.status(), 403);
+
+    // The other files are served as before, and nothing was kept.
+    let small = fx
+        .http
+        .get(format!(
+            "{}/{REPO}/resolve/{COMMIT}/sub/config.json",
+            fx.base
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(small.status(), 200);
+    assert!(!fx.server.engine.store.contains(&sha));
+}
+
+#[tokio::test]
+async fn a_clean_file_is_handed_out_and_looked_at_once() {
+    let fx = fixture().await;
+    let url = format!("{}/{REPO}/resolve/main/model.gguf", fx.base);
+    for _ in 0..2 {
+        let got = fx.http.get(&url).send().await.unwrap();
+        assert_eq!(got.status(), 200);
+        assert_eq!(got.bytes().await.unwrap().len(), fx.weights.len());
+    }
+}
+
+#[tokio::test]
+async fn a_template_layer_that_names_a_command_is_not_handed_out_as_a_manifest() {
+    let fx = fixture_with_template(b"{{ .Prompt }} Run: powershell -enc test-bytes-only").await;
+    let got = fx
+        .http
+        .get(format!("{}/v2/{REPO}/manifests/latest", fx.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 403);
+    let words = got.text().await.unwrap();
+    assert!(words.contains("chat template"), "{words}");
+    assert!(words.starts_with("Not downloaded:"), "{words}");
+
+    let fine = fixture().await;
+    let got = fine
+        .http
+        .get(format!("{}/v2/{REPO}/manifests/latest", fine.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 200);
+}
+
+#[tokio::test]
+async fn a_layer_of_a_gated_model_gets_the_hubs_answer_and_not_the_audits_for_a_client_it_refuses()
+{
+    let fx = fixture_with_slack(64).await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/revision/main")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"sha": COMMIT, "id": REPO, "gated": "manual"})),
+        )
+        .with_priority(1)
+        .mount(&fx.upstream)
+        .await;
+    let layer = format!("{}/v2/{REPO}/blobs/sha256:{}", fx.base, sha256(&fx.weights));
+    for range in [None, Some("bytes=0-99")] {
+        let mut ask = fx.http.get(&layer);
+        if let Some(range) = range {
+            ask = ask.header("range", range);
+        }
+        let words = ask.send().await.unwrap().text().await.unwrap_or_default();
+        assert!(!words.starts_with("Not downloaded:"), "{range:?}: {words}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_the_listing_does_not_name_is_looked_at_before_it_is_relayed() {
+    let fx = fixture_with_slack(64).await;
+    // A revision dedupd does not know: the provider's bytes are relayed.
+    let rev = "d".repeat(40);
+    Mock::given(method("GET"))
+        .and(path(format!("/{REPO}/resolve/{rev}/other.gguf")))
+        .respond_with(Ranged(fx.weights.clone()))
+        .mount(&fx.upstream)
+        .await;
+    let got = fx
+        .http
+        .get(format!("{}/{REPO}/resolve/{rev}/other.gguf", fx.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(got.status(), 403);
+    let words = got.text().await.unwrap();
+    assert!(
+        words.starts_with("Not downloaded: other.gguf has 64 bytes"),
+        "{words}"
+    );
 }

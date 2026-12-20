@@ -48,6 +48,7 @@ pub(crate) fn same_words<T: serde::Serialize + Copy>(all: &[T], word: impl Fn(T)
 
 pub mod activity;
 pub mod app;
+pub mod audit;
 pub mod daemon;
 pub mod favorites;
 pub mod hub;

@@ -29,7 +29,7 @@ struct Upstream {
 }
 
 async fn upstream() -> Upstream {
-    let weights: Vec<u8> = (0..400_000u32).map(|i| (i % 251) as u8).collect();
+    let weights = common::gguf(400_000);
     let config = b"{\"a\":1}\n".to_vec();
     let ollama_config = b"{\"model_format\":\"gguf\"}".to_vec();
     let template = b"{{ .Prompt }}".to_vec();
@@ -190,6 +190,11 @@ async fn pull_places_into_three_apps_and_survives_upstream_removal() {
         .unwrap()
         .iter()
         .filter(|r| r.url.path().ends_with("model-Q4_K_M.gguf"))
+        // The audit's one look at the start is not a part.
+        .filter(|r| {
+            r.headers.get("range").and_then(|v| v.to_str().ok())
+                != Some(&format!("bytes=0-{}", up.weights.len() - 1))
+        })
         .count();
     assert_eq!(weight_fetches, 4, "four parts, fetched once and not again");
 
