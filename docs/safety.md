@@ -1,219 +1,189 @@
 ---
 title: "Safety"
-description: "What dedupd checks in a model before it is downloaded, what it does with a model that fails the check, and what it cannot detect."
+description: "The safety checks dedupd runs on a model before and after download, how findings are handled, the optional ClamAV scan, and the limits of the checks."
 group: Guide
 order: 5
 ---
 
 # Safety
 
-A model is a set of files from a source that anyone can publish to. dedupd looks at the files of a model before it
-downloads the weights, and it does not download a model that fails the look. This page says what is checked, what
-happens to a model that fails, and what is outside what dedupd can see.
+Model repositories contain files from publishers dedupd cannot vouch for. dedupd inspects a model before it downloads
+the weights and again before it activates the model in an app. This page describes the checks, the handling of
+findings and the limits.
 
-## What is checked
+## Check stages
 
-The check reads names and headers. It never runs, unpickles or renders a file, and it reads no weights: a GGUF or
-safetensors file is judged from its first bytes, which dedupd asks the source for before the download.
-
-| What | How it is judged |
+| Stage | What is checked |
 |---|---|
-| Names of files | A program, library or installer in the repository (`.exe`, `.dll`, `.dylib`, `.so`, `.msi`, `.pkg`, scripts for Windows) is a finding. Scripts and code (`.py`, `.sh`), weights that load by running code (pickle: `.bin`, `.pt`, `.pth`, `.ckpt`, `.pkl`) and archives are findings of a lower level |
-| GGUF layout | The header says where the data ends. Bytes after the last tensor, more than the padding the format allows, are room for something that is not the model. A file named `.gguf` that is not one, a file cut short and a type of tensor this version does not know are reported |
-| Safetensors layout | The header's offsets must cover the data to the end of the file. Any byte after the last tensor is a finding, because the format's own loader refuses such a file |
-| Chat templates | The template in a GGUF file's metadata, in `tokenizer_config.json`, `chat_template.json` and `chat_template.jinja`, and the template layer of an Ollama model, is searched as text and never rendered. What stands inside the template's own tags (`{{ }}` and `{% %}`, with their quoted strings left out) is what the template engine runs: a call such as `eval`, `os.popen` or a command's name there is forbidden. Names that the engine's attackers use to get out of a template (`__globals__`, `__class__` and a few more) are forbidden wherever they stand. What stands outside the tags is what the model reads, and some templates carry a system prompt of hundreds of kilobytes: there only a payload counts (an encoded PowerShell command, a download piped into a shell, an order to ignore earlier instructions), and the name of a command, or a web address, is a caution |
+| Pre-download inspection | File names, GGUF and safetensors headers, chat templates, and Hugging Face's scan status |
+| Download | The checksum of every file |
+| Post-download inspection | The stored files, with the same inspection, and a ClamAV scan if [configured](#clamav-scanning) |
 
-A finding has a level:
+The inspection never executes, unpickles or renders a file, and it does not read the weights. Before the download,
+dedupd requests only the first bytes of each GGUF and safetensors file, which contain the header.
 
-- **Forbidden**: a fact that no ordinary model has (bytes after the tensors, a program among the files, a template
-  that runs a command). The model is not downloaded.
-- **Caution**: a doubt, or something that could not be checked (code that a loader may run, pickle weights, a web
-  address in a template, a layout that could not be read to the end). The finding is listed and the model is
-  downloaded.
+During an inspection the job has the state **Checking**. It can be paused or cancelled. The **Safety check** section of
+a download shows, for each stage, the number of files inspected, the findings and the scanners consulted.
 
-## Where it applies
+## Findings
 
-- A download or an activation in the queue (the files that can hold code are also scanned when a virus scanner is
-  there, after they are stored), whether it was asked for in the app or with `dedupd pull` and
-  `dedupd activate`. A model that is already stored is judged from the store when it is activated.
-- The Hugging Face Hub API on the local port: a file that fails the check is answered with HTTP 403 and the reason.
-- The Ollama registry API on the local port: a layer that fails the check, and a manifest whose template layer
-  fails it, are answered with HTTP 403 and the reason.
+| Level | Meaning | Effect |
+|---|---|---|
+| Forbidden | A property that ordinary models do not have | The job stops and the model is not activated |
+| Caution | A potential risk, or content that could not be inspected | The finding is listed and the job continues |
 
-## Looks before and after the download, and Hugging Face's own scan
+### File names
 
-The files are looked at twice. The first look is before any weights are fetched (names, headers, chat templates).
-The second is after the files are stored and before any app gets the model, when the virus scanner, if the owner has
-one, can see the code files. The job keeps what each look covered and the app shows both in the **Safety check**
-section of a download: the stage, how many files were judged, how many findings, and what was asked of others.
+- **Forbidden**: executables, libraries and installers, such as `.exe`, `.dll`, `.dylib`, `.so`, `.msi` and `.pkg`, and
+  Windows scripts.
+- **Caution**: other scripts and code (`.py`, `.sh`), archives, and pickle formats (`.bin`, `.pt`, `.pth`, `.ckpt`,
+  `.pkl`), which can execute code when loaded.
 
-While a look runs, the job is in the state **Checking** and its line says which look it is: "Looking at the file names,
-the layout of the files and the chat templates before the download", then, after the download, "Checking the stored
-files: their layout and, with the virus scanner, the files that can hold code" (or "Looking at the stored files again"
-when there is no scanner). A large file or the wait for newer signatures can make that take a while, and the job can
-be paused or cancelled meanwhile. A finished job ends its line with how the check came out: "checked: no findings",
-"checked with the virus scanner: no findings", or "checked: 2 findings to read". That is what the look covered and found,
-never a statement that the model is safe. A job the check refused stops with the reason instead.
+### GGUF and safetensors headers
 
-dedupd also asks Hugging Face for its own scan result of the revision (`securityRepoStatus`, one more request to the
-Hub, not made offline) and respects it: a file of this download that Hugging Face lists with a virus or as unsafe is a
-forbidden finding, and a file it lists with an issue of another kind is a caution. A file Hugging Face lists that this
-download does not fetch is ignored. The answer is read defensively, because its shape is not documented. What is
-said of it is only what it said: "Hugging Face's own scan lists no issue with these files" is Hugging Face's word,
-an unfinished scan is told as unfinished, and a Hub that was not asked or gave no scan status is not mentioned.
-Nothing says that a model is safe, and a missing signal is never taken as a good one. This reading is tested against
-made-up answers; it has not been tried against an answer for a model that Hugging Face has flagged.
+- **Forbidden**: data after the last tensor, beyond the padding GGUF allows, and a `.gguf` file that is not in GGUF
+  format.
+- **Caution**: a truncated file, an unknown tensor type, and a header that cannot be parsed.
 
-## What happens to a model that fails
+### Chat templates
 
-The job stops before any weights are fetched and waits as **Needs attention**, with the reason in words. The app
-shows a red no-entry sign on the job and in the menu bar panel, and offers Cancel and Remove; Try Again is not
-offered, because it would be refused the same way. Nothing is stored.
+dedupd searches the templates in GGUF metadata, `tokenizer_config.json`, `chat_template.json`, `chat_template.jinja`
+and the template layer of an Ollama model.
 
-## Downloading it anyway
+- **Forbidden**: calls such as `eval` or `os.popen`, or shell commands, inside template expressions (`{{ }}` and
+  `{% %}`).
+- **Forbidden**: Python attributes used to escape the template sandbox, such as `__globals__` and `__class__`, anywhere
+  in the template.
+- **Forbidden**: payloads in the text outside template expressions, such as an encoded PowerShell command, a download
+  piped to a shell, or an instruction to ignore earlier instructions.
+- **Caution**: command names and web addresses in the text outside template expressions, and long encoded data.
 
-The owner can choose to download such a model, in the app only. The job in Downloads and Activity offers a red
-warning-triangle button (its tooltip says Download Anyway…; the job's right-click menu says it in words). The
-menu bar panel does not offer it. Three steps stand between a click and the download, and none of
-them can be passed by a key press:
+### Hugging Face scan status
 
-1. A sheet lists what was found and offers a box: "I understand this model was flagged as dangerous". Each finding
-   has its sentence (which file, and what is wrong with it), who found it (dedupd's own look before anything was run,
-   Hugging Face's scan of the revision, or the virus scanner on this Mac with the name it gave the file) and what that
-   kind of thing could do to the Mac. The last line describes the kind of danger, not what this file does: a finding
-   is a reason for caution, not proof of an attack.
-2. A second sheet asks for the model's name and for a sentence ("I accept the risk of contaminating this Mac") to be
-   typed exactly, in two fields.
-3. The system asks for the login password, or Touch ID or an Apple Watch where the Mac has one. This is not `sudo`
-   and needs no administrator rights.
+dedupd requests the scan status of the revision from Hugging Face, unless it works offline.
 
-The default button on both sheets is **Cancel**: Return and Enter cancel, Escape cancels, and Space cannot go on. The
-buttons that go on stay off for five seconds after a sheet opens and until the box is ticked or both lines are typed;
-Return in a text field submits nothing. The button that goes on is never the default one and is not where the previous
-sheet's Cancel was. The sheets are drawn as a hazard notice (barrier stripes, a radiation sign behind the text) and
-repeat that the model may contaminate the Mac.
+- **Forbidden**: a file in the download that Hugging Face lists as infected or unsafe.
+- **Caution**: a file in the download that Hugging Face lists with another issue.
 
-The agreement is a signature made by a key kept in the Mac's Secure Enclave, which cannot leave the chip and
-signs only after the authentication. The daemon keeps only the public half. It asks the app to sign a text that
-names the job, the model, its commit, a digest of the forbidden findings and a time (valid for two minutes, used
-once); it checks the signature before the job goes on. A signature for other findings, another job or another
-model is refused, and a finding that was not in the signed list stops the job again. The first key is accepted
-when it is first heard of (trust on first use): the app hands the daemon its public key as soon as it connects to
-one that holds none, so the window in which another program that can read the control token could enroll its own
-key first is the time between the daemon's first start and the app's first connection. After that, replacing the key
-needs a signature by the old key over the old key, the time it was enrolled and the new key.
+A missing or incomplete scan status is never reported as a clean result. The format of the scan status is not
+documented by Hugging Face. dedupd's parser is tested with constructed responses, not with a response for a model that
+Hugging Face has flagged.
 
-The command line has no flag that downloads or activates such a model, under any spelling (a test checks `--force`,
-`--override`, `--anyway`, `--yes` and `--no-audit`), so a script or an agent cannot do it either. A model downloaded this way is stored and put into no app, whatever apps were asked for. Activating it is another
-agreement with the same steps, asked for when the owner activates it, and nothing else activates it. The
-command line, the Hub routes and the Ollama registry routes have no such option and keep refusing. Each agreement
-is a line in Activity.
+## Enforcement
 
-Not built: the sign on rows in the Library, Discover and Favorites (only the job shows the sign now).
+| Path | Behaviour on a forbidden finding |
+|---|---|
+| Download or activation, from the app or the command line | The job stops with the state **Needs attention** and shows the reason |
+| Hugging Face Hub API on the local port | HTTP 403 with the reason |
+| Ollama registry API on the local port | HTTP 403 with the reason, for a layer or for a manifest with a forbidden template |
 
-## The virus scanner
+If the pre-download inspection stops a job, no weights are downloaded. If the post-download inspection stops it, the
+files remain in the store and the model is not activated. The job offers Cancel and Remove. Try Again is not
+available, because the revision is pinned and the result would be the same.
 
-dedupd does not include a virus scanner and installs none. When ClamAV is on this Mac (`brew install clamav`;
-MacPorts and Cisco's own package are looked for too), dedupd can use it to check downloaded code. The owner sets it
-up with one action, in the app (Daemon screen, **Virus scanner**, Set Up) or with `dedupd scanner update`; until
-then no file is scanned and nothing is said about scanning.
+## Override
 
-- dedupd finds `clamd` and `freshclam` in the usual places, or in the folder `clamav_dir` of `config.toml` names. It
-  runs a program only when it is a plain file of the owner's or the system's that no one else can write to, and
-  when ClamAV says it is version 1.4 or newer. dedupd was tried with 1.5.
-- The set-up writes dedupd's own `clamd.conf` and `freshclam.conf` into `<home>/scanners/clamav` and fetches the
-  signatures (about 115 MB) into that folder with the owner's `freshclam`, from ClamAV's mirror,
-  `database.clamav.net`. The owner's own ClamAV settings, signatures and services (`brew services`) are never read,
-  changed or used, and nothing else is written outside dedupd's folder. The two copies of the signatures take
-  disk space twice.
-- `clamd` runs as a sidecar of the daemon, from the owner's program with dedupd's settings. It is never a service
-  that stays on: it starts when a file is to be scanned and stops after ten minutes without work, because ClamAV keeps all its signatures in memory
-  (about 1.7 GB while it runs). It listens on a Unix socket inside dedupd's folder, not on a port. The daemon
-  fetches newer signatures about once a day after the set-up, and Update Signatures does it at once. A scan
-  that finds the signatures a day old has newer ones fetched first and waits for them for up to two minutes, so a
-  downloaded file is judged by the day's definitions; when the fetch fails or is slower, the scan goes on with the
-  signatures it has, and the look records their date and says when they are more than a week old. When the
-  daemon stops, so does `clamd`. Updating ClamAV itself is the owner's, with Homebrew.
+You can override a forbidden finding in the macOS app only. **Download Anyway…** is available on the job in Downloads
+and Activity, and requires three steps:
 
-What is sent to the scanner is the files that can hold code: scripts and other code files, pickle weights, archives
-and programs. GGUF and safetensors weights are data and are not sent. The file goes to the scanner on its local
-socket, and a copy is made in dedupd's `tmp` folder for the length of the scan.
+1. Review the findings, their source and their risk, and confirm that you understand the model was flagged.
+2. Type the model's name and the confirmation sentence.
+3. Authenticate with your login password. Administrator rights are not required.
 
-- A file can only be scanned once it is stored, so the scan comes after the download and before the model is put
-  into any app. A file the scanner knows as malware is a forbidden finding. The job stops as **Needs attention**
-  ("Not activated"), the file stays in the store, and no app gets the model.
-- The scanner's signatures change after a download. Each result is kept with the date of the signatures that
-  made it (`scans.json` in dedupd's home folder), and the daemon scans again, a few files at a time, what older
-  signatures called clean. A file that the scanner now knows is listed in Activity, with the model that holds it.
-  dedupd does not deactivate or delete anything by itself; the owner decides.
-- A file once found stays held against, also when the scanner is off or gone. It is let go when the scanner, with
-  newer signatures, calls it clean (a signature that was withdrawn). To clear one by hand, remove its entry from
-  `scans.json`; the file is scanned again the next time it is looked at.
-- A scan that fails says nothing about the file and is tried again after 15 minutes. A file that is too large
-  for the scanner (about 4 GB) is not offered again for a week, and is a caution ("was not scanned"), never a "clean".
-- With no scanner, nothing is said about scanning. The Daemon screen says none is installed, and no file is ever
-  shown as scanned or clean without a scanner and the date of its signatures. When the signatures are more than a
-  week old the screen says so.
-- Setting `virus_scanner = "off"` in `config.toml` stops dedupd from asking. `clamd_socket` names the socket of a
-  `clamd` the owner runs; it is then asked and never started, stopped or updated by dedupd, and nothing is set up.
+Cancel is the default button in each sheet. A model downloaded with an override is stored but not activated.
+Activation requires a separate override. Both are recorded in Activity.
 
-The finding, the set-up, the start and the stop are tested with stand-in programs, and with a real ClamAV 1.5.5
-end to end: signatures from the mirror, a start, a file with the standard antivirus test string found, a clean file
-passed, a stop. That run used Cisco's package from a scratch folder, not Homebrew's build; a Homebrew install and
-other versions are untried. The set-up has not been run from a release build of the app. No other scanner is
-supported yet.
+There is no override in the command line, the Hub API or the Ollama registry API, so a script or an agent cannot
+bypass a finding.
 
-Signature scanning finds known malware. It does not find a new one, and it does not find anything in weights. It is
-one more check beside the others on this page, and Hugging Face runs its own scans on its side.
+### Authorization
 
-## What dedupd cannot detect
+The app signs each override with a P-256 key in the Secure Enclave, which requires user authentication for every
+signature. The daemon stores only the public key and verifies the signature.
 
-The check is about the container and the text around the weights. It does not find:
+A signature covers the action, the job, the model, the commit and a digest of the forbidden findings. It is valid for
+two minutes and can be used once. A new forbidden finding stops the job again.
 
-- behaviour that was trained into a model, a backdoor, or weights chosen to look harmless in one precision and not
-  in another. These are not visible in the files, and no scanner can show their absence;
-- code that a runtime can be made to run by a flaw in the runtime. Keep the apps up to date;
-- a model that is what it says it is but was published by someone other than the publisher you meant. Check the
-  name of the account.
+The daemon accepts the first public key it receives (trust on first use). Until the app has connected for the first
+time, another program that can read the [control API token](how-it-works.md#control-api-token) could register its own
+key. Replacing a registered key requires a signature from the old key.
 
-Hugging Face scans repositories too, and shows the result on the repository's page. The two checks are separate.
+## ClamAV scanning
 
-## Using models safely
+dedupd can use a ClamAV installation on the Mac to scan downloaded files. dedupd does not include or install ClamAV.
+Without it, no files are scanned and no scan result is shown.
 
-- Run a model that can use tools, run commands or read files in a sandbox the operating system enforces, with no
-  secrets in reach and the network off unless it is needed. The model's own refusals are not a control.
-- Prefer safetensors and GGUF files to pickle files.
-- Do not set a loader's `trust_remote_code` for a model whose code you have not read.
-- Treat the text a model produces as untrusted before pasting it into a terminal.
+### Setup
 
-## Who may call the daemon
+1. Install ClamAV 1.4 or later, for example with `brew install clamav`.
+2. Select **Set Up** under **Virus scanner** on the Daemon screen, or run `dedupd scanner update`.
 
-The control API, which the app and the command line use, can change settings (including where files are fetched
-from, and so where the Hugging Face token is sent), remove models and start downloads. It therefore asks every caller
-for a token. The daemon makes a new random token each time it starts and writes it to `control-token` in its home
-folder, readable by its owner only; the app and the command line read it for each call and send it in the
-`x-dedupd-token` header. A call without it, or with another, is answered 401 before anything else is done.
+dedupd searches the default locations of Homebrew, MacPorts and Cisco's package. It runs `clamd` and `freshclam` only
+if they are regular files owned by you or by root and not writable by other users.
 
-A new token at each start means that a program which takes the daemon's port while the daemon is stopped receives, at
-most, a token that no daemon accepts. The token protects against other users' programs and against apps that cannot
-read the owner's home folder. A program that runs as the owner can read the file and call the API; dedupd does not
-defend against that. The routes that other apps use (the Hugging Face API and the Ollama registry on the same port)
-ask for no token, since those apps cannot send one. `localhost` as the daemon's address is held and asked as `127.0.0.1`,
-because the name may resolve to `[::1]` first, where another user's program could listen.
+Setup writes a separate configuration to `<home>/scanners/clamav` and downloads the signatures there, about 115 MB from
+`database.clamav.net`. Your existing ClamAV configuration, signatures and services are not read or changed.
 
-dedupd's own folder (`~/.dedupd`, or the home named) is made readable by its owner only when the store is opened: it
-holds the history of what was activated, the favorites and the database, which are nobody else's on a Mac with other
-accounts. The stored model files keep their own modes, since the apps' clones share them.
+### Scanned files
 
-If the app shows that the daemon does not take it, stop the daemon and start it again on the Daemon screen. A trial
-against a daemon on another home folder needs that home named (`-daemonHome`; `just app-live` takes it as its second
-argument).
+ClamAV scans scripts and other code, pickle files, archives and executables. GGUF and safetensors files are not
+scanned. The scan runs after the download, because the files must be stored first. dedupd creates a temporary copy of
+the file in its `tmp` folder during the scan.
 
-## Hostile input
+| Result | Effect |
+|---|---|
+| Malware detected | Forbidden finding. The file stays in the store and the model is not activated |
+| Scan failed | No result is recorded as clean. The scan is retried after 15 minutes |
+| File larger than about 4 GB | Caution: the file was not scanned |
 
-The readers of GGUF and safetensors headers, and the template search, are written for input made to break them:
-every count and length is bounded before anything is allocated, sizes are summed with checked arithmetic, and a
-header is read to a fixed limit. Tests run them on thousands of damaged copies of valid files. The readers were also run on 583 real files from 204
-popular repositories (GGUF and safetensors headers by a ranged read, `tokenizer_config.json` and template files):
-569 had no finding, 9 a caution (a web address in a template, a tensor type newer than the table), 5 could not be
-looked at (gated models, which need a token). A coverage-guided fuzz run is planned before a release.
+### Process and signatures
+
+- `clamd` starts when a scan is needed and stops after ten minutes without work, or when the daemon stops. It uses about
+  1.7 GB of memory while running.
+- `clamd` listens on a Unix socket in dedupd's folder and opens no network port.
+- The daemon updates the signatures about once a day. A scan with signatures older than a day waits up to two minutes
+  for an update, then continues with the available signatures.
+- Signatures older than a week are reported as outdated.
+
+### Rescans
+
+dedupd stores each result with the date of the signatures in `scans.json`, and rescans stored files when newer
+signatures are available. A new detection is listed in Activity. dedupd does not deactivate or delete the model
+automatically.
+
+Detections persist until a newer signature set clears the file, also when scanning is turned off. To clear a detection
+manually, remove its entry from `scans.json`.
+
+### Configuration
+
+| Setting in `config.toml` | Effect |
+|---|---|
+| `virus_scanner = "off"` | Disables scanning |
+| `clamav_dir` | The folder that contains `clamd` and `freshclam` |
+| `clamd_socket` | The socket of a `clamd` you run yourself. dedupd does not start, stop or update it |
+
+### Tested configuration
+
+Scanning has been tested end to end with ClamAV 1.5.5 from Cisco's package. The Homebrew build, other versions, and
+setup from a release build of the app have not been tested. Other scanners are not supported.
+
+## Limits
+
+The checks cover file formats, metadata and known malware. They do not detect:
+
+- backdoors or harmful behaviour trained into the weights, including behaviour that appears only at some
+  quantizations;
+- malware that ClamAV has no signature for;
+- vulnerabilities in the software that loads the model;
+- impersonation of a publisher. Verify the account name on Hugging Face.
+
+A check without findings does not prove that a model is safe.
+
+## Recommendations
+
+- Prefer GGUF and safetensors to pickle formats.
+- Do not enable `trust_remote_code` for a model whose code you have not reviewed.
+- Run models that can use tools, execute commands or read files in a sandbox enforced by the operating system, without
+  access to secrets, and with network access only if required.
+- Review model output before you run it in a terminal.
+- Keep the apps that load models up to date.

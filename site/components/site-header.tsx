@@ -8,10 +8,10 @@ import { SectionNav } from './section-nav'
 const { name } = site.config.site
 
 const sections = [
-  { id: 'save', label: 'Disk space' },
-  { id: 'security', label: 'Security' },
-  { id: 'fit', label: 'Your Mac' },
-  { id: 'keep', label: 'Your models' },
+  { id: 'save', label: 'Storage' },
+  { id: 'security', label: 'Safety' },
+  { id: 'fit', label: 'Memory fit' },
+  { id: 'keep', label: 'Retention' },
 ]
 
 /** The one header of every page; the home page adds the links to its sections */

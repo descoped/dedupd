@@ -2,7 +2,7 @@
 
 **dedupd** /diːˈduːpt/, pronounced *deduped*.
 
-One copy of each AI model on disk, shared by every app that runs it.
+Shared model storage for local AI on macOS.
 
 ![The Library screen of the dedupd app: five models, the apps each one is in, and one model in full](docs/images/library.png)
 
@@ -18,30 +18,26 @@ with a command line and a macOS app.
 
 - **One download for every app.** `dedupd pull org/repo:Q4_K_M --for ollama,bionic` downloads a model once and
   activates it in both apps as clones.
-- **Adoption of existing models.** Models the apps already hold are taken into the store without changing the apps'
-  files. Duplicate copies are then replaced by clones, which frees their space.
-- **A store, not a cache.** Downloaded models are kept and verified against their sha256. They remain available when
+- **Adoption of existing models.** Models already in an app's folder are cloned into the store without changing the
+  app's files. Duplicate copies are then replaced with clones of identical content, which frees their space.
+- **Persistent storage.** Downloaded models are kept and verified against their sha256. They remain available when
   Hugging Face is unreachable or a model is removed there.
 - **A local endpoint.** Hugging Face tools and Ollama can download through the daemon, which answers from the store
   and fetches what it does not have.
-- **App profiles.** For each app, dedupd knows which formats it takes, by which method and at what cost in disk
-  space, and states this before a model is activated.
-- **What fits your Mac.** Every model in Discover and the Library says whether it runs on this Mac and in which app,
-  judged by the memory the GPU may use and by what Bionic and Ollama take. See
-  [the app](docs/app.md#what-fits-this-mac).
-- **A look before the download.** The names of a model's files, the layout of its GGUF and safetensors files and its
-  chat template are checked before the weights are fetched. A model with a finding that no ordinary model has is not
-  downloaded. See [safety](docs/safety.md).
-- **An optional virus scanner.** With ClamAV installed, dedupd checks the files that can hold code after they are
-  stored and before any app gets the model, with its own settings and signatures, and runs it only while a scan needs
-  it. A model it flags is kept out of every app. Nothing is installed by dedupd. See [safety](safety.md#the-virus-scanner).
-- **A command in Terminal, and for language models.** `dedupd shell-command install` puts `dedupd` on your search path,
-  and `dedupd docs` describes every command and option as a skill that an assistant such as Claude Code can read. See
-  [the command line](command-line.md).
+- **App profiles.** Each profile defines the formats an app supports, the placement method and the additional disk
+  space, which are shown before activation.
+- **Memory fit.** Discover and the Library rate each model against the memory available to the GPU, and list the apps
+  that can run it. See [the app](docs/app.md#memory-fit).
+- **Safety checks.** dedupd inspects file names, GGUF and safetensors headers and chat templates before it downloads the
+  weights. A forbidden finding stops the download. See [Safety](docs/safety.md).
+- **Optional ClamAV scan.** If ClamAV is installed and configured, dedupd scans scripts, pickle files, archives and
+  executables after download, before activation. See [Safety](docs/safety.md#clamav-scanning).
+- **Terminal command and assistant skill.** `dedupd shell-command install` adds `dedupd` to your search path.
+  `dedupd docs` prints the command reference as a skill for assistants such as Claude Code. See
+  [the command line](docs/command-line.md).
 - **Archives.** Copies of models on other disks, each with a name. One archive can receive a copy of every stored
   file. A single model can be archived off the internal disk to the archive chosen, and restored later.
-- **Explicit removal only.** Cleaning up, deactivating and archiving list what they would remove and act only on
-  confirmation.
+- **Explicit removal.** Cleanup, deactivation, archiving and deletion list the affected files and require confirmation.
 
 ## Status
 
@@ -98,9 +94,9 @@ just app-run                          # build the app and start it in the menu b
 - [The macOS app](docs/app.md): the screens, with pictures.
 - [The command line](docs/command-line.md): command reference and settings.
 - [Apps and formats](docs/apps.md): compatibility per application and format, cost in disk space, limitations.
-- [Safety](docs/safety.md): what is checked in a model before it is downloaded, and what cannot be detected.
+- [Safety](docs/safety.md): safety checks, findings, override, ClamAV scanning and limits.
 - [Development](docs/development.md): building, testing and code layout.
-- [Roadmap](docs/roadmap.md): what is available and what is planned: the catalogue, ModelScope, Linux with NVIDIA GPUs.
+- [Roadmap](docs/roadmap.md): available features and planned work: the catalogue, ModelScope, Linux with NVIDIA GPUs.
 
 ## Licence
 

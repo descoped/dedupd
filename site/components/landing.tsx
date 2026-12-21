@@ -12,7 +12,7 @@ function Example({ example }: Readonly<{ example: Home['save']['example'] }>): R
   return (
     <figure className="example">
       <div className="example-case">
-        <p className="example-title">Today</p>
+        <p className="example-title">Separate copies</p>
         {example.apps.map((app) => (
           <div className="example-row" key={app}>
             <span className="example-app">{app}</span>
@@ -24,18 +24,18 @@ function Example({ example }: Readonly<{ example: Home['save']['example'] }>): R
         </p>
       </div>
       <div className="example-case example-case-after">
-        <p className="example-title">With dedupd</p>
+        <p className="example-title">APFS clones</p>
         <div className="example-row">
-          <span className="example-app">One copy</span>
+          <span className="example-app">Store</span>
           <span className="bar bar-full bar-store">{example.gb} GB</span>
         </div>
         {example.apps.map((app) => (
           <div className="example-row" key={app}>
             <span className="example-app">{app}</span>
-            <span className="bar bar-clone" role="img" aria-label="the same file, shared" />
+            <span className="bar bar-clone" role="img" aria-label="clone, no additional space" />
           </div>
         ))}
-        <p className="example-key">Hatched bars are clones: the same data, shared.</p>
+        <p className="example-key">Hatched bars are clones that share the stored data.</p>
         <p className="example-total">
           <strong>{example.gb} GB</strong> of disk
         </p>

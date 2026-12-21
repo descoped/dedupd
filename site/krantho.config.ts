@@ -11,7 +11,7 @@ export default defineKranthoConfig({
     domain: 'localhost',
     name: 'dedupd',
     description:
-      'One copy of each AI model on disk, shared by every app that runs it: Ollama, LM Studio, MLX tools, llama.cpp and Hugging Face clients.',
+      'Shared model storage for local AI on macOS. One content-addressed store serves Ollama, LM Studio, MLX tools, llama.cpp and Hugging Face clients through APFS clones.',
     language: 'en',
     baseUrl: 'http://localhost:3000',
   },

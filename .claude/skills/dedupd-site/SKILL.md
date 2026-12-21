@@ -11,18 +11,35 @@ The method is the `krantho-docs-site` skill. This file holds the owner's decisio
 
 - `/` is a landing page for a newcomer. Words: `site/content/home.ts` (typed by `home-types.ts`). Layout: `site/components/landing.tsx`, rules in `site/app/globals.css`, route group `site/app/(home)`. Screenshots are `docs/images/*.png` through `site/components/shot.tsx`.
 - `/introduction/` and every other page are the Markdown of `docs/`, shown as GitHub shows it (`site/app/(docs)`). `docs/README.md` is the Introduction.
-- The landing page is short on purpose: a hero and four sections (disk space, security, fit, keeping models), each a thing dedupd does for the reader, with a plain heading. The owner's rule: 3 to 5 dead-clear selling points that solve something for the reader; everything else is fluff and goes to the documentation. Security stays prominent.
+- The landing page is short on purpose: a hero and four sections (storage, safety checks, memory fit, retention). The owner's rule: 3 to 5 sections, each a clear benefit stated as what dedupd does and how; everything else goes to the documentation. Safety stays prominent. There is no closing call to action, because it repeated the hero.
 - One header on every page (`site/components/site-header.tsx`). The landing page marks the section in view and the docs list the page's headings (`section-nav.tsx`, `on-this-page.tsx`); docs headings get GitHub's ids (`site/lib/headings.ts`).
-- Readers: one. A person with a Mac who runs local models. Developers read `development.md`.
+- Reader: a technical Mac user who runs local models and knows GGUF, quantization, checksums and disk volumes. Developers of dedupd read `development.md`.
 
 ## Voice
 
-- A narrator explaining why, then how, then what, in plain English. Prose first; a list only when the items are a sequence or a set of equals (the requirements, the numbered steps).
-- Headings are sentences that say something. Sentences of at most 25 words, paragraphs of at most 3 sentences.
-- No dashes as punctuation, no colon that reveals the point, no "not X but Y", no stock phrases, no speed claims that were not measured.
-- Planned is called planned, untested is called untested. A clean scan never reads as "safe".
-- No Touch ID in the copy: the override asks for the login password (and Touch ID or an Apple Watch where the Mac has one, which the site does not mention).
+Direct engineering English: what dedupd does, the mechanism, then the limits. The owner rejected the earlier narrator's voice as artificial (2026-12-22). These rules cover `site/`, `docs/` and the root `README.md`.
+
+- **Standard terms, no circumlocutions.** Name the mechanism (`APFS clone`, `content-addressed store`, `checksum`, `header`, `Unix socket`). A plain paraphrase of a known term reads as artificial.
+- **Headings are short noun phrases** in sentence case (`Memory fit for each model`), not sentences, slogans or commands to the reader.
+- **One word per concept:** `check` (the safety check), `inspection` (one stage of it), `finding` (`forbidden` or `caution`), `activate`, `store`, `archive`. Explain dedupd's own terms once and link to the terminology table in `how-it-works.md`.
+- **Address the reader as "you"** or name "the user", never "the owner".
+- One idea per sentence, about 25 words at most; at most three sentences per paragraph. A table for sets of unlike facts, a numbered list for steps.
+- No marketing words, no rhetorical devices (a colon that reveals the point, "not X but Y", asides between dashes, personified software), no speed claims that were not measured.
+- Leave out how a screen is decorated and how the text was tested. Say what the user can do and what happens.
+- Planned is called planned, untested is called untested. A check without findings never reads as "safe".
+- The override asks for the login password. Do not mention Touch ID.
 - Nothing about the owner's Mac anywhere in the repository; that goes into the dossier.
+
+| Avoid | Write |
+|---|---|
+| Stop storing the same model three times | Deduplicated storage with APFS clones |
+| Keep your models, and stay in control | Local retention and archives |
+| a model that fails the look | a model that fails the check |
+| what stands outside the tags | text outside template expressions |
+| a file once found stays held against | detections persist until a newer signature set clears the file |
+| the look at a model before its weights are fetched | pre-download inspection |
+
+Two claims were wrong in earlier copy, so check them whenever they are touched. ClamAV scans after the download, never before it. Activation never overwrites an app's file, but reclaim replaces a duplicate with a clone of identical content.
 
 ## Facts
 
@@ -39,4 +56,4 @@ Every statement and every command on the site is checked against the code or by 
 1. `cd site && pnpm build` passes.
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`.
 3. Look at the landing page in light and dark at 1440, 820 and 390 pixels wide: no horizontal overflow, nothing clipped, screenshots readable. `site/AGENTS.md` and `site/next-env.d.ts` are written by the dev server and are never committed.
-4. Read it as a newcomer: each heading and its first sentence make sense alone.
+4. Read it as the reader above: each heading says what the section holds, and dedupd's own terms are explained.
