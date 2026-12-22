@@ -197,6 +197,11 @@ fn verdict(reply: &str) -> Result<Verdict, ScanError> {
     }
     if let Some(found) = reply.strip_suffix(" FOUND") {
         let name = found.strip_prefix("stream:").unwrap_or(found).trim();
+        // The time limit is about how busy the Mac was, not about the file:
+        // worth another try, as a scan that failed is.
+        if name == "Heuristics.Limits.Exceeded.MaxScanTime" {
+            return Err(ScanError::Failed("the scan took too long".into()));
+        }
         // Not malware: ClamAV gave up at one of its limits.
         if name.starts_with("Heuristics.Limits.Exceeded") {
             return Err(ScanError::TooLarge);
@@ -364,6 +369,10 @@ mod tests {
             Err(ScanError::Failed(_))
         ));
         assert!(matches!(verdict(""), Err(ScanError::Failed(_))));
+        assert!(matches!(
+            verdict("stream: Heuristics.Limits.Exceeded.MaxScanTime FOUND"),
+            Err(ScanError::Failed(_))
+        ));
         assert_eq!(
             verdict("stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND"),
             Err(ScanError::TooLarge)

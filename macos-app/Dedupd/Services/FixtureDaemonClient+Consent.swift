@@ -13,7 +13,7 @@ extension FixtureDaemonClient {
 
     func enrollOverrideKey(_ key: EnrollKey, at address: String) async throws -> OverrideKey {
         try await answering(address)
-        guard enrolledKey == nil else {
+        guard enrolledKey == nil || enrolledKey == key.publicKey else {
             throw ClientError.Failed(message: "a key is enrolled already; replacing it needs the old key's signature")
         }
         guard (try? P256.Signing.PublicKey(x963Representation: Data(hex: key.publicKey))) != nil else {
@@ -21,6 +21,13 @@ extension FixtureDaemonClient {
         }
         enrolledKey = key.publicKey
         return OverrideKey(enrolled: true, publicKey: key.publicKey, enrolledAt: FixtureData.now)
+    }
+
+    /// For a test: every job is now for another commit.
+    func moveJobs(to commit: String) {
+        for index in jobs.indices {
+            jobs[index].commit = commit
+        }
     }
 
     func consentRequest(_ id: Int64, at address: String) async throws -> ConsentRequest {
