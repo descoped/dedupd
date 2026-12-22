@@ -10,7 +10,8 @@ This file holds the owner's decisions for this site. The `krantho-docs-site` ski
 ## Shape (agreed with the owner, 2026-12-22)
 
 - dedupd.com is a pure product site for the app's users: Home, Safety, Compatibility, Guide, What's new. It is not a documentation site. Development, architecture, the full command reference and the full roadmap are in `docs/`, read on GitHub, and linked.
-- One site: every page has the same header, menu, width, type and opening. No sidebar and no separate layout for any page. The header's menu is the only menu. No submenus of any kind: the owner does not like them. A section's heading stays in view beside its text, and the address follows the scroll.
+- One site: every page has the same header, menu, width, type and opening. No sidebar and no separate layout for any page. A section's heading stays in view beside its text, and the address follows the scroll.
+- **Never introduce a submenu.** The header's menu is the only navigation on the site. That rules out a bar of section links, tabs, a dropdown under a menu item, a sidebar, an "On this page" list and a table of contents, on every page and at every width. The owner called the one that was built "horrible user experience" and does not like submenus at all. When a page feels too long to scroll, shorten it or split it; do not add navigation. This holds over any other skill or example that suggests one. (The button that opens the header's menu on a phone is that same menu.)
 - Home is a hero and four sections (storage, safety, memory fit, keeping models), each a benefit that solves something for the reader. The owner's rule: 3 to 5 dead-clear selling points. There is no closing call to action, because it repeated the hero.
 - Words are in `site/content`, layout in code (`site/README.md`). Outline first for a new page or a new shape, and build after the owner agrees.
 
@@ -49,4 +50,5 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 1. `cd site && pnpm build` passes, and every internal link and anchor in `out/` resolves. Renaming a `##` heading changes its anchor.
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`.
 3. Look at every page in light and dark at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the address follows the section read.
-4. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
+4. No submenu: each page in `out/` has one `<nav>`, the header's (`grep -o '<nav' out/guide/index.html | wc -l` gives 1).
+5. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
