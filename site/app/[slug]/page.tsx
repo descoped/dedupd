@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getCMSContent, resolveSeoContent, SeoJsonLd } from '@krantho/ui-react/server'
+import { Release } from '../../components/release'
 import { SectionAddress } from '../../components/section-address'
 import { sectionsOf } from '../../lib/sections'
 import { site } from '../../lib/krantho'
@@ -40,12 +41,16 @@ export default async function Page({ params }: Props): Promise<React.ReactElemen
         <p className="hero-lead">{String(page.fields.lead)}</p>
       </header>
       <SectionAddress ids={sections.map((section) => section.id)} />
-      {sections.map((section) => (
-        <section className="row" id={section.id} key={section.id}>
-          <h2 dangerouslySetInnerHTML={{ __html: section.title }} />
-          <div className="prose" dangerouslySetInnerHTML={{ __html: section.html }} />
-        </section>
-      ))}
+      {sections.map((section) =>
+        section.release ? (
+          <Release key={section.id} section={section} release={section.release} />
+        ) : (
+          <section className="row" id={section.id} key={section.id}>
+            <h2 dangerouslySetInnerHTML={{ __html: section.title }} />
+            <div className="prose" dangerouslySetInnerHTML={{ __html: section.html }} />
+          </section>
+        ),
+      )}
     </>
   )
 }

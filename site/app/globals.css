@@ -733,13 +733,6 @@ html {
   color: var(--accent);
 }
 
-/* The version a feature came with, last in its section */
-.prose p > em:only-child {
-  color: var(--muted);
-  font-size: 0.9rem;
-  font-style: normal;
-}
-
 .prose pre {
   border: 1px solid var(--line);
   border-radius: 0.85rem;
@@ -777,6 +770,107 @@ html {
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+/* What's new: the releases on a line, newest first (components/release.tsx) */
+.release {
+  margin: 0 auto;
+  max-width: 64rem;
+  padding: 0 1.5rem;
+}
+
+.page-hero ~ .release {
+  scroll-margin-top: 1.5rem;
+}
+
+.release-when {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 0.95rem;
+  gap: 0.75rem;
+}
+
+.release-version {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 1rem;
+  color: var(--accent);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.7rem;
+}
+
+.release-what {
+  border-left: 2px solid var(--line);
+  margin-left: 0.4rem;
+  padding: 0.75rem 0 3.5rem 1.5rem;
+  position: relative;
+}
+
+.release-what::before {
+  background: var(--bg);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-sizing: border-box;
+  content: '';
+  height: 0.9rem;
+  left: calc(-0.45rem - 1px);
+  position: absolute;
+  top: 1.25rem;
+  width: 0.9rem;
+}
+
+/* The latest release: the line starts at its dot */
+.page-hero + .release {
+  margin-top: 3.5rem;
+}
+
+.page-hero + .release .release-what {
+  border-image: linear-gradient(transparent 1.4rem, var(--line) 1.4rem) 1;
+}
+
+.page-hero + .release .release-what::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.release h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin: 0 0 0.6rem;
+}
+
+.release .prose {
+  font-size: 1.05rem;
+}
+
+.release-link {
+  display: inline-block;
+  font-size: 0.95rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 52.01rem) {
+  .release {
+    display: grid;
+    gap: 0 2rem;
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+
+  .release-when {
+    align-items: flex-end;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.95rem;
+  }
+
+  .release-what {
+    margin-left: 0;
+    padding-left: 2.25rem;
+  }
 }
 
 /* Shown on a narrow screen only */

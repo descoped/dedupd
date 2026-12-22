@@ -11,10 +11,11 @@ It is written for people who use the app. The technical reference is in [`docs/`
 | Home | `content/home.ts` | `components/landing.tsx` |
 | Safety, Compatibility, Guide, What's new | `content/pages/<name>.md` | `app/[slug]/page.tsx` |
 
-A page in `content/pages` starts with front matter: `title` (the menu and the browser tab), `description` (search engines
-and `llms.txt`), `headline`, `lead` and `order` (the place in the menu). Its body is `##` sections; each becomes a row with
-the heading on the left, so keep the headings short. Pictures are `images/<name>.png` from `docs/images`.
-`content/pages/home.md` holds only the home page's title and description.
+A page in `content/pages` starts with front matter: `title` (the menu and the browser tab), `description` (search
+engines and `llms.txt`), `headline`, `lead` and `order` (the place in the menu). Its body is `##` sections; each
+becomes a row with the heading on the left, so keep the headings short. A section whose first line is `*v1.2.3,
+December 20, 2026*` is shown as a release on a timeline (`components/release.tsx`). Pictures are `images/<name>.png`
+from `docs/images`. `content/pages/home.md` holds only the home page's title and description.
 
 ## Building
 
@@ -43,5 +44,5 @@ pnpm build      # the whole site as static files in out/
 
 `docs/images/logo.svg` is the logo, `monogram.svg` and `wordmark.svg` its two parts. They are drawn with strokes only:
 circles of one radius and straight stems with round ends. The monogram is one bowl with a stem down on the left and a
-stem up on the right, a p and a d sharing the bowl, and the wordmark ends in it, so it reads dedupd. The files are black,
-and white in dark mode; the header draws the same shapes in the text colour.
+stem up on the right, a p and a d sharing the bowl, and the wordmark ends in it, so it reads dedupd. The files are
+black, and white in dark mode; the header draws the same shapes in the text colour.
