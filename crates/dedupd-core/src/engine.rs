@@ -30,9 +30,6 @@ pub struct Engine {
     /// The scanning engines dedupd carries (installed from the app or the
     /// command line).
     pub engines: Arc<crate::scan::engine::Engines>,
-    /// The layers of Ollama manifests with a finding that stops a model,
-    /// which the owner has agreed to: the repository and the layer's sha256.
-    pub agreed_layers: Mutex<std::collections::HashSet<(String, String)>>,
 }
 
 impl Engine {
@@ -55,24 +52,6 @@ impl Engine {
             .fit_limits
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = limits;
-    }
-
-    /// The layers of `repo` that stop it and may be placed all the same,
-    /// because the owner agreed; those of an earlier look no longer count.
-    pub(crate) fn agree_to_layers(&self, repo: &str, layers: impl Iterator<Item = String>) {
-        let mut agreed = self
-            .agreed_layers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        agreed.retain(|(of, _)| of != repo);
-        agreed.extend(layers.map(|sha| (repo.to_string(), sha)));
-    }
-
-    pub(crate) fn has_agreed_to_layer(&self, repo: &str, sha: &str) -> bool {
-        self.agreed_layers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(&(repo.to_string(), sha.to_string()))
     }
 
     /// The database, locked until the guard is dropped. Not held across

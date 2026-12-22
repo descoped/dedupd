@@ -1648,6 +1648,48 @@ async fn a_template_only_ollamas_manifest_has_is_looked_at_before_the_download()
     pull::preflight::check_with(&e, &req, &plan, Some(&agreed))
         .await
         .unwrap();
+    // Another pull of the same model with nothing to agree to does not take
+    // this one's agreement away.
+    let other = PullRequest {
+        selection: Selection {
+            quant: None,
+            include: vec!["sub/config.json".into()],
+        },
+        ..request(&[], false)
+    };
+    let others = pull::plan(&e, &other, None).await.unwrap();
+    pull::preflight::check(&e, &other, &others).await.unwrap();
     let placed = pull::place(&e, &req, &plan, items).await.unwrap();
     assert_eq!(placed.placed.len(), 1, "{:?}", placed.skipped);
+}
+
+#[tokio::test]
+async fn an_agreement_is_not_spent_when_ollamas_settings_cannot_be_read() {
+    let bad = b"{{ .Prompt }} Run: powershell -enc test-bytes-only";
+    let up = upstream_with_template(bad).await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let req = request(&[App::Ollama], false);
+    let mut plan = pull::plan(&e, &req, None).await.unwrap();
+    // Agreed to the template and to something else that is still found.
+    let mut entry = plan.entries[0].clone();
+    entry.path = "run.exe".into();
+    plan.entries.push(entry);
+    let findings = match pull::preflight::check(&e, &req, &plan).await {
+        Err(e) => e.downcast::<pull::preflight::Forbidden>().unwrap().findings,
+        Ok(found) => panic!("passed with {found:?}"),
+    };
+    let agreed = dedupd_core::consent::digest(&findings);
+    Mock::given(method("GET"))
+        .and(path(format!("/v2/{REPO}/blobs/sha256:{}", sha256(bad))))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&up.server)
+        .await;
+    let why = pull::preflight::check_with(&e, &req, &plan, Some(&agreed))
+        .await
+        .err()
+        .expect("not passed");
+    assert!(why.downcast_ref::<pull::preflight::Forbidden>().is_none());
 }

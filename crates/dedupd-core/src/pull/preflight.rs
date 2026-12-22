@@ -154,7 +154,7 @@ pub async fn check_with(
     // The template and the other layers Ollama would be given, which are not
     // files of the plan. The same for every app the model is for, so that an
     // agreement of the owner stands for the same findings afterwards.
-    let layers = into_ollama::look_at_layers(engine, req, plan).await;
+    let (layers, all_seen) = into_ollama::look_at_layers(engine, req, plan).await;
     findings.extend(layers.iter().flat_map(|(_, found)| found.iter().cloned()));
     let scanner = blocking(engine, |e| Ok(e.scanner.info())).await?;
     let check = SafetyCheck {
@@ -170,15 +170,24 @@ pub async fn check_with(
     if worst(&findings) == Some(Level::Forbidden)
         && !consent.is_some_and(|agreed| agreed == crate::consent::digest(&findings))
     {
+        // The owner agreed to what an earlier look found. When this one could
+        // not see Ollama's layers, it cannot tell whether that has changed:
+        // worth another try, and no reason to ask the owner again.
+        if consent.is_some() && !all_seen {
+            anyhow::bail!(
+                "the settings Hugging Face gives Ollama could not be read, so the findings you agreed to could not be compared; try again later"
+            );
+        }
         return Err(Forbidden { findings, check }.into());
     }
-    engine.agree_to_layers(
-        &req.repo,
-        layers
-            .into_iter()
-            .filter(|(_, found)| worst(found) == Some(Level::Forbidden))
-            .map(|(sha, _)| sha),
-    );
+    *plan
+        .agreed_layers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = layers
+        .into_iter()
+        .filter(|(_, found)| worst(found) == Some(Level::Forbidden))
+        .map(|(sha, _)| sha)
+        .collect();
     Ok(Checked { findings, check })
 }
 
