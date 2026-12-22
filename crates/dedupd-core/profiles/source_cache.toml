@@ -1,0 +1,14 @@
+# How dedupd can put a model into the cache that the tools of its own source
+# read, for a source whose tools do not use the Hugging Face cache. What the
+# cache is called and where it is, the source says (`ToolCache`).
+
+app = "source-cache"
+name = "The cache of the model's source"
+otherwise = "The cache takes any repository of its source"
+
+[[method]]
+id = "clone"
+built = true
+cost = "none"
+formats = ["gguf", "mlx", "other"]
+says = "Shares the stored files"

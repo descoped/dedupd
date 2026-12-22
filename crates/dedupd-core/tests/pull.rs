@@ -22,6 +22,9 @@ use std::sync::Arc;
 use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+/// The apps there are when Hugging Face is the only source.
+const APPS: [App; 3] = [App::Bionic, App::Ollama, App::Hf];
+
 struct Upstream {
     server: MockServer,
     weights: Vec<u8>,
@@ -168,7 +171,7 @@ async fn pull_places_into_three_apps_and_survives_upstream_removal() {
     let progress = Arc::new(Progress::default());
 
     let e = engine(&home, &up.server.uri(), &dir.path().join("apps1"), None);
-    let out = pull::pull(&e, &request(&App::ALL, false), &progress)
+    let out = pull::pull(&e, &request(&APPS, false), &progress)
         .await
         .unwrap();
     assert_eq!((out.files, out.downloaded, out.from_archive), (2, 2, false));
@@ -185,7 +188,7 @@ async fn pull_places_into_three_apps_and_survives_upstream_removal() {
     assert_eq!(fs::metadata(&blob).unwrap().mode() & 0o222, 0);
 
     // A second pull downloads nothing and changes nothing.
-    let out = pull::pull(&e, &request(&App::ALL, false), &progress)
+    let out = pull::pull(&e, &request(&APPS, false), &progress)
         .await
         .unwrap();
     assert_eq!(out.downloaded, 0);
@@ -231,7 +234,7 @@ async fn pull_places_into_three_apps_and_survives_upstream_removal() {
         &dir.path().join("apps2"),
         Some(archive_home.clone()),
     );
-    let out = pull::pull(&e2, &request(&App::ALL, false), &progress)
+    let out = pull::pull(&e2, &request(&APPS, false), &progress)
         .await
         .unwrap();
     assert!(out.from_archive);
@@ -241,7 +244,7 @@ async fn pull_places_into_three_apps_and_survives_upstream_removal() {
 
     // `place` never asks upstream at all.
     let e3 = engine(&home, "http://127.0.0.1:1", &dir.path().join("apps3"), None);
-    pull::pull(&e3, &request(&App::ALL, true), &progress)
+    pull::pull(&e3, &request(&APPS, true), &progress)
         .await
         .unwrap();
     assert_placed(&up, &e3.dirs);
@@ -253,7 +256,7 @@ async fn a_model_is_removed_from_an_app_and_placed_again() {
     let dir = tempfile::tempdir().unwrap();
     let home = Home::new(dir.path().join("home"));
     let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
 
@@ -266,8 +269,8 @@ async fn a_model_is_removed_from_an_app_and_placed_again() {
     assert_eq!(detail.model.meta.formats, ["gguf"]);
     let q4 = detail.variants.iter().find(|v| v.name == "Q4_K_M").unwrap();
     assert_eq!(q4.spec, format!("{REPO}:Q4_K_M"));
-    assert_eq!(q4.placed_in, App::ALL);
-    assert_eq!(q4.usable_by, App::ALL);
+    assert_eq!(q4.placed_in, APPS);
+    assert_eq!(q4.usable_by, APPS);
     // Every app answers with a method and what it costs; no app is
     // installed in the scratch folder, so no version is known.
     assert_eq!(q4.decisions.len(), 3);
@@ -297,7 +300,7 @@ async fn a_model_is_removed_from_an_app_and_placed_again() {
     let edited = e.dirs.bionic.join(REPO).join("sub/config.json");
     fs::write(&edited, b"my own edit").unwrap();
 
-    for app in App::ALL {
+    for app in e.dirs.there() {
         let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, REPO, app).unwrap();
         // Planning removes nothing.
         assert!(plan.remove.iter().all(|f| fs::metadata(&f.path).is_ok()));
@@ -324,6 +327,7 @@ async fn a_model_is_removed_from_an_app_and_placed_again() {
                 assert!(!e.dirs.hf_cache.join("models--org--Repo-GGUF").exists());
                 assert!(e.dirs.hf_cache.is_dir());
             }
+            App::SourceCache => unreachable!("not one of these apps"),
         }
     }
     // The store still has everything, so the model goes back without the
@@ -331,7 +335,7 @@ async fn a_model_is_removed_from_an_app_and_placed_again() {
     assert!(e.store.contains(&sha256(&up.weights)));
     fs::remove_file(&edited).unwrap();
     let e2 = engine(&home, "http://127.0.0.1:1", &dir.path().join("apps"), None);
-    pull::pull(&e2, &request(&App::ALL, true), &Arc::default())
+    pull::pull(&e2, &request(&APPS, true), &Arc::default())
         .await
         .unwrap();
     assert_placed(&up, &e2.dirs);
@@ -346,7 +350,7 @@ async fn links_and_manifests_stay_with_the_files_that_stay() {
     let dir = tempfile::tempdir().unwrap();
     let home = Home::new(dir.path().join("home"));
     let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     let snap = e
@@ -456,7 +460,7 @@ async fn a_model_is_archived_to_the_archive_named_and_restored_from_it() {
     let home = Home::new(dir.path().join("home"));
     let apps = dir.path().join("apps");
     let e = engine(&home, &up.server.uri(), &apps, None);
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     let drawer = Home::new(dir.path().join("drawer/dedupd"));
@@ -570,7 +574,7 @@ async fn a_model_is_archived_and_restored() {
     let archive_home = Home::new(trunk.join("dedupd"));
     let apps = dir.path().join("apps");
     let e = engine(&home, &up.server.uri(), &apps, Some(archive_home.clone()));
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     let installed = Installed::detect(&e.dirs);
@@ -708,7 +712,7 @@ async fn a_model_is_archived_and_restored() {
         &apps,
         Some(archive_home.clone()),
     );
-    pull::pull(&offline, &request(&App::ALL, true), &Arc::default())
+    pull::pull(&offline, &request(&APPS, true), &Arc::default())
         .await
         .unwrap();
     assert_placed(&up, &offline.dirs);
@@ -791,7 +795,7 @@ async fn a_model_is_archived_and_restored() {
     // Activating an archived model brings back what it needs from the
     // archive disk, and the model is no longer archived.
     fs::remove_file(&edited).unwrap();
-    pull::pull(&e, &request(&App::ALL, true), &Arc::default())
+    pull::pull(&e, &request(&APPS, true), &Arc::default())
         .await
         .unwrap();
     assert_placed(&up, &e.dirs);
@@ -894,7 +898,7 @@ fn an_mlx_model_tells_each_app_what_it_can_do() {
     assert_eq!(before.method.as_deref(), Some("clone-with-rewritten-index"));
     assert_eq!(before.cost, Some(Cost::Megabytes));
     assert_eq!(before.version_state, VersionState::Tested);
-    assert_eq!(variant(&entries).usable_by, App::ALL);
+    assert_eq!(variant(&entries).usable_by, APPS);
 
     // With the config in the store, a width Ollama cannot run is refused.
     let tmp = e.store.tmp_path("config");
@@ -1194,7 +1198,7 @@ async fn one_apps_failure_does_not_stop_the_others() {
     fs::create_dir_all(&e.dirs.bionic).unwrap();
     fs::write(&org, b"in the way").unwrap();
 
-    let out = pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    let out = pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     assert_eq!(out.activated(), [App::Ollama, App::Hf]);
@@ -1373,13 +1377,9 @@ async fn an_image_model_is_not_placed_into_an_app_that_cannot_run_it() {
     let home = Home::new(dir.path().join("home"));
     let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
 
-    let out = pull::pull(
-        &e,
-        &request(&App::ALL, false),
-        &Arc::new(Progress::default()),
-    )
-    .await
-    .unwrap();
+    let out = pull::pull(&e, &request(&APPS, false), &Arc::new(Progress::default()))
+        .await
+        .unwrap();
 
     let skipped: Vec<(App, &str, bool)> = out
         .skipped
@@ -1422,7 +1422,7 @@ async fn a_model_is_deleted_for_good() {
     let archive_home = Home::new(trunk.join("dedupd"));
     let apps = dir.path().join("apps");
     let e = engine(&home, &up.server.uri(), &apps, Some(archive_home.clone()));
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     archive::sync(&e.db, &e.store, &archive_home, &mut |_, _| {}).unwrap();
@@ -1472,7 +1472,7 @@ async fn a_delete_does_nothing_when_an_app_file_changed() {
     let home = Home::new(dir.path().join("home"));
     let apps = dir.path().join("apps");
     let e = engine(&home, &up.server.uri(), &apps, None);
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     let changed = e.dirs.bionic.join(REPO).join("model-Q4_K_M.gguf");
@@ -1520,7 +1520,7 @@ async fn a_delete_with_an_archive_away_clears_the_attached_ones() {
         archive("Near", &near, true),
         archive("Far", &far, false),
     ]);
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     archive::sync(&e.db, &e.store, &near, &mut |_, _| {}).unwrap();
@@ -1549,7 +1549,7 @@ async fn a_delete_during_a_backup_leaves_no_copy_behind() {
     let archive_home = Home::new(trunk.join("dedupd"));
     let apps = dir.path().join("apps");
     let e = engine(&home, &up.server.uri(), &apps, Some(archive_home.clone()));
-    pull::pull(&e, &request(&App::ALL, false), &Arc::default())
+    pull::pull(&e, &request(&APPS, false), &Arc::default())
         .await
         .unwrap();
     for blob in e.db.lock().unwrap().all_blobs().unwrap() {
@@ -1847,7 +1847,7 @@ async fn a_deleted_model_does_not_come_back_from_what_a_client_left_in_the_cache
     fs::write(folder.join("blobs/abc.incomplete"), b"part").unwrap();
     delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
     assert!(folder.join("refs/main").is_file(), "the folder stays");
-    adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &App::ALL).unwrap();
+    adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &APPS).unwrap();
     assert!(!in_library(e, REPO));
 }
 
@@ -1997,4 +1997,21 @@ async fn a_name_asked_for_in_other_capitals_is_kept_as_the_hub_spells_it() {
     let app = fs::read_dir(e.dirs.bionic.join("org")).unwrap();
     let names: Vec<_> = app.map(|d| d.unwrap().file_name()).collect();
     assert_eq!(names, ["Repo-GGUF"]);
+}
+
+#[tokio::test]
+async fn a_cache_no_source_has_is_refused_for_good() {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let out = pull::pull(&e, &request(&[App::SourceCache], false), &Arc::default())
+        .await
+        .unwrap();
+    assert!(out.placed.is_empty());
+    assert!(!out.skipped[0].temporary);
+    assert_eq!(
+        out.skipped[0].reason,
+        "no source this dedupd has keeps a cache of its own"
+    );
 }

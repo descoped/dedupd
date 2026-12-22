@@ -33,7 +33,8 @@ zsh modifier and the tag is lost.
 A command that works on every file of a model (`deactivate`, `archive`, `restore`, `delete`) takes `org/repo` and refuses
 a quantization or a revision. A model that is not in the library is an error.
 
-The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` and `llama.cpp` mean the same).
+The apps are named `bionic`, `ollama`, `hf` (the Hugging Face cache; `mlx` and `llama.cpp` mean the same) and
+`modelscope` (the [ModelScope cache](apps.md#the-modelscope-cache)).
 
 ## Models
 
@@ -188,6 +189,10 @@ clamd_socket = "/path/to/clamd.sock"
 [endpoints]
 modelscope = "https://modelscope.cn"
 
+# The caches of the other sources' own tools, by source, when they are not in the usual place.
+[caches]
+modelscope = "/Users/you/.cache/modelscope"
+
 # More archives, each with a name. They hold only the models archived to them.
 # The backup archive may be listed too, which gives it its name. The app's Storage
 # screen edits this list, and the daemon uses a change at once.
@@ -212,8 +217,8 @@ own token.
 
 ## Scratch home
 
-For evaluation without affecting existing models, use a separate home whose `config.toml` points the three
-application directories at scratch directories:
+For evaluation without affecting existing models, use a separate home whose `config.toml` points every
+application directory (`bionic_models`, `ollama_models`, `hf_cache` and `modelscope` under `[caches]`) at a scratch directory:
 
 ```sh
 dedupd --home /tmp/dedupd-trial status

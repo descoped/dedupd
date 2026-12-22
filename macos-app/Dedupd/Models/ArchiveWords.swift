@@ -65,8 +65,8 @@ extension LibraryModel {
 
 extension ArchivePlan {
     /// The apps the model is taken out of, as "Bionic and Ollama".
-    var appList: String {
-        ListFormatter.localizedString(byJoining: deactivate.map(\.app.shortTitle))
+    func appList(_ sources: ModelSources) -> String {
+        sources.list(deactivate.map(\.app))
     }
 
     /// Nothing would change: the model is in no app and has no file on the
@@ -76,7 +76,7 @@ extension ArchivePlan {
     }
 
     /// What archiving does, in the order it happens.
-    var steps: [String] {
+    func steps(_ sources: ModelSources) -> [String] {
         var steps: [String] = []
         if copyFiles > 0 {
             steps.append(
@@ -86,7 +86,7 @@ extension ArchivePlan {
         }
         steps.append("Every copy in \(archiveName) is read in full and checked. Nothing is removed unless all are good.")
         if !deactivate.isEmpty {
-            steps.append("The model is taken out of \(appList).")
+            steps.append("The model is taken out of \(appList(sources)).")
         }
         steps.append(
             "\(ByteFormat.files(files)), \(ByteFormat.string(bytes)), are removed from this Mac. "
@@ -98,11 +98,10 @@ extension ArchivePlan {
 
 extension DeletePlan {
     /// What deleting does, in the order it happens.
-    var steps: [String] {
+    func steps(_ sources: ModelSources) -> [String] {
         var steps: [String] = []
         if !deactivate.isEmpty {
-            let apps = ListFormatter.localizedString(byJoining: deactivate.map(\.app.shortTitle))
-            steps.append("The model is taken out of \(apps).")
+            steps.append("The model is taken out of \(sources.list(deactivate.map(\.app))).")
         }
         steps.append(
             files == 0

@@ -7,6 +7,7 @@ struct DeleteSheet: View {
     let plan: DeletePlan
 
     @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -17,7 +18,7 @@ struct DeleteSheet: View {
                     .accessibilityIdentifier("delete-blocked")
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, step in
+                    ForEach(Array(plan.steps(daemon.sources).enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text("\(index + 1).")
                                 .monospacedDigit()
@@ -28,7 +29,7 @@ struct DeleteSheet: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(plan.steps.joined(separator: " "))
+                .accessibilityLabel(plan.steps(daemon.sources).joined(separator: " "))
                 .accessibilityIdentifier("delete-steps")
                 ForEach(plan.notes, id: \.self) { note in
                     Text(verbatim: note)

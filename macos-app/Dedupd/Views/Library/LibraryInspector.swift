@@ -115,7 +115,7 @@ private struct LibraryOverview: View {
             }
         }
         InspectorSection(title: "Apps") {
-            ForEach(ModelApp.allCases) { app in
+            ForEach(daemon.sources.apps(for: model.repo)) { app in
                 AppRow(
                     app: app, presence: model.apps.first { $0.app == app }, variants: detail?.variants ?? [],
                     loaded: detail != nil
@@ -253,7 +253,7 @@ private struct AppRow: View {
                 .frame(width: 20)
                 .foregroundStyle(presence == nil ? .tertiary : .primary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(app.title)
+                Text(daemon.sources.title(app))
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -271,7 +271,7 @@ private struct AppRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Activating in \(app.title)")
+                .accessibilityLabel("Activating in \(daemon.sources.inSentence(app))")
                 .accessibilityIdentifier("activating-\(app.name)")
             } else if presence != nil {
                 Button("Deactivate…") {
@@ -279,7 +279,7 @@ private struct AppRow: View {
                 }
                 .controlSize(.small)
                 .disabled(isMoving)
-                .help("Take the model out of \(app.title). The stored copy stays.")
+                .help("Take the model out of \(daemon.sources.inSentence(app)). The stored copy stays.")
                 .accessibilityIdentifier("remove-\(app.name)")
             } else if placeable.count == 1, let variant = placeable.first {
                 Button("Activate") {
@@ -287,7 +287,7 @@ private struct AppRow: View {
                 }
                 .controlSize(.small)
                 .disabled(isMoving)
-                .help(isMoving ? "Wait until the move of this model has finished" : variant.placeHelp(for: app))
+                .help(isMoving ? "Wait until the move of this model has finished" : variant.placeHelp(for: app, daemon.sources))
                 .accessibilityIdentifier("place-\(app.name)")
             } else if !placeable.isEmpty {
                 Menu("Activate") {
@@ -307,7 +307,7 @@ private struct AppRow: View {
         .frame(minHeight: 28)
         .accessibilityElement(children: .contain)
         .confirmationDialog(
-            Text(verbatim: "Copy to the store on the disk of \(app.title)?"),
+            Text(verbatim: "Copy to the store on the disk of \(daemon.sources.inSentence(app))?"),
             isPresented: Binding(get: { copying != nil }, set: { if !$0 { copying = nil } }),
             presenting: copying
         ) { variant in
@@ -316,7 +316,7 @@ private struct AppRow: View {
             }
             .accessibilityIdentifier("confirm-copy-\(app.name)")
         } message: { variant in
-            Text(verbatim: variant.copyQuestion(for: app))
+            Text(verbatim: variant.copyQuestion(for: app, daemon.sources))
         }
     }
 
@@ -341,12 +341,14 @@ private struct LocalVariantRow: View {
 
     @Environment(LibraryStore.self) private var library
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         HStack(spacing: 8) {
             VariantLabel(variant: variant, detail: variant.libraryDetail(archived: archived))
                 .layoutPriority(1)
             Spacer()
-            AppBadges(apps: variant.placedIn, none: "")
+            AppBadges(apps: variant.placedIn, none: "", sources: daemon.sources)
             if !variant.canActivate, !archived {
                 Button("Download") {
                     Task { await library.download(variant) }

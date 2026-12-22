@@ -1846,7 +1846,10 @@ async fn the_client_reads_everything_the_daemon_sends() {
         assert_eq!(page.next.as_deref(), Some("abc="));
         assert_eq!(page.models[1].meta.formats, ["mlx", "safetensors"]);
         let hub = client::hub_model(a.clone(), REPO.into())?;
-        assert_eq!(hub.variants[0].usable_by, App::ALL);
+        assert_eq!(
+            hub.variants[0].usable_by,
+            [App::Bionic, App::Ollama, App::Hf]
+        );
         let ollama = &hub.variants[0].decisions[1];
         assert_eq!(
             (ollama.app, ollama.state),
@@ -2417,7 +2420,7 @@ async fn a_pass_goes_on_when_one_apps_folder_cannot_be_read() {
     assert_eq!(pass.adopted, 2, "{:?}", pass.errors);
     assert_eq!(pass.errors.len(), 1, "{:?}", pass.errors);
     assert!(
-        pass.errors[0].starts_with("the folder of ollama could not be read"),
+        pass.errors[0].starts_with("the folder of Ollama could not be read"),
         "{:?}",
         pass.errors
     );

@@ -17,6 +17,10 @@ to each Activate button.
 | Ollama | Clone, no additional space | 4-bit and 8-bit: clone with rewritten index, a few megabytes | Not supported |
 | Bionic and LM Studio | Clone, no additional space | Clone, no additional space | Not supported |
 | Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) | Clone, no additional space | Clone, no additional space | Clone, no additional space |
+| ModelScope cache (`modelscope`, `mlx_lm`, vLLM) | Clone, no additional space | Clone, no additional space | Clone, no additional space |
+
+Each cache takes only the models of its own site, because the tools ask it for no others: a model from Hugging Face
+goes into the Hugging Face cache, a model from ModelScope into the [ModelScope cache](#the-modelscope-cache).
 
 Each method records the application versions it was tested with (Ollama 0.40.16, Bionic 1.2.0). dedupd also
 works with other versions, and reports that the method has not been tested with them.
@@ -25,7 +29,7 @@ works with other versions, and reports that the method has not been tested with 
 
 Format support alone is not sufficient. An image generation model can be published as GGUF, but Bionic and Ollama cannot
 run it. Their profiles therefore list the supported model types: language models, including multimodal input, and
-embedding models. dedupd does not activate other types in these apps. The Hugging Face cache accepts every type. Draft
+embedding models. dedupd does not activate other types in these apps. The caches accept every type. Draft
 models for speculative decoding are not activated in Ollama.
 
 ## MLX models in Ollama
@@ -70,7 +74,7 @@ dedupd pull modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q2_K --for bionic,olla
 
 A file that both sources publish has the same sha256 and is stored once. The differences from a Hugging Face model:
 
-- It is not placed into the Hugging Face cache, which names a model by its commit on Hugging Face.
+- It is placed into the ModelScope cache instead of the Hugging Face cache.
 - Bionic names a folder by `org/name` only. If it already holds the model of that name from the other source, the
   second one is not activated there.
 - Models that require a login or accepted terms on ModelScope are not supported. No token is sent to ModelScope.
@@ -78,6 +82,29 @@ A file that both sources publish has the same sha256 and is stored once. The dif
   search, and cannot list them by age.
 - The daemon's endpoints for Hugging Face tools and Ollama serve Hugging Face models only.
 - ModelScope's international site, modelscope.ai, is not supported.
+
+### The ModelScope cache
+
+ModelScope's own tools keep their models in `~/.cache/modelscope`. dedupd treats that folder as an application of its
+own, named `modelscope` on the command line:
+
+```sh
+dedupd pull modelscope.cn/mlx-community/SmolLM-135M-Instruct-4bit --for modelscope
+MLXLM_USE_MODELSCOPE=True mlx_lm.generate --model mlx-community/SmolLM-135M-Instruct-4bit --prompt "Hello"
+```
+
+- `modelscope` (Python and command line) and `mlx_lm` with `MLXLM_USE_MODELSCOPE=True` find an activated model and do
+  not download it again. vLLM with `VLLM_USE_MODELSCOPE=True` uses the same cache; it has not been tested.
+- A model that the tools download themselves is adopted, compared with ModelScope's list of files, and its duplicates
+  are replaced with clones.
+- The folders of older versions of the tools (`hub/models/`) are read too, and a model that is in one is completed
+  there.
+- If `MODELSCOPE_CACHE` names another folder, set the same folder in [`config.toml`](command-line.md#settings):
+  the daemon does not see the variables of your shell.
+
+The method was tested with `modelscope` 1.40.3 and `mlx_lm` 0.32.2.
+
+### The Ollama library
 
 Models that are published only in Ollama's own library, such as some speech models, cannot be downloaded or shared by
 dedupd. Pull them with Ollama. dedupd stores what Ollama holds and can delete such a model, but does not archive it,

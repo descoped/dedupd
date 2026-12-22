@@ -120,6 +120,7 @@ let realSources = ModelSources(all: [
         modelsUnder: "models", sorts: [.trending, .downloads, .likes, .modified], ownOrder: "Default order",
         unsupported: ["modelscope.ai", "www.modelscope.ai"].map {
             UnsupportedSite(host: $0, title: "ModelScope's international site")
-        }
+        },
+        cache: ToolCache(title: "ModelScope cache", shortTitle: "MS cache", tools: "modelscope, mlx_lm and vLLM")
     ),
 ])

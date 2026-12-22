@@ -39,7 +39,7 @@ struct DownloadInspector: View {
                             if let detail = job.detail, !detail.isEmpty { FactRow("Why", detail) }
                             FactRow("Size", job.bytesTotal == 0 ? "Not known yet" : job.progressText)
                             FactRow("Files", "\(job.filesDone) of \(job.filesTotal)")
-                            FactRow("Goes into", job.appList)
+                            FactRow("Goes into", job.appList(daemon.sources))
                             if let commit = job.commit { FactRow("Revision", String(commit.prefix(12)), monospaced: true) }
                             if !job.include.isEmpty { FactRow("Only files", job.include.joined(separator: ", ")) }
                             if job.offline { FactRow("Source", "Kept files only, nothing asked online") }

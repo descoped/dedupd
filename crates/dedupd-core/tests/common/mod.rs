@@ -172,10 +172,15 @@ pub fn hugging_face(endpoint: String) -> Providers {
 }
 
 /// The same engine, which also downloads from `provider`'s site. Its fetcher
-/// is not told of it, so this is for a site that takes no token.
+/// is not told of it, so this is for a site that takes no token. The cache
+/// of the site's tools is beside the apps' folders.
 pub fn with_provider(engine: Arc<Engine>, provider: impl Provider + 'static) -> Arc<Engine> {
     let mut engine = Arc::into_inner(engine).expect("an engine that is not in use yet");
     engine.providers.push(provider);
+    let apps = engine.dirs.apps.parent().expect("a folder").to_path_buf();
+    engine.dirs = engine
+        .dirs
+        .with_cache_under(&apps, &engine.providers.sources());
     Arc::new(engine)
 }
 

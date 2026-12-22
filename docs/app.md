@@ -102,7 +102,7 @@ the largest model size that fits above the list, and the rating of each model un
 | **Bionic · Ollama** | green | These apps support the model, and the weights are within the fit limit, by default 80 % of the memory available to the GPU |
 | **Tight** | orange | The weights fit, with little memory left for the context |
 | **Too large** | red | The weights exceed the memory available to the GPU, or the limit you set. The model can still be downloaded |
-| **Unsupported** | red | Bionic and Ollama are not known to run this type of model, such as image, video or speech models. It can still be placed in the Hugging Face cache |
+| **Unsupported** | red | Bionic and Ollama are not known to run this type of model, such as image, video or speech models. It can still be placed in the cache of its source (Hugging Face or ModelScope) |
 | **Needs GGUF/MLX** | none | Neither app supports this format, such as plain safetensors. Look for a GGUF or MLX edition |
 | **Add-on only** | none | An adapter or a draft model, which is used together with another model |
 | **Open to check** | none | A search result without a reliable size. Open it to rate its downloads by file size |

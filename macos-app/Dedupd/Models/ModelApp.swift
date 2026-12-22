@@ -7,12 +7,15 @@ extension ModelApp: @retroactive Identifiable {
     public var id: String { name }
 
     /// The name the daemon's control API uses, also for remembering the
-    /// owner's choices and naming controls.
+    /// owner's choices and naming controls. What the app is called on screen
+    /// is `ModelSources`' to say, because the cache of a source's tools goes
+    /// by the source's name for it.
     var name: String {
         switch self {
         case .bionic: "bionic"
         case .ollama: "ollama"
         case .huggingFace: "hf"
+        case .sourceCache: "source-cache"
         }
     }
 
@@ -23,40 +26,11 @@ extension ModelApp: @retroactive Identifiable {
         self = app
     }
 
-    /// The name shown in the app.
-    var title: String {
+    /// It only keeps files for developer tools; the others run models.
+    var isCache: Bool {
         switch self {
-        case .bionic: "Bionic"
-        case .ollama: "Ollama"
-        case .huggingFace: "Hugging Face cache"
-        }
-    }
-
-    /// A name short enough for a table cell.
-    var shortTitle: String {
-        switch self {
-        case .bionic: "Bionic"
-        case .ollama: "Ollama"
-        case .huggingFace: "HF cache"
-        }
-    }
-
-    /// A name short enough for a tag in a table row.
-    var badge: String {
-        switch self {
-        case .bionic: "Bionic"
-        case .ollama: "Ollama"
-        case .huggingFace: "HF"
-        }
-    }
-
-    /// Which tools read from this place. What each takes is the daemon's
-    /// to say (the app profiles), not this text's.
-    var detail: String {
-        switch self {
-        case .bionic: "Bionic and LM Studio"
-        case .ollama: "Ollama"
-        case .huggingFace: "MLX tools, llama.cpp, hf"
+        case .bionic, .ollama: false
+        case .huggingFace, .sourceCache: true
         }
     }
 
@@ -64,7 +38,7 @@ extension ModelApp: @retroactive Identifiable {
         switch self {
         case .bionic: "cpu"
         case .ollama: "shippingbox"
-        case .huggingFace: "tray.full"
+        case .huggingFace, .sourceCache: "tray.full"
         }
     }
 }
@@ -108,11 +82,11 @@ extension [AppInfo] {
     }
 
     /// Where a new model of this format goes until the owner chooses: the
-    /// apps that share the stored files at no cost. The Hugging Face cache,
-    /// which serves developer tools, only when no other app takes the format.
+    /// apps that share the stored files at no cost. A cache, which serves
+    /// developer tools, only when no other app takes the format.
     func defaultApps(for format: ModelFormat) -> Set<ModelApp> {
         let free = filter { $0.takes.contains(Taken(format: format, cost: .nothing)) }.map(\.app)
-        let apps = free.filter { $0 != .huggingFace }
+        let apps = free.filter { !$0.isCache }
         return Set(apps.isEmpty ? free : apps)
     }
 }

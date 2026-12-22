@@ -335,12 +335,12 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
 
 /// Why a model is not put into `app` because of the source it is from, if so. Bionic's folder
 /// for a model carries no source, so the same name from Hugging Face has the
-/// same one, and its files would be recorded as this model's; the Hugging
-/// Face cache is for models Hugging Face has at a commit of its own.
+/// same one, and its files would be recorded as this model's; a cache is for
+/// the models of its own source.
 async fn not_from_there(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Option<String>> {
     let name = without_host(repo).to_string();
-    if app == App::Hf {
-        return Ok(crate::profile::not_in_hf_cache(&engine.sources(), repo));
+    if app.is_cache() {
+        return Ok(crate::profile::not_in_cache(&engine.sources(), repo, app));
     }
     if app != App::Bionic {
         return Ok(None);
@@ -398,7 +398,8 @@ pub async fn plan(engine: &Engine, req: &PullRequest, pinned: Option<&str>) -> R
 pub fn download_store(store: &Store, dirs: &AppDirs, apps: &[App]) -> Store {
     let mut chosen: Option<Store> = None;
     for app in apps {
-        let Ok(view) = store.for_folder(dirs.models(*app)) else {
+        let folder = dirs.models(*app);
+        let Some(view) = folder.and_then(|dir| store.for_folder(dir).ok()) else {
             return store.primary();
         };
         match &chosen {
@@ -460,6 +461,17 @@ pub async fn place(
                 .await
                 .map(Ok)
             }
+            App::SourceCache => {
+                let revision = req.revision.clone();
+                blocking(engine, move |engine| {
+                    let cache = engine.dirs.source_cache.as_ref();
+                    let cache = cache.context("no source here has a cache")?;
+                    let dest = dest(engine, repo_id, &repo);
+                    place::place_source_cache(&dest, cache, &commit, &revision, &items)
+                })
+                .await
+                .map(Ok)
+            }
             App::Ollama => place_into_ollama(engine, req, plan, &items).await,
         };
         let result = match result {
@@ -505,7 +517,15 @@ pub async fn place(
     let (repo, apps) = (req.repo.clone(), req.apps.clone());
     let (placed, skipped) = (done.placed.clone(), done.skipped.clone());
     blocking(engine, move |engine| {
-        crate::activity::record_activations(engine.store.home(), &repo, &apps, &placed, &skipped);
+        let title = |app| engine.dirs.title(app);
+        crate::activity::record_activations(
+            engine.store.home(),
+            &repo,
+            &apps,
+            &placed,
+            &skipped,
+            &title,
+        );
         Ok(())
     })
     .await?;

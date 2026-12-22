@@ -201,6 +201,9 @@ struct AppBadges: View {
     let apps: [ModelApp]
     /// What to show when no app has it.
     var none = "—"
+    /// What the apps are called. Handed in, not read from the environment:
+    /// a table can make a cell that has none, which ends the app.
+    let sources: ModelSources
 
     var body: some View {
         if apps.isEmpty {
@@ -209,11 +212,11 @@ struct AppBadges: View {
         } else {
             HStack(spacing: 4) {
                 ForEach(apps) { app in
-                    Tag(text: app.badge, tint: .primary)
+                    Tag(text: sources.badge(app), tint: .primary)
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(apps.map(\.shortTitle).joined(separator: ", "))
+            .accessibilityLabel(apps.map(sources.shortTitle).joined(separator: ", "))
         }
     }
 }

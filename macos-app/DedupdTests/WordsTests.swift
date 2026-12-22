@@ -42,10 +42,10 @@ struct WordsTests {
         #expect(variant().storedWords(archived: true) == "in an archive")
         #expect(variant(stored: 400).storedWords(archived: false) == "400 B stored")
         #expect(variant(stored: 990, weights: true).storedWords(archived: false).hasPrefix("stored; 10 B of small files"))
-        #expect(variant(stored: 1000, placed: [.bionic]).hubDetail == "1.00 KB · in Bionic")
-        #expect(variant(stored: 1000).hubDetail == "1.00 KB · in the store")
-        #expect(variant().fetchHelp(into: []) == "Downloads 1.00 KB and keeps it in the store")
-        #expect(variant(stored: 1000).fetchHelp(into: [.ollama])
+        #expect(variant(stored: 1000, placed: [.bionic]).hubDetail(FixtureData.sources) == "1.00 KB · in Bionic")
+        #expect(variant(stored: 1000).hubDetail(FixtureData.sources) == "1.00 KB · in the store")
+        #expect(variant().fetchHelp(into: [], FixtureData.sources) == "Downloads 1.00 KB and keeps it in the store")
+        #expect(variant(stored: 1000).fetchHelp(into: [.ollama], FixtureData.sources)
             == "Already stored: activates it in Ollama as a clone, without downloading")
     }
 
@@ -56,7 +56,7 @@ struct WordsTests {
         #expect(jobs.isActivating("org/Other-GGUF", in: .ollama))
         #expect(!jobs.isActivating("org/Other-GGUF", in: .huggingFace))
         #expect(!jobs.isActivating("org/Repo-GGUF", in: .ollama), "paused is not under way")
-        #expect(job(4, .paused, done: 40_000_000).line.hasPrefix("Paused · "))
+        #expect(job(4, .paused, done: 40_000_000).line(FixtureData.sources).hasPrefix("Paused · "))
     }
 
     @Test("Start Now on an activation speaks of the activation")

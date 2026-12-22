@@ -28,7 +28,7 @@ struct OverrideTests {
     func offered() {
         #expect(FixtureData.refusedDownload.overridable)
         #expect(FixtureData.refusedDownload.anywayTitle == "Download Anyway…")
-        #expect(FixtureData.refusedDownload.consentEffect.hasSuffix("a separate step with its own confirmation."))
+        #expect(FixtureData.refusedDownload.consentEffect(FixtureData.sources).hasSuffix("a separate step with its own confirmation."))
         #expect(FixtureData.jobs.allSatisfy { !$0.overridable })
     }
 
@@ -112,7 +112,8 @@ struct OverrideTests {
         job.asked = .activation
         #expect(!job.isActivation)
         #expect(job.anywayTitle == "Activate Anyway…")
-        #expect(job.consentEffect == "If you go on, dedupd downloads the files it does not have and puts this model into Ollama.")
+        let effect = job.consentEffect(FixtureData.sources)
+        #expect(effect == "If you go on, dedupd downloads the files it does not have and puts this model into Ollama.")
         #expect(consentReason(for: job).hasPrefix("activate "))
     }
 

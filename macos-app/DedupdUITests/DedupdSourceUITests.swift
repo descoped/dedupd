@@ -68,6 +68,10 @@ final class DedupdSourceUITests: XCTestCase {
         element("hit-models.example/\(plain)", in: window).click()
         let here = window.descendants(matching: .any)["hit-\(plain)"].firstMatch
         XCTAssertTrue(here.waitForNonExistence(timeout: 5), "the other site's models are gone from the list")
+        // It can go into the cache of its own source's tools, and only that.
+        let cache = element("target-gguf-source-cache", in: window)
+        XCTAssertEqual(cache.label, "EX cache")
+        XCTAssertFalse(window.descendants(matching: .any)["target-gguf-hf"].firstMatch.exists)
         picture(window, "38-discover-source")
 
         // Outside Discover nothing else says where the model is from.

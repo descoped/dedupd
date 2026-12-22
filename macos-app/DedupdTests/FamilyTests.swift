@@ -63,7 +63,7 @@ struct FamilyTests {
         let overlap = try #require(detail.overlap)
         #expect(overlap.keep == "\(FixtureData.smolGGUF):Q4_K_M")
         #expect(overlap.others == [FixtureData.smolMLX])
-        let words = try #require(detail.overlapWords)
+        let words = try #require(detail.overlapWords(FixtureData.sources))
         #expect(words.contains("Deleting the other repository frees about 79.22 MB."))
         #expect(!words.contains("first."), "both apps have it already")
 

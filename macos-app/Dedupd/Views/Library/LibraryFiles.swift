@@ -5,6 +5,8 @@ import SwiftUI
 struct LibraryFiles: View {
     let detail: ModelDetail
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         ForEach(detail.revisions, id: \.commit) { revision in
             InspectorSection(title: "Revision \(revision.commit.prefix(12))") {
@@ -15,7 +17,7 @@ struct LibraryFiles: View {
                     FileRow(
                         path: file.path,
                         size: file.size,
-                        note: file.note,
+                        note: file.note(daemon.sources),
                         symbol: FileWords.symbol(stored: file.stored, archived: file.archived),
                         digest: file.sha256
                     )
@@ -88,10 +90,12 @@ private struct PlacementGroup: View {
     let app: ModelApp
     let files: [Placement]
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Label(app.title, systemImage: app.symbol)
+                Label(daemon.sources.title(app), systemImage: app.symbol)
                     .font(.callout.weight(.medium))
                 Spacer()
                 if let first = files.first {
@@ -127,10 +131,11 @@ struct RemovalSheet: View {
     let plan: UnplacePlan
 
     @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: "Deactivate \(plan.repo) in \(plan.app.title)?")
+            Text(verbatim: "Deactivate \(plan.repo) in \(daemon.sources.inSentence(plan.app))?")
                 .font(.headline)
             Text(plan.summary)
                 .foregroundStyle(.secondary)

@@ -42,7 +42,7 @@ pub fn cmd_show(o: &Opened, typed: &str, all: bool, json: bool) -> Result<()> {
     };
     print_model(o, &detail, &others);
     // One that was named is shown whether it is stored or not.
-    print_variants(&detail, all || detail.variants.len() == 1);
+    print_variants(o, &detail, all || detail.variants.len() == 1);
     Ok(())
 }
 
@@ -78,7 +78,12 @@ fn print_model(o: &Opened, detail: &ModelDetail, others: &[String]) {
     for app in &m.apps {
         line(
             "apps",
-            format!("{}: {} files, {}", app.app, app.files, human(app.bytes)),
+            format!(
+                "{}: {} files, {}",
+                o.engine.dirs.word(app.app),
+                app.files,
+                human(app.bytes)
+            ),
         );
     }
     let checks: Vec<String> = [
@@ -118,7 +123,7 @@ fn stored(v: &Variant) -> String {
 
 /// The versions of a model with what each app can do. Those without their
 /// weights in the store are counted only, unless `all`.
-pub fn print_variants(detail: &ModelDetail, all: bool) {
+pub fn print_variants(o: &Opened, detail: &ModelDetail, all: bool) {
     let (here, away): (Vec<_>, Vec<_>) = detail
         .variants
         .iter()
@@ -144,7 +149,14 @@ pub fn print_variants(detail: &ModelDetail, all: bool) {
                 DecisionState::Planned => "not yet",
                 DecisionState::No => "no",
             };
-            line(d.app.as_str(), format!("{answer:<8} {}", d.reason));
+            // The caches of the other sites hold none of this one's models.
+            if d.app.is_cache() && d.state == DecisionState::No {
+                continue;
+            }
+            line(
+                o.engine.dirs.word(d.app),
+                format!("{answer:<8} {}", d.reason),
+            );
         }
     }
     if !away.is_empty() {

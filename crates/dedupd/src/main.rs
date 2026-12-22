@@ -61,6 +61,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         home.root().join("scanners"),
         config.clamav_dirs(),
     ));
+    let dirs = AppDirs::resolve(&config, &providers.sources())?;
     let engine = Engine {
         store: {
             let store = Store::open(&home)?;
@@ -71,7 +72,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         db: Mutex::new(Db::open(&home.db_path())?),
         fetcher: Fetcher::new(providers.clone())?.with_governor(governor.clone()),
         providers,
-        dirs: AppDirs::resolve(&config)?,
+        dirs,
         machines: dedupd_core::machine::probe().into_iter().collect(),
         fit_limits: Mutex::new(config.fit_limits()),
         governor,
@@ -269,11 +270,14 @@ async fn cmd_pull(
     for placed in &out.placed {
         println!(
             "  {:<7} activated: {} files cloned, {} already there",
-            placed.app, placed.cloned, placed.present
+            o.engine.dirs.word(placed.app),
+            placed.cloned,
+            placed.present
         );
     }
     for skipped in &out.skipped {
-        println!("  {:<7} not activated: {}", skipped.app, skipped.reason);
+        let app = o.engine.dirs.word(skipped.app);
+        println!("  {app:<7} not activated: {}", skipped.reason);
     }
     for note in &out.notes {
         println!("  note: {note}");
@@ -298,7 +302,7 @@ async fn cmd_adopt(
 ) -> Result<()> {
     let mut dirs = o.engine.dirs.clone();
     let mut apps = if apps.is_empty() {
-        App::ALL.to_vec()
+        dirs.there().collect()
     } else {
         apps
     };

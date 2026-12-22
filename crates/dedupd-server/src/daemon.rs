@@ -3,7 +3,6 @@
 //! archive disk current.
 
 use crate::{Server, epoch, held};
-use dedupd_api::app::App;
 use dedupd_api::daemon::{ScanResult, StoreCheck};
 use dedupd_core::adopt::{self, Action, Options};
 use dedupd_core::sources::LocalRepo;
@@ -186,12 +185,12 @@ fn new_files(server: &Server, settle: Duration) -> (Vec<LocalRepo>, Scanned) {
     });
     // One app at a time: a folder that cannot be read is that app's.
     let mut repos = Vec::new();
-    for app in App::ALL {
+    for app in engine.dirs.there() {
         match adopt::scan_apps(&engine.db, &engine.sources(), &engine.dirs, &[app]) {
             Ok(found) => repos.extend(found),
             Err(e) => errors.push(format!(
                 "the folder of {} could not be read: {e:#}",
-                app.as_str()
+                engine.dirs.title(app)
             )),
         }
     }
@@ -391,7 +390,7 @@ fn watch(
     .ok()?;
     let dirs = &server.engine.dirs;
     let mut watching = 0;
-    for dir in [&dirs.bionic, &dirs.ollama, &dirs.hf_cache] {
+    for dir in dirs.there().filter_map(|app| dirs.models(app)) {
         // A folder that does not exist yet is covered by the periodic scan.
         if dir.is_dir() && watcher.watch(dir, notify::RecursiveMode::Recursive).is_ok() {
             watching += 1;

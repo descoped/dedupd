@@ -117,12 +117,12 @@ extension SearchHit: @retroactive Identifiable {
 
     /// What is already here: "In Bionic and Ollama", "In the store",
     /// "Downloading", or nothing.
-    var localState: String? {
+    func localState(_ sources: ModelSources) -> String? {
         if downloading {
             return "Downloading"
         }
         if !apps.isEmpty {
-            return "In " + ListFormatter.localizedString(byJoining: apps.map(\.shortTitle))
+            return "In \(sources.list(apps))"
         }
         return archived ? "In the store" : nil
     }
@@ -172,23 +172,25 @@ extension Variant: @retroactive Identifiable {
     }
 
     /// The sentence that asks before such a copy.
-    func copyQuestion(for app: ModelApp) -> String {
+    func copyQuestion(for app: ModelApp, _ sources: ModelSources) -> String {
+        let title = sources.inSentence(app)
         let store = storeCopy(for: app)?.store ?? "the store"
-        return "Activating \(name) in \(app.title) first copies \(ByteFormat.string(copyBytes(for: app))) "
-            + "into the store \(store), on the disk of \(app.title)'s folder. The other copy stays."
+        return "Activating \(name) in \(title) first copies \(ByteFormat.string(copyBytes(for: app))) "
+            + "into the store \(store), on the disk of \(title)'s folder. The other copy stays."
     }
 
     /// What placing this into an app does and what it costs, as the daemon
     /// decided it.
-    func placeHelp(for app: ModelApp) -> String {
+    func placeHelp(for app: ModelApp, _ sources: ModelSources) -> String {
+        let title = sources.inSentence(app)
         let how = switch decision(for: app)?.cost {
         case .megabytes:
-            "Give \(app.title) the model as clones of the stored files with their index rewritten. "
+            "Give \(title) the model as clones of the stored files with their index rewritten. "
                 + "It takes a few megabytes."
         case .full:
-            "Give \(app.title) a copy of the model. It takes the model's size again."
+            "Give \(title) a copy of the model. It takes the model's size again."
         case .nothing, nil:
-            "Give \(app.title) the model as a clone of the stored copy. It takes no extra space."
+            "Give \(title) the model as a clone of the stored copy. It takes no extra space."
         }
         let fetched = isStored ? how : how + " First the \(ByteFormat.string(missingBytes)) of small files it lacks are fetched."
         let copy = copyBytes(for: app)
@@ -230,11 +232,11 @@ extension Location: @retroactive Identifiable {
         }
     }
 
-    var title: String {
+    func title(_ sources: ModelSources) -> String {
         switch kind {
         case .store: name ?? "Store"
         case .archive: name ?? "Archive"
-        case .app: app?.title ?? "App"
+        case .app: app.map(sources.title) ?? "App"
         }
     }
 

@@ -132,7 +132,7 @@ struct DownloadRow: View {
                         .controlSize(.small)
                         .tint(job.state == .paused ? .secondary : .accentColor)
                 }
-                Text(job.line)
+                Text(job.line(daemon.sources))
                     .font(.caption)
                     .foregroundStyle(job.state == .needsAttention ? .orange : .secondary)
                     .lineLimit(2)
@@ -142,7 +142,7 @@ struct DownloadRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(job.model): \(job.line)")
+        .accessibilityLabel("\(job.model): \(job.line(daemon.sources))")
         .accessibilityIdentifier("download-\(job.id)")
     }
 

@@ -48,6 +48,25 @@
         }
       ],
       "version": null
+    },
+    {
+      "app": "source-cache",
+      "name": "The ModelScope cache",
+      "takes": [
+        {
+          "cost": "none",
+          "format": "gguf"
+        },
+        {
+          "cost": "none",
+          "format": "mlx"
+        },
+        {
+          "cost": "none",
+          "format": "other"
+        }
+      ],
+      "version": null
     }
   ],
   "machine": {
@@ -59,6 +78,7 @@
   },
   "sources": [
     {
+      "cache": null,
       "host": "",
       "id": "huggingface",
       "models_under": "",
@@ -80,6 +100,11 @@
       ]
     },
     {
+      "cache": {
+        "short_title": "MS cache",
+        "title": "ModelScope cache",
+        "tools": "modelscope, mlx_lm and vLLM"
+      },
       "host": "modelscope.cn",
       "id": "modelscope",
       "models_under": "models",

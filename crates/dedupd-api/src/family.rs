@@ -240,7 +240,7 @@ pub fn of(name: &str, meta: &ModelMeta) -> Family {
 
 /// Whether one edition would do for every app that runs one of them, when
 /// there are several. Only what an app runs counts: a repository in the
-/// Hugging Face cache is there for tools that ask for it by its name, so
+/// cache is there for tools that ask for it by its name, so
 /// another edition does not stand in for it.
 pub fn overlap(editions: &[Edition]) -> Option<Overlap> {
     let held: Vec<&Edition> = editions
@@ -249,7 +249,7 @@ pub fn overlap(editions: &[Edition]) -> Option<Overlap> {
         .collect();
     let runs = |e: &Edition| -> Vec<App> {
         let mut apps = e.placed_in.clone();
-        apps.retain(|a| *a != App::Hf);
+        apps.retain(|a| !a.is_cache());
         apps
     };
     let apps: Vec<App> = App::ALL
@@ -269,7 +269,7 @@ pub fn overlap(editions: &[Edition]) -> Option<Overlap> {
     let in_the_cache = |repo: &str| {
         editions
             .iter()
-            .any(|e| e.repo == repo && e.placed_in.contains(&App::Hf))
+            .any(|e| e.repo == repo && e.placed_in.iter().any(|a| a.is_cache()))
     };
     let removable: Vec<&&Edition> = held
         .iter()

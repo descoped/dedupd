@@ -331,7 +331,10 @@ impl Queue {
             .skipped
             .iter()
             .filter(|s| s.temporary)
-            .map(|s| format!("not activated in {}: {}", s.app.title(), s.reason))
+            .map(|s| {
+                let app = self.engine.dirs.title(s.app);
+                format!("not activated in {app}: {}", s.reason)
+            })
             .collect();
         {
             let mut r = job.record();
@@ -339,7 +342,7 @@ impl Queue {
             for skipped in &outcome.skipped {
                 r.note(format!(
                     "not activated in {}: {}",
-                    skipped.app.title(),
+                    self.engine.dirs.title(skipped.app),
                     skipped.reason
                 ));
             }

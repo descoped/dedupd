@@ -112,8 +112,7 @@ private struct HubLocalState: View {
                 Label("Downloading", systemImage: "arrow.down.circle")
                     .foregroundStyle(Color.accentColor)
             } else if !model.apps.isEmpty {
-                let names = model.apps.map(\.app.shortTitle)
-                Label("On this Mac, in \(ListFormatter.localizedString(byJoining: names))", systemImage: "checkmark.circle.fill")
+                Label("On this Mac, in \(daemon.sources.list(model.apps.map(\.app)))", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else if model.archived {
                 Label("In the store; no app has it", systemImage: "archivebox")
@@ -153,7 +152,7 @@ private struct HubDownloads: View {
         }
         ForEach(groups, id: \.format) { group in
             InspectorSection(title: group.variants.count == 1 ? "Download" : "Download · \(group.format.title)") {
-                TargetPicker(format: group.format, usable: usable(group.variants))
+                TargetPicker(repo: model.id, format: group.format, usable: usable(group.variants))
                 VersionList(variants: group.variants, format: group.format)
                 if group.format == groups.last?.format {
                     MachineNote()
@@ -213,6 +212,7 @@ private struct VersionList: View {
 /// The apps a format is placed into. The choice is remembered for the
 /// format, so the next GGUF goes where the last one went.
 private struct TargetPicker: View {
+    let repo: String
     let format: ModelFormat
     let usable: [ModelApp]
 
@@ -225,10 +225,10 @@ private struct TargetPicker: View {
                 Text("Activate in")
                     .foregroundStyle(.secondary)
                 ForEach(usable) { app in
-                    Toggle(app.shortTitle, isOn: binding(app))
+                    Toggle(daemon.sources.shortTitle(app), isOn: binding(app))
                         .toggleStyle(.checkbox)
                         .disabled(daemon.apps.isEmpty)
-                        .help(app.detail)
+                        .help(daemon.sources.detail(app))
                         .accessibilityIdentifier("target-\(format.name)-\(app.name)")
                 }
             }
@@ -249,7 +249,7 @@ private struct TargetPicker: View {
     }
 
     private var note: String {
-        let others = ModelApp.allCases.filter { !usable.contains($0) }.map(\.shortTitle)
+        let others = daemon.sources.apps(for: repo).filter { !usable.contains($0) }
         let remembered = "Remembered for \(format.title) models."
         if daemon.apps.isEmpty {
             return "Waiting for dedupd to say which apps take \(format.title) models."
@@ -260,7 +260,7 @@ private struct TargetPicker: View {
         if others.isEmpty {
             return "Each app gets a clone of the one stored copy. \(remembered)"
         }
-        return "\(ListFormatter.localizedString(byJoining: others)) cannot use this model. \(remembered)"
+        return "\(daemon.sources.list(others)) cannot use this model. \(remembered)"
     }
 }
 
@@ -277,6 +277,12 @@ private struct HubVariantRow: View {
         settings.apps(for: format, usable: variant.usableApps, known: daemon.apps)
     }
 
+    private var help: String {
+        daemon.apps.isEmpty
+            ? "Waiting for dedupd to say which apps take this model"
+            : variant.fetchHelp(into: targets, daemon.sources)
+    }
+
     /// The apps the button sends the variant to.
     private var targets: [ModelApp] { variant.targets(of: chosen) }
 
@@ -285,7 +291,7 @@ private struct HubVariantRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            VariantLabel(variant: variant, detail: variant.hubDetail)
+            VariantLabel(variant: variant, detail: variant.hubDetail(daemon.sources))
                 .layoutPriority(1)
             Spacer(minLength: 8)
             action
@@ -326,7 +332,7 @@ private struct HubVariantRow: View {
             // Until the daemon has said which apps take the model, the apps
             // it would go to are not known; it would go to none.
             .disabled(daemon.apps.isEmpty)
-            .help(daemon.apps.isEmpty ? "Waiting for dedupd to say which apps take this model" : variant.fetchHelp(into: targets))
+            .help(help)
             .accessibilityIdentifier("download-\(variant.name)")
         }
     }

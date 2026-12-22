@@ -16,7 +16,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 | Area | Capability |
 |---|---|
 | Platform | macOS 26 on Apple silicon. Requires APFS, with a store on each volume that holds the apps' model directories |
-| Apps | Ollama; Bionic and LM Studio; the Hugging Face cache, which serves `hf`, `huggingface_hub`, `mlx_lm` and llama.cpp |
+| Apps | Ollama; Bionic and LM Studio; the Hugging Face cache, which serves `hf`, `huggingface_hub`, `mlx_lm` and llama.cpp; the ModelScope cache, which serves `modelscope` and `mlx_lm` |
 | Model sources | Hugging Face; open models from ModelScope. A build can be [packaged without ModelScope](development.md#packaging-without-modelscope) |
 | Store | One file per content, named by its sha256, shared with the apps as clones. Existing models are adopted; duplicate copies are replaced by clones |
 | Downloads | A durable queue with pause, resume and retry, paced by what the source allows. Every file is verified against its sha256 |
@@ -47,8 +47,9 @@ with their sha256, gives the address of each file, describes a model and searche
 ModelScope is the second. ModelScope is an option at build time, and a build without it contains neither its client
 nor its addresses. See [Packaging without ModelScope](development.md#packaging-without-modelscope).
 
-Available: open models from modelscope.cn can be found in Discover, downloaded, activated in Bionic and Ollama, archived, restored and
-deleted. A file has the same sha256 there as on Hugging Face, so a file available from both is stored once. See
+Available: open models from modelscope.cn can be found in Discover, downloaded, activated in Bionic, Ollama and the
+cache of ModelScope's own tools, archived, restored and deleted. A file has the same sha256 there as on Hugging Face,
+so a file available from both is stored once. See
 [Model sources](apps.md#model-sources).
 
 Planned: models that require a login or accepted terms.

@@ -44,7 +44,7 @@ The workflow first gives that machine a screen the app's window fits on (`macos-
 ## Running a build with a scratch home
 
 Never run a development build against your real home. Use a scratch home with a `config.toml` that sets
-`bionic_models`, `ollama_models`, `hf_cache`, `listen` and `archive` to scratch folders:
+`bionic_models`, `ollama_models`, `hf_cache`, `modelscope` under `[caches]`, `listen` and `archive` to scratch folders:
 
 ```sh
 target/release/dedupd --home <scratch> status
@@ -171,10 +171,13 @@ depend on the interface and not on a source's crate. The Hub API and the Ollama 
 programs are in `crates/dedupd-server` and pass on to Hugging Face.
 
 1. Write the crate `dedupd-provider-<name>`. Its `Source` states the name, the host, the addresses of its API and its
-   pages, and the orders a search can have. `crates/dedupd-provider-modelscope` is an example.
+   pages, and the orders a search can have. `crates/dedupd-provider-modelscope` is an example. If the source's own tools
+   keep a cache that is not the Hugging Face cache, `Source::cache` describes it: its name, the tools, the folder and
+   its layout (`CacheLayout`). It then appears as an app. One source in a build can have such a cache.
 2. Add it to `crates/dedupd` as an optional dependency with a cargo feature, and to the list in `src/providers.rs`.
 
-The app needs no change: the daemon gives it the list of sources with the list of apps (`GET apps`). A model from the
+The app needs no change: the daemon gives it the list of sources with the list of apps (`GET apps`), and the name of a
+source's cache with it. A model from the
 source is named `host/org/name`.
 
 ## Continuous integration

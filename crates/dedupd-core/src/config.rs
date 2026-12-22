@@ -37,6 +37,9 @@ pub struct Config {
     pub bionic_models: Option<PathBuf>,
     pub ollama_models: Option<PathBuf>,
     pub hf_cache: Option<PathBuf>,
+    /// The caches of the other sources' tools by the source's word
+    /// (`Source::id`), when they are not in the default place.
+    pub caches: Option<BTreeMap<String, PathBuf>>,
     /// Whether the daemon replaces duplicate app files with clones.
     pub reclaim: Option<bool>,
     /// Whether the daemon points apps started from the Dock or Finder at

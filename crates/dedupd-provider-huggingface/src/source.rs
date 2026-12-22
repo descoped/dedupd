@@ -22,6 +22,8 @@ pub const SOURCE: Source = Source {
     sorts: &SearchSort::ALL,
     own_order: "Trending",
     unsupported: &[],
+    // Its tools' cache is the Hugging Face cache (`App::Hf`).
+    cache: None,
 };
 
 /// What a search result carries about each model.

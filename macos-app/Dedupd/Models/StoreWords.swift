@@ -27,18 +27,19 @@ extension StoreSetting: @retroactive Identifiable {
     public var id: String { path }
 
     /// One line under its name: what it serves, or why it does not.
-    var note: String {
+    func note(_ sources: ModelSources) -> String {
         if !attached {
             return "The disk is not attached. Attach it to activate models in the apps on it."
         }
+        let names = ListFormatter.localizedString(byJoining: apps.map(sources.title))
         if primary {
             return apps.isEmpty
                 ? "In dedupd's home. Downloads go here when no other store serves the apps."
-                : "In dedupd's home. Serves \(Self.names(apps)); downloads go here unless another store serves the apps."
+                : "In dedupd's home. Serves \(names); downloads go here unless another store serves the apps."
         }
         return apps.isEmpty
             ? "Serves no app yet: no app keeps its models on this disk."
-            : "Serves \(Self.names(apps)), whose folders are on this disk; their downloads go here."
+            : "Serves \(names), whose folders are on this disk; their downloads go here."
     }
 
     /// What it holds, from the places the daemon counted: "3 models, 16.08 GB".
@@ -52,9 +53,5 @@ extension StoreSetting: @retroactive Identifiable {
         }
         let models = place.models == 1 ? "1 model" : "\(place.models) models"
         return "\(models), \(ByteFormat.string(place.bytes))"
-    }
-
-    private static func names(_ apps: [ModelApp]) -> String {
-        ListFormatter.localizedString(byJoining: apps.map(\.title))
     }
 }

@@ -798,7 +798,8 @@ public func FfiConverterTypeAppInfo_lift(_ buf: RustBuffer) throws -> AppInfo {
 
 
 /**
- * The answer to `apps`: every app, in the order of [`App::ALL`].
+ * The answer to `apps`: every app there is with
+ * these sources, in the order of [`App::ALL`].
  */
 public struct AppList: Equatable, Hashable {
     public var apps: [AppInfo]
@@ -5272,6 +5273,11 @@ public struct ModelSource: Equatable, Hashable {
      */
     public var ownOrder: String
     public var unsupported: [UnsupportedSite]
+    /**
+     * The cache its own tools read, when that is not the Hugging Face
+     * cache; its models can be activated in it (`App::SourceCache`).
+     */
+    public var cache: ToolCache?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5294,7 +5300,11 @@ public struct ModelSource: Equatable, Hashable {
          */sorts: [SearchSort], 
         /**
          * What its own order (`SearchSort.trending`) is called.
-         */ownOrder: String, unsupported: [UnsupportedSite]) {
+         */ownOrder: String, unsupported: [UnsupportedSite], 
+        /**
+         * The cache its own tools read, when that is not the Hugging Face
+         * cache; its models can be activated in it (`App::SourceCache`).
+         */cache: ToolCache?) {
         self.id = id
         self.title = title
         self.host = host
@@ -5303,6 +5313,7 @@ public struct ModelSource: Equatable, Hashable {
         self.sorts = sorts
         self.ownOrder = ownOrder
         self.unsupported = unsupported
+        self.cache = cache
     }
 
     
@@ -5328,7 +5339,8 @@ public struct FfiConverterTypeModelSource: FfiConverterRustBuffer {
                 modelsUnder: FfiConverterString.read(from: &buf), 
                 sorts: FfiConverterSequenceTypeSearchSort.read(from: &buf), 
                 ownOrder: FfiConverterString.read(from: &buf), 
-                unsupported: FfiConverterSequenceTypeUnsupportedSite.read(from: &buf)
+                unsupported: FfiConverterSequenceTypeUnsupportedSite.read(from: &buf), 
+                cache: FfiConverterOptionTypeToolCache.read(from: &buf)
         )
     }
 
@@ -5341,6 +5353,7 @@ public struct FfiConverterTypeModelSource: FfiConverterRustBuffer {
         FfiConverterSequenceTypeSearchSort.write(value.sorts, into: &buf)
         FfiConverterString.write(value.ownOrder, into: &buf)
         FfiConverterSequenceTypeUnsupportedSite.write(value.unsupported, into: &buf)
+        FfiConverterOptionTypeToolCache.write(value.cache, into: &buf)
     }
 }
 
@@ -7687,6 +7700,79 @@ public func FfiConverterTypeTaken_lift(_ buf: RustBuffer) throws -> Taken {
 
 
 /**
+ * The cache on this Mac that the tools of a source read.
+ */
+public struct ToolCache: Equatable, Hashable {
+    /**
+     * Its name without an article: "Example cache".
+     */
+    public var title: String
+    public var shortTitle: String
+    /**
+     * The tools that read it, as a list in words.
+     */
+    public var tools: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Its name without an article: "Example cache".
+         */title: String, shortTitle: String, 
+        /**
+         * The tools that read it, as a list in words.
+         */tools: String) {
+        self.title = title
+        self.shortTitle = shortTitle
+        self.tools = tools
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ToolCache: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeToolCache: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ToolCache {
+        return
+            try ToolCache(
+                title: FfiConverterString.read(from: &buf), 
+                shortTitle: FfiConverterString.read(from: &buf), 
+                tools: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ToolCache, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.shortTitle, into: &buf)
+        FfiConverterString.write(value.tools, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeToolCache_lift(_ buf: RustBuffer) throws -> ToolCache {
+    return try FfiConverterTypeToolCache.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeToolCache_lower(_ value: ToolCache) -> RustBuffer {
+    return FfiConverterTypeToolCache.lower(value)
+}
+
+
+/**
  * What taking a model out of one app would do, or did.
  */
 public struct UnplacePlan: Equatable, Hashable {
@@ -9582,6 +9668,12 @@ public enum ModelApp: Equatable, Hashable, CaseIterable {
      * llama.cpp all read.
      */
     case huggingFace
+    /**
+     * The cache that the tools of the model's own source read, for a source
+     * whose tools do not use the Hugging Face cache. What it is called is
+     * the source's to say (`ModelSource.cache`).
+     */
+    case sourceCache
 
 
 
@@ -9609,6 +9701,8 @@ public struct FfiConverterTypeModelApp: FfiConverterRustBuffer {
         
         case 3: return .huggingFace
         
+        case 4: return .sourceCache
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -9627,6 +9721,10 @@ public struct FfiConverterTypeModelApp: FfiConverterRustBuffer {
         
         case .huggingFace:
             writeInt(&buf, Int32(3))
+        
+        
+        case .sourceCache:
+            writeInt(&buf, Int32(4))
         
         }
     }
@@ -10860,6 +10958,30 @@ fileprivate struct FfiConverterOptionTypeSafetyCheck: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeSafetyCheck.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeToolCache: FfiConverterRustBuffer {
+    typealias SwiftType = ToolCache?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeToolCache.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeToolCache.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

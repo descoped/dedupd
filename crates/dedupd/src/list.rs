@@ -84,7 +84,11 @@ pub fn cmd_list(o: &Opened, asked: &Asked) -> Result<()> {
     let sources = o.engine.sources();
     let mut rows = Vec::with_capacity(models.len());
     for model in &models {
-        let apps: Vec<&str> = model.apps.iter().map(|a| a.app.as_str()).collect();
+        let apps: Vec<&str> = model
+            .apps
+            .iter()
+            .map(|a| o.engine.dirs.word(a.app))
+            .collect();
         rows.push(Row([
             model.repo.clone(),
             sources.title(&model.repo).to_string(),

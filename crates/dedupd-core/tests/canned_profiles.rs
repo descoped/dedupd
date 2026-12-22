@@ -48,6 +48,7 @@ fn swift_app(app: App) -> &'static str {
         App::Bionic => ".bionic",
         App::Ollama => ".ollama",
         App::Hf => ".huggingFace",
+        App::SourceCache => ".sourceCache",
     }
 }
 

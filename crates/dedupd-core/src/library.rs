@@ -195,9 +195,11 @@ pub fn local_variants(
 /// The store on the disk of each app's folder; none where that disk has
 /// no store.
 fn serving(store: &Store, dirs: &AppDirs) -> Vec<(App, Option<Store>)> {
-    App::ALL
-        .into_iter()
-        .map(|app| (app, store.for_folder(dirs.models(app)).ok()))
+    dirs.there()
+        .map(|app| {
+            let folder = dirs.models(app);
+            (app, folder.and_then(|dir| store.for_folder(dir).ok()))
+        })
         .collect()
 }
 
@@ -533,8 +535,8 @@ pub fn locations(db: &Mutex<Db>, store: &Store, dirs: &AppDirs) -> Result<Locati
     let (blobs, by_repo, repos, app_totals) = {
         let db = crate::db::lock(db);
         let mut totals = Vec::new();
-        for app in App::ALL {
-            totals.push(db.app_totals(app)?);
+        for app in dirs.there() {
+            totals.push((app, db.app_totals(app)?));
         }
         (
             db.all_blobs()?,
@@ -569,11 +571,9 @@ pub fn locations(db: &Mutex<Db>, store: &Store, dirs: &AppDirs) -> Result<Locati
         })
         .collect();
     let mut apps = Vec::new();
-    for (app, totals) in App::ALL.into_iter().zip(app_totals) {
-        let path = match app {
-            App::Bionic => &dirs.bionic,
-            App::Ollama => &dirs.ollama,
-            App::Hf => &dirs.hf_cache,
+    for (app, totals) in app_totals {
+        let Some(path) = dirs.models(app) else {
+            continue;
         };
         apps.push(Location {
             kind: LocationKind::App,

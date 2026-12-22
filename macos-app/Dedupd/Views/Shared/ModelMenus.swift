@@ -48,14 +48,14 @@ struct LibraryModelMenu: View {
 
     /// The apps that can take the model and do not have it.
     private var absent: [ModelApp] {
-        ModelApp.allCases.filter { app in
-            !model.apps.contains { $0.app == app } && (app == .huggingFace || model.fit.runsIn.contains(app))
+        daemon.sources.apps(for: model.repo).filter { app in
+            !model.apps.contains { $0.app == app } && (app.isCache || model.fit.runsIn.contains(app))
         }
     }
 
     var body: some View {
         ForEach(absent) { app in
-            Button("Activate in \(app.shortTitle)") {
+            Button("Activate in \(daemon.sources.shortTitle(app))") {
                 onModel {
                     if await !library.activate(in: app) {
                         showDetails()
@@ -65,7 +65,7 @@ struct LibraryModelMenu: View {
             .disabled(isMoving)
         }
         ForEach(model.apps, id: \.app) { presence in
-            Button("Deactivate from \(presence.app.shortTitle)…") {
+            Button("Deactivate from \(daemon.sources.shortTitle(presence.app))…") {
                 onModel { await library.planRemoval(from: presence.app) }
             }
             .disabled(isMoving)

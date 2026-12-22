@@ -10,6 +10,12 @@ struct LibraryView: View {
     @Environment(Navigation.self) private var navigation
     @State private var showsInspector = true
 
+    /// The app the owner is asked about before files are copied between
+    /// stores.
+    private var copyingInto: String {
+        library.copying.map { daemon.sources.inSentence($0.app) } ?? "the app"
+    }
+
     var body: some View {
         @Bindable var library = library
         content
@@ -47,7 +53,7 @@ struct LibraryView: View {
                 }
             }
             .confirmationDialog(
-                Text(verbatim: "Copy to the store on the disk of \(library.copying?.app.title ?? "the app")?"),
+                Text(verbatim: "Copy to the store on the disk of \(copyingInto)?"),
                 isPresented: Binding(get: { library.copying != nil }, set: { if !$0 { library.copying = nil } }),
                 presenting: library.copying
             ) { pending in
@@ -55,7 +61,7 @@ struct LibraryView: View {
                     Task { await library.place(pending.variant, into: pending.app) }
                 }
             } message: { pending in
-                Text(verbatim: pending.variant.copyQuestion(for: pending.app))
+                Text(verbatim: pending.variant.copyQuestion(for: pending.app, daemon.sources))
             }
             .onChange(of: settings.groupEditions) {
                 library.leaveFamily()
@@ -157,7 +163,7 @@ struct LibraryView: View {
             title: "App",
             selection: $library.filterApp,
             options: [FilterOption(value: "", title: "All apps")]
-                + ModelApp.allCases.map { FilterOption(value: $0.name, title: $0.title) }
+                + daemon.sources.apps.map { FilterOption(value: $0.name, title: daemon.sources.title($0)) }
         )
         .help("Show only the models one app has")
     }

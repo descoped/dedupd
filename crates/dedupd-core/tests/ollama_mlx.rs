@@ -293,7 +293,7 @@ async fn an_mlx_model_is_placed_into_ollama_as_clones_with_a_rewritten_index() {
         .unwrap();
     let variant = &detail.variants[0];
     assert_eq!(variant.placed_in, [App::Ollama]);
-    assert_eq!(variant.usable_by, App::ALL);
+    assert_eq!(variant.usable_by, [App::Bionic, App::Ollama, App::Hf]);
     let ollama = variant
         .decisions
         .iter()

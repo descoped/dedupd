@@ -37,7 +37,7 @@ struct FavoritesList: View {
                     .width(min: 180, ideal: 360)
                     if daemon.sources.needColumn {
                         TableColumn("Source") { favorite in
-                            SourceCell(repos: [favorite.repo])
+                            SourceCell(repos: [favorite.repo], sources: daemon.sources)
                                 .accessibilityIdentifier("source-\(favorite.repo)")
                         }
                         .width(TableWidth.source)

@@ -59,6 +59,8 @@ private struct ConsentReviewSheet: View {
     @State private var ticked = false
     @State private var waited = false
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("DANGER: this model was flagged as dangerous", systemImage: "nosign")
@@ -85,7 +87,7 @@ private struct ConsentReviewSheet: View {
                 }
             }
             HazardWarnings(lines: ContaminationWarnings.first)
-            Text(verbatim: job.consentEffect)
+            Text(verbatim: job.consentEffect(daemon.sources))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("I understand this model was flagged as dangerous", isOn: $ticked)

@@ -7,6 +7,7 @@ struct FamilyInspector: View {
     let row: LibraryRow
 
     @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
 
     var body: some View {
         ScrollView {
@@ -44,7 +45,7 @@ struct FamilyInspector: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if let words = detail.overlapWords, let overlap = detail.overlap {
+        if let words = detail.overlapWords(daemon.sources), let overlap = detail.overlap {
             InspectorSection(title: "One edition is enough") {
                 Text(verbatim: words)
                     .font(.callout)
@@ -76,6 +77,7 @@ private struct EditionRow: View {
     let edition: Edition
 
     @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
 
     var body: some View {
         Button {
@@ -86,7 +88,7 @@ private struct EditionRow: View {
                     Text(verbatim: edition.repo)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(verbatim: edition.summary)
+                    Text(verbatim: edition.summary(daemon.sources))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
