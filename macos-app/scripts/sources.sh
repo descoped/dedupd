@@ -25,6 +25,11 @@ for source in $chosen; do
   esac
 done
 
+case " $chosen " in
+  *" huggingface "*) ;;
+  *) echo "error: DEDUPD_SOURCES leaves huggingface out, which every build has" >&2; exit 2 ;;
+esac
+
 features=
 left_out=
 for source in $optional; do
