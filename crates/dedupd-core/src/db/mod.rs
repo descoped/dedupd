@@ -495,7 +495,8 @@ impl Db {
         if let Some(id) = self.repo_id(provider, name)? {
             return Ok(id);
         }
-        // An id is never used twice: work that still holds the id of a model
+        // An id is not used twice (as long as the clock is not set back past
+        // the last one given): work that still holds the id of a model
         // deleted meanwhile (an adoption, a request) then fails to record
         // its file, and does not record it for another model. SQLite's own
         // choice is the largest id there is and one, which a delete frees.
@@ -705,14 +706,24 @@ impl Db {
     /// (whose names have a host in front); otherwise the error
     /// [`NotInLibrary`].
     pub fn known_repo(&self, repo: &str) -> Result<i64> {
-        self.conn
+        let found = self
+            .conn
             .query_row(
                 "SELECT id FROM repos WHERE name = ?1 ORDER BY provider = ?2 DESC LIMIT 1",
                 params![repo, PROVIDER_HF],
                 |r| r.get(0),
             )
-            .optional()?
-            .ok_or_else(|| NotInLibrary(repo.to_string()).into())
+            .optional()?;
+        if let Some(id) = found {
+            return Ok(id);
+        }
+        let missing = anyhow::Error::from(NotInLibrary(repo.to_string()));
+        let known = self.spelled(repo)?;
+        Err(if known == repo {
+            missing
+        } else {
+            missing.context(format!("the library has this model as {known}"))
+        })
     }
 
     /// [`Self::known_repo`] for a model from a source dedupd downloads from,

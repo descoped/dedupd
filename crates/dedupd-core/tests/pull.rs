@@ -1825,7 +1825,7 @@ async fn a_tag_ollama_has_just_pulled_is_not_taken_away_unread() {
     let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, REPO, App::Ollama).unwrap();
     assert!(plan.remove.is_empty(), "{:?}", plan.remove);
     let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
-    assert!(plan.blocked.unwrap().contains("has not read it yet"));
+    assert!(plan.blocked.unwrap().contains("has no record of it"));
     delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap_err();
     assert!(manifest.exists() && blob.exists());
 
@@ -1897,6 +1897,13 @@ async fn another_spelling_of_a_name_is_the_same_model() {
     let of_model = |p: &dedupd_core::db::PlacedFile| p.repo == REPO;
     assert!(e.db().placements().unwrap().iter().all(of_model));
     assert!(!in_library(e, "org/repo-gguf"));
+    // The removals take the exact name, and say what it is.
+    let why = delete::delete_plan(&e.db, &e.store, &e.dirs, "org/repo-gguf").unwrap_err();
+    assert!(why.to_string().contains(REPO), "{why}");
+    assert!(
+        why.downcast_ref::<dedupd_core::db::NotInLibrary>()
+            .is_some()
+    );
 }
 
 #[tokio::test]

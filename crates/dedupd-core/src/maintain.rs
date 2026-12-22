@@ -671,7 +671,9 @@ impl Kept {
             Kept::Changed => "it has changed since dedupd looked at it",
             Kept::UsedByAnotherModel => "another Ollama model uses it",
             Kept::NoStoredCopy => "the store has no copy of it",
-            Kept::NotSeenYet => "dedupd has not read it yet; try again in a minute",
+            Kept::NotSeenYet => {
+                "dedupd has no record of it; if Ollama has just pulled it, try again in a minute"
+            }
             Kept::RestOfModelStays => {
                 "another file of the model stays, and Ollama needs all of them"
             }
