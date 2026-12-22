@@ -42,7 +42,7 @@ fn malformed(what: &str, e: impl std::fmt::Display) -> HubError {
 }
 
 impl ModelScope {
-    pub fn new(endpoint: impl Into<String>, governor: Arc<Governor>) -> Result<Self, HubError> {
+    pub fn new(endpoint: impl Into<String>) -> Result<Self, HubError> {
         let http = reqwest::Client::builder()
             .user_agent(crate::USER_AGENT)
             .connect_timeout(std::time::Duration::from_secs(10))
@@ -51,7 +51,8 @@ impl ModelScope {
         Ok(Self {
             http,
             endpoint: endpoint.into().trim_end_matches('/').to_string(),
-            governor,
+            // Its own: a pause ModelScope asks for does not hold Hugging Face.
+            governor: Governor::new(governor::DEFAULT_CONNECTIONS, 0),
         })
     }
 

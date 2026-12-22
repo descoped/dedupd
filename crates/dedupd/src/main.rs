@@ -287,7 +287,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         hub: HubClient::new(endpoint.clone(), None)?
             .with_token(token.clone())
             .with_governor(governor.clone()),
-        modelscope: ModelScope::new(config.modelscope_endpoint(), governor.clone())?,
+        modelscope: ModelScope::new(config.modelscope_endpoint())?,
         fetcher: Fetcher::new(endpoint, None)?
             .with_token(token)
             .with_governor(governor.clone()),

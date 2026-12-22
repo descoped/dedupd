@@ -342,10 +342,7 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
 async fn not_from_modelscope(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Option<String>> {
     let name = crate::names::without_host(repo).to_string();
     if app == App::Hf {
-        return Ok((name != repo).then(|| {
-            "the Hugging Face cache holds only models from Hugging Face, and this one is from ModelScope"
-                .to_string()
-        }));
+        return Ok((name != repo).then(|| crate::profile::NOT_IN_HF_CACHE.to_string()));
     }
     if app != App::Bionic {
         return Ok(None);

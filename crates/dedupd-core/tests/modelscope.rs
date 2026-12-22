@@ -271,9 +271,8 @@ async fn the_hugging_face_token_is_never_sent_to_modelscope() {
         None,
         Some("secret"),
     );
-    let governor = e.governor.clone();
     Arc::get_mut(&mut e).unwrap().modelscope =
-        dedupd_core::modelscope::ModelScope::new(f.source.server.uri(), governor).unwrap();
+        dedupd_core::modelscope::ModelScope::new(f.source.server.uri()).unwrap();
     Mock::given(header_exists("authorization"))
         .respond_with(ResponseTemplate::new(500))
         .with_priority(1)
@@ -325,7 +324,7 @@ async fn modelscopes_answers_are_checked() {
         json!({"data": {"id": "Org/Bad"}}),
     )
     .await;
-    let client = dedupd_core::modelscope::ModelScope::new(bad.uri(), e.governor.clone()).unwrap();
+    let client = dedupd_core::modelscope::ModelScope::new(bad.uri()).unwrap();
     let refused = client.snapshot("Org/Bad", COMMIT).await;
     assert!(
         matches!(refused, Err(HubError::Malformed(_))),

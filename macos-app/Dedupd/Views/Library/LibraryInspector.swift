@@ -61,7 +61,7 @@ struct LibraryInspector: View {
             if let json = library.detail.value?.infoJson {
                 RawJSONView(json: json)
             } else if library.detail.value != nil {
-                Text("Hugging Face's description of this model was not kept. It is kept the next time the model is checked.")
+                Text("The source's description of this model was not kept. It is kept the next time the model is checked.")
                     .foregroundStyle(.secondary)
             } else {
                 loading

@@ -662,20 +662,22 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
             engine.db().set_upstream(provider_of(&repo), &repo, gone)
         })
     };
-    let path = format!(
-        "/api/models/{}/revision/main",
-        dedupd_api::url::encode_path(repo)
-    );
     let latest = match crate::names::at_modelscope(repo) {
         Some(name) => engine.modelscope.commit(name, "main").await.map(Some),
-        None => match engine.hub.api(&path, repo).await {
-            Ok(resp) => resp
-                .json::<serde_json::Value>()
-                .await
-                .map(|info| info.get("sha").and_then(|v| v.as_str()).map(str::to_string))
-                .map_err(HubError::from),
-            Err(e) => Err(e),
-        },
+        None => {
+            let path = format!(
+                "/api/models/{}/revision/main",
+                dedupd_api::url::encode_path(repo)
+            );
+            match engine.hub.api(&path, repo).await {
+                Ok(resp) => resp
+                    .json::<serde_json::Value>()
+                    .await
+                    .map(|info| info.get("sha").and_then(|v| v.as_str()).map(str::to_string))
+                    .map_err(HubError::from),
+                Err(e) => Err(e),
+            }
+        }
     };
     match latest {
         Ok(latest) => {
