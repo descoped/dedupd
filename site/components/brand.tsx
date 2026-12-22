@@ -22,8 +22,11 @@ export function Logo(): React.ReactElement {
           <stop offset="0.6" stopColor="#1cc6fb" />
           <stop offset="1" stopColor="#00a8f5" />
         </linearGradient>
+        <filter id="logo-halo" filterUnits="userSpaceOnUse" x="-120" y="-180" width="240" height="360">
+          <feDropShadow dx="0" dy="0" stdDeviation="11" floodColor="#1cb8ff" floodOpacity="0.65" />
+        </filter>
       </defs>
-      <g className="logo-monogram" transform="translate(54 126)" stroke="url(#logo-glass)" strokeWidth="15">
+      <g transform="translate(54 126)" filter="url(#logo-halo)" stroke="url(#logo-glass)" strokeWidth="15">
         <circle r="48" />
         <path d="M-48 -48V120M48 48V-120" />
       </g>

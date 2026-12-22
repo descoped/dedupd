@@ -26,6 +26,17 @@ The owner wants the whole site to follow the macOS app icon (`macos-app/Dedupd/A
 - Headings and numbers on dials are in Jura (SIL Open Font License, served from the site), whose round, even strokes match the monogram. Text is in the system font, labels on instruments in the monospaced one.
 - Glow marks what is lit: the monogram, the main button, a used tick. Text has no glow. Movement stops with "reduce motion".
 
+## Screens
+
+The site must work on every device: iPhone, iPad, Android phones, foldables and tablets, each in portrait and in landscape, and desktops from 1280 points to 4K, 5K, 6K and ultrawide (the owner, 2026-12-22).
+
+- Every size is in rem, icons too. From about 1900 points wide the root text size grows with the window (width and height), so the page fills a large display.
+- Text keeps `--gutter` from the sides, which clears a notch. Links in the header and footer are 44 points high for a finger.
+- A phone in landscape has its own rules at the end of `globals.css`: the first screen fits without scrolling.
+- A glow on a part of an SVG is an SVG filter; Safari ignores CSS `drop-shadow` there.
+- Pictures of the app are 2880 pixels wide (taken on a Retina display). krantho makes the smaller AVIF and WebP copies; `sizes` must say how wide the picture is shown, also from 1900 points up.
+- Before a change of layout is merged, load every page in WebKit, Chromium and Firefox at these sizes and check: no sideways scrolling, nothing past the edge, no table that scrolls, no header parts that overlap.
+
 ## Voice of the site
 
 The reader is a tech-savvy person who runs local models in Ollama, LM Studio or MLX and knows GGUF, quantization and GPU memory. They want to know what dedupd does for them, not how it is built.

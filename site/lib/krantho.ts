@@ -8,7 +8,7 @@ import { collections } from '../krantho.collections'
 export const site = createStaticSite({
   config,
   collections,
-  images: { sizes: '(min-width: 64rem) 46rem, calc(100vw - 3rem)' },
+  images: { sizes: '(min-width: 1900px) 40vw, (min-width: 64rem) 46rem, calc(100vw - 3rem)' },
 })
 initServerLoader(site.loader, site.rendering)
 

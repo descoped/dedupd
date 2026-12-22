@@ -19,6 +19,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // The page's colour runs under a phone's notch; --gutter keeps the text clear of it
+  viewportFit: 'cover',
   themeColor: '#030612',
 }
 

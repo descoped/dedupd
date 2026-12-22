@@ -91,7 +91,7 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
             alt="The dedupd app's Library screen: five models, which apps hold each one, and whether each runs on this Mac"
             width={1440}
             height={860}
-            sizes="(min-width: 76rem) 70rem, 94vw"
+            sizes="(min-width: 1900px) 64vw, (min-width: 76rem) 73rem, 94vw"
             crop={{ ratio: 1440 / 700, position: '50% 0%' }}
             priority
           />
@@ -147,7 +147,7 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
           alt="The Discover screen: models from Hugging Face, each marked as running on this Mac or tight, with the apps it can go into"
           width={1440}
           height={860}
-          sizes="(min-width: 76rem) 40rem, 94vw"
+          sizes="(min-width: 1900px) 34vw, (min-width: 76rem) 40rem, 94vw"
           crop={{ ratio: 1440 / 700, position: '50% 0%' }}
         />
       </section>

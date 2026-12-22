@@ -1,6 +1,7 @@
 // Makes the site's icons from the app's own icon, as macOS draws it:
 // app/icon.png (512 px), app/apple-icon.png (180 px, corners filled, for the
-// home screen of an iPhone or iPad) and app/favicon.ico (16, 32 and 48 px).
+// home screen of an iPhone or iPad), app/favicon.ico (16, 32 and 48 px), and
+// for Android's home screen public/icons/192.png, 512.png and maskable.png.
 //
 //   swift scripts/app-icons.swift /Applications/dedupd.app app
 //
@@ -59,6 +60,13 @@ func png(_ size: Int, filled: Bool) -> Data {
 
 try png(512, filled: false).write(to: out.appendingPathComponent("icon.png"))
 try png(180, filled: true).write(to: out.appendingPathComponent("apple-icon.png"))
+
+// Android reads these from app/manifest.ts; it cuts the maskable one to the phone's own shape.
+let icons = out.appendingPathComponent("../public/icons", isDirectory: true)
+try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
+try png(192, filled: false).write(to: icons.appendingPathComponent("192.png"))
+try png(512, filled: false).write(to: icons.appendingPathComponent("512.png"))
+try png(512, filled: true).write(to: icons.appendingPathComponent("maskable.png"))
 
 // favicon.ico: 16, 32 and 48 pixels, each entry a PNG (allowed since Vista).
 let sizes = [16, 32, 48]
