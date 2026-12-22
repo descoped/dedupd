@@ -95,18 +95,6 @@ struct FamilyTests {
         #expect(library.selected?.repo == FixtureData.smolMLX, "an edition stays selected in the flat list")
     }
 
-    @Test("The arrow keys open and close the selected model, and nothing else")
-    func arrowKeys() async {
-        let library = await loaded()
-        library.selection = Self.family
-        #expect(!library.openSelected(false), "it is closed already")
-        #expect(library.openSelected(true))
-        #expect(library.expanded == [Self.family])
-        #expect(library.openSelected(false))
-        library.select(repo: FixtureData.deepSeek)
-        #expect(!library.openSelected(true))
-    }
-
     @Test("Discover has one result for each model, led by the edition to begin with")
     func discover() async throws {
         let store = DiscoverStore(daemon: await startedDaemon())

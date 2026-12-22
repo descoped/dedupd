@@ -278,6 +278,7 @@ struct DiscoverView: View {
                 .background(.bar)
             }
         }
+        .takesKeyboardOnClick(selection: discover.selection)
         .alternatingRowBackgrounds(.disabled)
         .accessibilityIdentifier("discover-table")
     }
