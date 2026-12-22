@@ -14,7 +14,7 @@ order: 1
 | GGUF and safetensors | Data after the last tensor, a `.gguf` file in another format | Truncated files, unreadable headers, unknown tensor types |
 | Chat templates | `eval`, `os.popen` and shell commands in Jinja expressions, sandbox escapes such as `__globals__`, prompt injection | Web addresses, command names, long encoded data |
 | Hugging Face scan | Files listed as infected or unsafe | Files listed with another issue |
-| Checksum | A file that differs from the published checksum | |
+| Checksum | A file that differs from the published checksum. The download fails and can't be overridden | |
 
 Before the download, dedupd requests only the header of each GGUF and safetensors file. It does not execute, unpickle or render any file.
 
@@ -24,7 +24,7 @@ A block before the download stops the job before any weights are transferred. A 
 
 A warning is shown on the job, and the download continues.
 
-You can override a block in the app with your login password. The model is then stored but not added to an app. There is no override in the command line or the local API, so scripts and agents can't bypass a block.
+You can override a block in the app with your login password. The model is then stored but not added to an app. The command line has no override. The daemon accepts an override only with a signature from a key in the Mac's Secure Enclave, and each signature requires your login password.
 
 ## ClamAV scanning
 

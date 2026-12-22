@@ -1,7 +1,7 @@
-// The logo and the GitHub link of the site's header, drawn in the text colour
-// The monogram has the app icon's colours. The logo is the one in
-// docs/images/logo.svg: the monogram, then the wordmark, which ends in the
-// monogram so it reads dedupd.
+// The logo and the GitHub mark, drawn inline. The logo has the shapes of
+// docs/images/logo.svg. Its monogram has the app icon's colours and a heavier
+// stroke than the file, so it holds at the header's size; the wordmark is in
+// the text colour.
 
 /** The monogram and the wordmark side by side */
 export function Logo(): React.ReactElement {
