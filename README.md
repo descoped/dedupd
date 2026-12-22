@@ -33,7 +33,7 @@ with a command line and a macOS app.
 - **Optional ClamAV scan.** If ClamAV is installed and configured, dedupd scans scripts, pickle files, archives and
   executables after download, before activation. See [Safety](docs/safety.md#clamav-scanning).
 - **Terminal command and assistant skill.** `dedupd shell-command install` adds `dedupd` to your search path.
-  `dedupd docs` prints the command reference as a skill for assistants such as Claude Code. See
+  `dedupd skill show` prints the command reference as a skill for assistants such as Claude Code. See
   [the command line](docs/command-line.md).
 - **Archives.** Copies of models on other disks, each with a name. One archive can receive a copy of every stored
   file. A single model can be archived off the internal disk to the archive chosen, and restored later.
@@ -63,20 +63,16 @@ dedupd does not substitute symbolic links, hard links or copies when cloning is 
 
 Download `dedupd-<version>.dmg` from the [releases page](https://github.com/descoped/dedupd/releases), drag Dedupd to
 Applications and open it. It runs in the menu bar. Install the background service with **Install and Start** on the
-Daemon screen, or with the `dedupd` command inside the app. It copies itself to `~/.dedupd/bin` and registers a launchd
-agent:
-
-```sh
-/Applications/Dedupd.app/Contents/Helpers/dedupd install
-```
+Daemon screen. This copies `dedupd` to `~/.dedupd/bin` and registers a launchd agent.
 
 ## Build and try
 
 ```sh
 cargo build --release                 # the command: target/release/dedupd
 target/release/dedupd adopt           # adopt the models the apps already hold
-target/release/dedupd status          # store contents and shared space
-target/release/dedupd install         # run the daemon as a login service
+target/release/dedupd list            # the models in the library
+target/release/dedupd status          # the daemon, the store and shared space
+target/release/dedupd daemon install  # run the daemon as a login service
 target/release/dedupd pull bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M --for ollama,bionic
 ```
 

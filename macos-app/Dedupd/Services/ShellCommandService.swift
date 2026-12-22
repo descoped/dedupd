@@ -58,6 +58,6 @@ struct BundledShellCommand: ShellCommandControl {
     }
 
     func remove() async throws -> String {
-        try await program.run(["shell-command", "remove"])
+        try await program.run(["shell-command", "uninstall"])
     }
 }

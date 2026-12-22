@@ -53,7 +53,7 @@ enum AgentError: Error, Equatable {
     var message: String {
         switch self {
         case .notBundled:
-            "This build of the app has no dedupd inside it. Install the daemon from a terminal with `dedupd install`."
+            "This build of the app has no dedupd inside it. Install the daemon from a terminal with `dedupd daemon install`."
         case let .failed(text):
             text
         }
@@ -86,28 +86,28 @@ struct BundledAgent: AgentControl {
     }
 
     func state() async throws -> AgentState {
-        let text = try await run(["agent", "--json"])
+        let text = try await run(["daemon", "status", "--json"])
         do {
             return try JSONDecoder().decode(AgentState.self, from: Data(text.utf8))
         } catch {
-            throw AgentError.failed("dedupd agent --json answered with something else: \(text)")
+            throw AgentError.failed("dedupd daemon status --json answered with something else: \(text)")
         }
     }
 
     func install(setEnvironment: Bool) async throws -> String {
-        try await run(["install"] + (setEnvironment ? ["--env"] : []))
+        try await run(["daemon", "install"] + (setEnvironment ? ["--env"] : []))
     }
 
     func uninstall() async throws -> String {
-        try await run(["uninstall"])
+        try await run(["daemon", "uninstall"])
     }
 
     func start() async throws -> String {
-        try await run(["start"])
+        try await run(["daemon", "start"])
     }
 
     func stop() async throws -> String {
-        try await run(["stop"])
+        try await run(["daemon", "stop"])
     }
 
     /// The whole command line after the program's name.

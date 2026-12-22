@@ -67,7 +67,7 @@ struct ServicesTests {
         #expect(Date().timeIntervalSince(started) < 10, "it was stopped, not waited for")
     }
 
-    @Test("The app reads what `dedupd agent --json` prints")
+    @Test("The app reads what `dedupd daemon status --json` prints")
     func agentState() throws {
         let url = try #require(
             Bundle(for: Marker.self).url(forResource: "agent", withExtension: "json", subdirectory: "control"),

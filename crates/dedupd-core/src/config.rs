@@ -165,7 +165,7 @@ impl Config {
         let path = Self::path(home);
         std::fs::create_dir_all(home.root())?;
         // The daemon (a setting changed in the app) and the command line
-        // (`install --env`) both come here: one at a time, so neither
+        // (`daemon install --env`) both come here: one at a time, so neither
         // drops the other's change.
         let lock = std::fs::OpenOptions::new()
             .create(true)
@@ -805,7 +805,7 @@ mod tests {
         );
     }
 
-    /// What `dedupd install --env` does: a `set_env = false` line, or a
+    /// What `dedupd daemon install --env` does: a `set_env = false` line, or a
     /// comment that names the setting, does not keep it off.
     #[test]
     fn update_turns_set_env_on_over_a_false_line_and_a_comment() {

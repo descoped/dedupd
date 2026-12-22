@@ -14,10 +14,15 @@ use crate::{Opened, human};
 
 #[derive(Subcommand)]
 pub enum Action {
-    /// Whether ClamAV is on this Mac and whether dedupd has set it up
-    Status,
-    /// Fetch signatures now. The first time this sets ClamAV up for dedupd
-    /// (about 115 MB from clamav.net); the daemon then does it about once a day
+    /// Show whether ClamAV is on this Mac and set up for dedupd
+    Status {
+        /// Print machine-readable JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Fetch virus signatures now; the first time this sets ClamAV up for dedupd
+    ///
+    /// The first fetch is about 115 MB from clamav.net. The daemon then fetches about once a day.
     Update {
         /// The scanner
         #[arg(default_value = "clamav")]
@@ -27,7 +32,18 @@ pub enum Action {
 
 pub async fn cmd_scanner(o: &Opened, action: Action) -> Result<()> {
     match action {
-        Action::Status => status(o),
+        Action::Status { json: false } => status(o),
+        Action::Status { json: true } => {
+            let engines = &o.engine.engines;
+            let answer = dedupd_api::scanner::ScannerEngines {
+                off: !o.config.scanner_enabled(),
+                own_socket: o.config.clamd_socket().is_some(),
+                engines: engines.list(),
+                work: engines.work(),
+            };
+            println!("{}", serde_json::to_string_pretty(&answer)?);
+            Ok(())
+        }
         Action::Update { engine } => update(o, engine).await,
     }
 }

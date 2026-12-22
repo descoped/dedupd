@@ -346,7 +346,7 @@ pub struct LogTail {
     pub lines: Vec<String>,
 }
 
-/// What `dedupd agent --json` prints: the launchd agent that runs the
+/// What `dedupd daemon status --json` prints: the launchd agent that runs the
 /// daemon at login, and the program it runs. The app's Daemon screen reads
 /// it from the command it carries, not from the daemon, which may not run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -335,10 +335,10 @@ struct DisplayTests {
 
     @Test("A trial's home folder and label go on the command line")
     func agentArguments() {
-        #expect(BundledAgent().arguments(["agent", "--json"]) == ["agent", "--json"])
+        #expect(BundledAgent().arguments(["daemon", "status", "--json"]) == ["daemon", "status", "--json"])
         #expect(
-            BundledAgent(home: "/tmp/home", label: "io.descoped.dedupd.trial").arguments(["install", "--env"])
-                == ["--home", "/tmp/home", "install", "--env", "--label", "io.descoped.dedupd.trial"]
+            BundledAgent(home: "/tmp/home", label: "io.descoped.dedupd.trial").arguments(["daemon", "install", "--env"])
+                == ["--home", "/tmp/home", "daemon", "install", "--env", "--label", "io.descoped.dedupd.trial"]
         )
     }
 }

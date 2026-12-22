@@ -33,7 +33,7 @@ extension FixtureData {
         }
         guard let chosen else {
             if archives.isEmpty {
-                throw ClientError.Failed(message: "no archive is set; add one under Settings, Storage")
+                throw ClientError.Failed(message: "no archive is set; add one on the Storage screen of the app")
             }
             if let name {
                 throw ClientError.Failed(message: "there is no archive named \(name); the archives are \(names)")

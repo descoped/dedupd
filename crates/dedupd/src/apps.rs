@@ -1,10 +1,9 @@
-//! The `apps` command: what each app's profile says, for the apps as they
-//! are installed and for one model.
+//! `dedupd apps`: what each app's profile says, for the apps as they are
+//! installed.
 
-use crate::{Opened, human};
-use anyhow::{Context, Result};
-use dedupd_api::library::{DecisionState, VersionState};
-use dedupd_core::library;
+use crate::{Opened, human, show};
+use anyhow::Result;
+use dedupd_api::library::VersionState;
 use dedupd_core::profile::{self, Installed, Method};
 use serde_json::json;
 
@@ -27,39 +26,16 @@ fn tried(state: VersionState) -> &'static str {
     }
 }
 
-pub fn cmd_apps(o: &Opened, repo: Option<String>, as_json: bool) -> Result<()> {
-    let installed = o.engine.installed();
-    let Some(repo) = repo else {
-        return overview(o, &installed, as_json);
+pub fn cmd_apps(o: &Opened, model: Option<String>, as_json: bool) -> Result<()> {
+    let Some(model) = model else {
+        return overview(o, &o.engine.installed(), as_json);
     };
-    let detail = library::model(
-        &o.engine.db,
-        &o.engine.store,
-        &o.engine.dirs,
-        &repo,
-        &installed,
-    )?
-    .with_context(|| format!("{repo} is not in the store"))?;
+    eprintln!("dedupd: `apps {model}` is now `show {model} --all`; the old form works until 1.0.");
+    let detail = show::detail(o, &model)?;
     if as_json {
         println!("{}", serde_json::to_string_pretty(&detail.variants)?);
-        return Ok(());
-    }
-    for v in &detail.variants {
-        let mark = if v.recommended { ", recommended" } else { "" };
-        println!("{} ({}{mark})", v.spec, human(v.bytes));
-        if !v.fit.reason.is_empty() {
-            println!("  {:<8} about {}", "memory", human(v.fit.memory));
-            println!("  {:<8} {}", "fit", v.fit.reason);
-        }
-        for d in &v.decisions {
-            let answer = match d.state {
-                DecisionState::Ready if v.placed_in.contains(&d.app) => "in it",
-                DecisionState::Ready => "yes",
-                DecisionState::Planned => "not yet",
-                DecisionState::No => "no",
-            };
-            println!("  {:<8} {:<8} {}", d.app, answer, d.reason);
-        }
+    } else {
+        show::print_variants(&detail, true);
     }
     Ok(())
 }

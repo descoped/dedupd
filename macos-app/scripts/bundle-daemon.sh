@@ -2,7 +2,7 @@
 # Put the dedupd command inside the app.
 #
 # The app installs, updates, starts and stops the daemon by running the
-# `dedupd` it carries (`dedupd install` copies that binary to the daemon's
+# `dedupd` it carries (`dedupd daemon install` copies that binary to the daemon's
 # home folder and registers the launchd agent). Xcode runs this after it has
 # compiled the app and before it signs the bundle, so the command is sealed
 # into the app's signature.
