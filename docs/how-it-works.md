@@ -63,6 +63,7 @@ Tools that sum file sizes, such as `du`, count a clone at its full size. The fre
 | Ollama | One blob per file under `blobs/`, and a manifest under `manifests/hf.co/…` |
 | Bionic and LM Studio | The files under `models/{org}/{repo}/` |
 | Hugging Face cache | `models--org--repo/` with `blobs/`, `snapshots/{commit}/` and `refs/main` |
+| ModelScope cache | The files under `models/{org}--{name}/snapshots/master/` |
 
 Placement does not overwrite model files that an application already has. A file with different content, or an Ollama
 manifest of the same name that belongs to another model, is reported as a conflict and left unchanged.

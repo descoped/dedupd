@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
+use std::time::Duration;
 use wiremock::matchers::{header_exists, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -309,6 +310,22 @@ async fn what_modelscopes_tools_downloaded_is_adopted_and_shared() {
     let placed = &done.placed[0];
     assert_eq!((placed.present, placed.cloned), (1, 1), "{done:?}");
     assert_eq!(fs::metadata(folder.join(WEIGHTS)).unwrap().ino(), before);
+}
+
+#[tokio::test]
+async fn a_second_copy_the_tools_download_becomes_a_clone() {
+    let f = fixture().await;
+    let e = &f.e;
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[]).await;
+    let weights = cached(e).join(WEIGHTS);
+    fs::create_dir_all(weights.parent().unwrap()).unwrap();
+    fs::write(&weights, &f.source.weights).unwrap();
+    adopted(e).await;
+    let own = fs::metadata(&weights).unwrap().ino();
+    let shared = maintain::reclaim(&e.db, &e.store, Duration::ZERO, false).unwrap();
+    assert_eq!(shared.swapped, 1, "{shared:?}");
+    assert_ne!(fs::metadata(&weights).unwrap().ino(), own);
+    assert_eq!(fs::read(&weights).unwrap(), f.source.weights);
 }
 
 #[tokio::test]
