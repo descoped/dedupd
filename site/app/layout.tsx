@@ -42,7 +42,7 @@ export default function RootLayout({
         <footer className="site-footer">
           <div className="site-footer-inner">
             <span>
-              A <a href="https://descoped.io/">Descoped</a> product · © 2026 ·{' '}
+              © 2026 <a href="https://descoped.io/">Descoped</a> ·{' '}
               <a href="https://github.com/descoped/dedupd/blob/main/LICENSE">MIT License</a>
             </span>
             <span>
