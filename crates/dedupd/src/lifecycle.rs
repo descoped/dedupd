@@ -279,7 +279,7 @@ pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
     }
     for name in &plan.away {
         println!(
-            "  the archive {name} is not attached: copies on it stay until `dedupd gc --apply` runs with it attached"
+            "  {name} is not attached: copies on it stay until `dedupd gc --apply` runs with it attached"
         );
     }
     if !plan.keep.is_empty() {

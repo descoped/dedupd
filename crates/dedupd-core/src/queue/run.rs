@@ -102,6 +102,14 @@ impl Queue {
         let Some(plan) = self.settle(job, &req, pinned.as_deref()).await else {
             return;
         };
+        if plan.repo != req.repo {
+            // Asked for with other capitals than Hugging Face has.
+            let mut r = job.record();
+            r.model = r.model.replacen(&req.repo, &plan.repo, 1);
+            r.repo.clone_from(&plan.repo);
+            drop(r);
+            req = req.spelled_as(&plan.repo);
+        }
         if !self.audited(job, &req, &plan, Look::Before).await {
             return;
         }

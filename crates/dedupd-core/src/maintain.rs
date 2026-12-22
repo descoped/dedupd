@@ -360,11 +360,13 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
         store.remove_everywhere(&blob.sha256)
     };
     let mut freed = 0;
-    // An archive whose disk is away: the orphans' other copies go, and
-    // their records stay, so a later `gc` with every disk attached still
-    // knows of the copies there and removes them.
+    // While a disk that can hold a copy is away, an archive's or a store's,
+    // the copies that are here go and the records stay, so a later `gc` with
+    // every disk attached still knows of the others and removes them. The
+    // same for a copy that could not be removed.
     let archives = store.archives();
-    let archive_away = archives.iter().any(|a| !a.home.attached());
+    let away = archives.iter().any(|a| !a.home.attached()) || !store.stores_away().is_empty();
+    let mut stuck: Vec<String> = Vec::new();
     for blob in &plan.orphans {
         {
             // Asked again, and removed, under the database lock: a model
@@ -377,14 +379,27 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
                 continue;
             }
             freed += remove_local(blob)?;
-            if !archive_away {
-                db.delete_blob(&blob.sha256)?;
+        }
+        // After the store's copy is gone, so that a backup that was copying
+        // the file removes its own copy (`archive::sync`).
+        let mut all_gone = !away;
+        for archive in &archives {
+            let copy = archive.home.blob_path(&blob.sha256);
+            match fs::remove_file(&copy) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    all_gone = false;
+                    stuck.push(format!("{} on {}: {e}", copy.display(), archive.name));
+                }
             }
         }
-        // After the record or the store's copy is gone, so that a backup
-        // that was copying the file removes its own copy (`archive::sync`).
-        for archive in &archives {
-            let _ = fs::remove_file(archive.home.blob_path(&blob.sha256));
+        if all_gone {
+            // A model may have come to name it, and fetched it, meanwhile.
+            let db = lock(db);
+            if db.is_unreferenced(&blob.sha256)? && !store.contains_anywhere(&blob.sha256) {
+                db.delete_blob(&blob.sha256)?;
+            }
         }
     }
     // The local copy of a file to offload goes only once the archive disk's
@@ -398,6 +413,15 @@ pub fn gc_apply(db: &Mutex<Db>, store: &Store, plan: &GcPlan) -> Result<u64> {
         if good {
             freed += remove_local(blob)?;
         }
+    }
+    if let Some(first) = stuck.first() {
+        bail!(
+            "{} could not be removed (first: {first}); the next clean-up tries again",
+            match stuck.len() {
+                1 => "1 copy".to_string(),
+                n => format!("{n} copies"),
+            }
+        );
     }
     Ok(freed)
 }
@@ -561,6 +585,15 @@ pub(crate) fn unplace_plan_noting(
     // gone already, or stays only for another model.
     let mut whole = true;
     let attached = store.attached_archives();
+    // A tag Ollama pulled a moment ago, which dedupd has not looked at: its
+    // manifest would go and its files would stay, listed by nothing.
+    for path in &unseen_layers(db, dirs, &manifests)? {
+        whole = false;
+        plan.keep.push(KeptFile {
+            path: path.clone(),
+            why: Kept::NotSeenYet.sentence().to_string(),
+        });
+    }
     for p in placed {
         let reason = match Fingerprint::of(Path::new(&p.path)) {
             Err(_) => Some(Kept::Gone),
@@ -625,6 +658,8 @@ enum Kept {
     Changed,
     UsedByAnotherModel,
     NoStoredCopy,
+    /// Ollama: a layer of a tag that is not adopted yet.
+    NotSeenYet,
     /// Ollama: another layer of the model has to stay, so all of it does.
     RestOfModelStays,
 }
@@ -636,6 +671,7 @@ impl Kept {
             Kept::Changed => "it has changed since dedupd looked at it",
             Kept::UsedByAnotherModel => "another Ollama model uses it",
             Kept::NoStoredCopy => "the store has no copy of it",
+            Kept::NotSeenYet => "dedupd has not read it yet; try again in a minute",
             Kept::RestOfModelStays => {
                 "another file of the model stays, and Ollama needs all of them"
             }
@@ -648,6 +684,44 @@ impl Kept {
     }
 }
 
+/// The layer files that `manifests` name, that are in Ollama's folder and
+/// that no record of an app file names.
+fn unseen_layers(db: &Mutex<Db>, dirs: &AppDirs, manifests: &[String]) -> Result<Vec<String>> {
+    if manifests.is_empty() {
+        return Ok(Vec::new());
+    }
+    let known: HashSet<String> = lock(db)
+        .placements()?
+        .into_iter()
+        .filter(|p| p.app == App::Ollama.as_str())
+        .map(|p| p.path)
+        .collect();
+    let mut unseen = std::collections::BTreeSet::new();
+    for path in manifests {
+        let body = match fs::read_to_string(path) {
+            Ok(body) => body,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).with_context(|| format!("reading {path}")),
+        };
+        for layer in crate::ollama::Manifest::parse(&body)?.all() {
+            let file = dirs
+                .ollama
+                .join(format!("blobs/sha256-{}", layer.sha256()?));
+            let name = file.to_string_lossy().into_owned();
+            if !known.contains(&name) && fs::symlink_metadata(&file).is_ok() {
+                unseen.insert(name);
+            }
+        }
+    }
+    Ok(unseen.into_iter().collect())
+}
+
+/// Whether Ollama lists `repo`, whatever is recorded of its files: a layer
+/// two models share is recorded for one of them.
+pub(crate) fn in_ollama(dirs: &AppDirs, repo: &str) -> Result<bool> {
+    Ok(!ollama_use(dirs, repo)?.0.is_empty())
+}
+
 /// The manifest files of `repo` in Ollama's folder, and the layers that
 /// other models' manifests name.
 fn ollama_use(dirs: &AppDirs, repo: &str) -> Result<(Vec<String>, HashSet<String>)> {
@@ -656,10 +730,10 @@ fn ollama_use(dirs: &AppDirs, repo: &str) -> Result<(Vec<String>, HashSet<String
     // A manifest that cannot be read is an error: its layers would read
     // as used by nothing.
     for found in crate::sources::ollama::manifests_in_use(&dirs.ollama)? {
-        if found.repo == repo {
+        if found.repo.eq_ignore_ascii_case(repo) {
             let rel = match found.provider {
-                PROVIDER_HF => Path::new(crate::ollama::HOST).join(repo),
-                _ => PathBuf::from(repo),
+                PROVIDER_HF => Path::new(crate::ollama::HOST).join(&found.repo),
+                _ => PathBuf::from(&found.repo),
             }
             .join(&found.tag);
             for tree in ["manifests", "manifests-v2"] {

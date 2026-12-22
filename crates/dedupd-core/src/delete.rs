@@ -28,7 +28,7 @@ pub struct DeletePlan {
     pub keep: Vec<BlobRow>,
     /// The attached archives holding copies, each with its files and bytes.
     pub archives: Vec<ArchiveCopies>,
-    /// Archives whose disk is away: what they hold goes at the next
+    /// Stores and archives whose disk is away: what they hold goes at the next
     /// clean-up with the disk attached.
     pub away: Vec<String>,
     /// Why the model cannot be deleted now; nothing is touched while set.
@@ -112,10 +112,10 @@ fn plan_noting(
     let mut blocked = None;
     let mut leaves = HashSet::new();
     for app in App::ALL {
-        if !placements
+        let recorded = placements
             .iter()
-            .any(|p| p.repo == repo && p.app == app.as_str())
-        {
+            .any(|p| p.repo == repo && p.app == app.as_str());
+        if !recorded && !(app == App::Ollama && maintain::in_ollama(dirs, repo)?) {
             continue;
         }
         let (step, goes) = maintain::unplace_plan_noting(db, store, dirs, repo, app)?;
@@ -144,7 +144,7 @@ fn plan_noting(
         .into_iter()
         .partition(|b| elsewhere.contains(b.sha256.as_str()));
     let mut archives = Vec::new();
-    let mut away = Vec::new();
+    let mut away = store.stores_away();
     for archive in store.archives() {
         if !archive.home.attached() {
             away.push(archive.name.clone());
@@ -241,7 +241,8 @@ fn delete_quietly(
         offload: Vec::new(),
         names: BTreeMap::new(),
     };
-    maintain::gc_apply(db, store, &orphans)?;
+    maintain::gc_apply(db, store, &orphans)
+        .map_err(|e| anyhow::anyhow!("{repo} is out of the library, but {e:#}"))?;
     Ok(DeleteReport {
         repo: plan.repo.clone(),
         files: plan.remove.len() as u64,

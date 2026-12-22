@@ -1693,3 +1693,253 @@ async fn an_agreement_is_not_spent_when_ollamas_settings_cannot_be_read() {
         .expect("not passed");
     assert!(why.downcast_ref::<pull::preflight::Forbidden>().is_none());
 }
+
+/// A model pulled into `apps`, with what a test looks at.
+struct Pulled {
+    up: Upstream,
+    dir: tempfile::TempDir,
+    e: Arc<dedupd_core::engine::Engine>,
+}
+
+async fn pulled(apps: &[App], archive: Option<&str>) -> Pulled {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let archive = archive.map(|name| {
+        fs::create_dir_all(dir.path().join(name)).unwrap();
+        Home::new(dir.path().join(name).join("dedupd"))
+    });
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), archive);
+    pull::pull(&e, &request(apps, false), &Arc::default())
+        .await
+        .unwrap();
+    Pulled { up, dir, e }
+}
+
+fn in_library(e: &dedupd_core::engine::Engine, repo: &str) -> bool {
+    library::model(&e.db, &e.store, &e.dirs, repo, &Installed::detect(&e.dirs))
+        .unwrap()
+        .is_some()
+}
+
+async fn scan_and_adopt(e: &dedupd_core::engine::Engine, app: App) {
+    let found = adopt::scan_apps(&e.db, &e.dirs, &[app]).unwrap();
+    adopt::adopt(
+        &e.db,
+        &e.store,
+        None,
+        found,
+        &Default::default(),
+        &mut |_| {},
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_delete_remembers_the_copies_of_a_store_that_is_away() {
+    let f = pulled(&[App::Bionic], None).await;
+    let e = &f.e;
+    let disk = f.dir.path().join("disk2");
+    let second = Home::new(disk.join("dedupd"));
+    fs::create_dir_all(second.root()).unwrap();
+    e.store.set_stores(vec![dedupd_core::paths::StoreRoot {
+        name: "Second".into(),
+        home: second.clone(),
+        primary: false,
+    }]);
+    let weights = sha256(&f.up.weights);
+    let store = e.store.named("Second").unwrap();
+    store.ensure_local(&weights).unwrap();
+    let unplugged = f.dir.path().join("unplugged");
+    fs::rename(&disk, &unplugged).unwrap();
+
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert_eq!(plan.away, ["Second"]);
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert!(!in_library(e, REPO));
+
+    fs::rename(&unplugged, &disk).unwrap();
+    let gc = maintain::gc_plan(&e.db, &e.store, false).unwrap();
+    assert!(gc.orphans.iter().any(|b| b.sha256 == weights));
+    maintain::gc_apply(&e.db, &e.store, &gc).unwrap();
+    assert!(!second.blob_path(&weights).exists());
+    let left = maintain::gc_plan(&e.db, &e.store, false).unwrap();
+    assert!(left.orphans.is_empty());
+}
+
+#[tokio::test]
+async fn an_archive_copy_that_cannot_be_removed_is_told_and_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = pulled(&[App::Bionic], Some("trunk")).await;
+    let e = &f.e;
+    let archive = Home::new(f.dir.path().join("trunk/dedupd"));
+    archive::sync(&e.db, &e.store, &archive, &mut |_, _| {}).unwrap();
+    let copy = archive.blob_path(&sha256(&f.up.weights));
+    let folder = copy.parent().unwrap().to_path_buf();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+    let done = delete::delete_apply(&e.db, &e.store, &e.dirs, REPO);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let why = done.unwrap_err().to_string();
+    assert!(
+        why.contains("out of the library, but 1 copy could not be removed"),
+        "{why}"
+    );
+    assert!(copy.is_file() && !in_library(e, REPO));
+    let gc = maintain::gc_plan(&e.db, &e.store, false).unwrap();
+    maintain::gc_apply(&e.db, &e.store, &gc).unwrap();
+    assert!(!copy.exists());
+}
+
+#[tokio::test]
+async fn a_deleted_model_does_not_come_back_from_what_a_client_left_in_the_cache() {
+    let f = pulled(&[App::Hf], None).await;
+    let e = &f.e;
+    let folder = e.dirs.hf_cache.join("models--org--Repo-GGUF");
+    fs::write(folder.join("blobs/abc.incomplete"), b"part").unwrap();
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert!(folder.join("refs/main").is_file(), "the folder stays");
+    adopt::scan_apps(&e.db, &e.dirs, &App::ALL).unwrap();
+    assert!(!in_library(e, REPO));
+}
+
+#[tokio::test]
+async fn a_tag_ollama_has_just_pulled_is_not_taken_away_unread() {
+    let f = pulled(&[App::Ollama], None).await;
+    let e = &f.e;
+    // What `ollama pull hf.co/org/Repo-GGUF:Q8_0` leaves.
+    let q8 = common::gguf(800_000);
+    let blobs = e.dirs.ollama.join("blobs");
+    let blob = blobs.join(format!("sha256-{}", sha256(&q8)));
+    fs::write(&blob, &q8).unwrap();
+    let manifest = e
+        .dirs
+        .ollama
+        .join("manifests/hf.co")
+        .join(REPO)
+        .join("Q8_0");
+    let body = common::ollama_manifest(b"{\"model_format\":\"gguf\"}", &q8, b"{{ .Prompt }}");
+    fs::write(&manifest, body).unwrap();
+
+    let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, REPO, App::Ollama).unwrap();
+    assert!(plan.remove.is_empty(), "{:?}", plan.remove);
+    let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert!(plan.blocked.unwrap().contains("has not read it yet"));
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap_err();
+    assert!(manifest.exists() && blob.exists());
+
+    // Once it is adopted, all of the model goes.
+    scan_and_adopt(e, App::Ollama).await;
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert!(!manifest.exists() && !blob.exists() && !in_library(e, REPO));
+}
+
+#[tokio::test]
+async fn one_of_two_ollama_models_with_the_same_layers_is_deleted_alone() {
+    let f = pulled(&[App::Ollama], None).await;
+    let e = &f.e;
+    let two = "new/Repo-GGUF";
+    let at = |repo: &str| e.dirs.ollama.join("manifests/hf.co").join(repo);
+    fs::create_dir_all(at(two)).unwrap();
+    fs::write(at(two).join("Q4_K_M"), &f.up.manifest).unwrap();
+    scan_and_adopt(e, App::Ollama).await;
+    assert!(in_library(e, two));
+
+    delete::delete_apply(&e.db, &e.store, &e.dirs, two).unwrap();
+    assert!(!at(two).join("Q4_K_M").exists());
+    scan_and_adopt(e, App::Ollama).await;
+    assert!(!in_library(e, two) && in_library(e, REPO));
+    // The other one still has its weights.
+    let weights = format!("blobs/sha256-{}", sha256(&f.up.weights));
+    assert!(e.dirs.ollama.join(weights).is_file());
+    assert!(e.store.contains(&sha256(&f.up.weights)));
+}
+
+#[tokio::test]
+async fn a_model_from_ollamas_own_registry_can_be_deleted_and_is_not_archived() {
+    let f = pulled(&[], Some("trunk")).await;
+    let e = &f.e;
+    let weights = common::gguf(800_000);
+    let name = "registry.ollama.ai/library/tiny";
+    let manifest = e.dirs.ollama.join("manifests").join(name).join("latest");
+    fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+    fs::create_dir_all(e.dirs.ollama.join("blobs")).unwrap();
+    fs::write(&manifest, common::ollama_manifest(b"{}", &weights, b"t")).unwrap();
+    for layer in [&weights[..], b"{}", b"t"] {
+        let blob = format!("blobs/sha256-{}", sha256(layer));
+        fs::write(e.dirs.ollama.join(blob), layer).unwrap();
+    }
+    scan_and_adopt(e, App::Ollama).await;
+    assert!(in_library(e, name));
+    let why = archive::archive_plan(&e.db, &e.store, &e.dirs, name, None).unwrap_err();
+    assert!(why.to_string().contains("Ollama's own registry"), "{why}");
+
+    delete::delete_apply(&e.db, &e.store, &e.dirs, name).unwrap();
+    assert!(!manifest.exists() && !in_library(e, name));
+    assert!(!e.store.contains(&sha256(&weights)));
+}
+
+#[tokio::test]
+async fn another_spelling_of_a_name_is_the_same_model() {
+    let f = pulled(&[App::Bionic], None).await;
+    let e = &f.e;
+    let mut asked = request(&[App::Hf], true);
+    asked.repo = "org/repo-gguf".into();
+    let done = pull::pull(e, &asked, &Arc::default()).await.unwrap();
+    assert_eq!(done.placed.len(), 1);
+    assert!(e.dirs.hf_cache.join("models--org--Repo-GGUF").is_dir());
+    let names: Vec<_> = fs::read_dir(&e.dirs.hf_cache)
+        .unwrap()
+        .map(|d| d.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(!names.contains(&"models--org--repo-gguf".to_string()));
+    let of_model = |p: &dedupd_core::db::PlacedFile| p.repo == REPO;
+    assert!(e.db().placements().unwrap().iter().all(of_model));
+    assert!(!in_library(e, "org/repo-gguf"));
+}
+
+#[tokio::test]
+async fn the_id_of_a_deleted_model_is_not_given_to_another() {
+    let f = pulled(&[App::Bionic], None).await;
+    let e = &f.e;
+    let old = e.db().known_repo(REPO).unwrap();
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert_ne!(e.db().upsert_repo("hf", "someone/Other").unwrap(), old);
+}
+
+#[tokio::test]
+async fn a_name_asked_for_in_other_capitals_is_kept_as_the_hub_spells_it() {
+    let up = upstream().await;
+    let typed = "ORG/repo-gguf";
+    for page in ["revision/main".to_string(), format!("tree/{COMMIT}")] {
+        let hubs = reqwest::get(format!("{}/api/models/{REPO}/{page}", up.server.uri()))
+            .await
+            .unwrap();
+        let body: serde_json::Value = hubs.json().await.unwrap();
+        Mock::given(method("GET"))
+            .and(path(format!("/api/models/{typed}/{page}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&up.server)
+            .await;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let queue = dedupd_core::queue::Queue::open(e.clone()).unwrap();
+    let kind = dedupd_api::jobs::JobKind::Download;
+    let spec = format!("{typed}:Q4_K_M");
+    let id = queue
+        .add(&spec, vec![], vec![App::Bionic], false, kind)
+        .unwrap();
+    let job = queue.settled(id).await.unwrap();
+    assert_eq!(job.state, dedupd_api::jobs::JobState::Done, "{job:?}");
+    assert_eq!(
+        (job.repo.as_str(), job.model),
+        (REPO, format!("{REPO}:Q4_K_M"))
+    );
+    assert!(in_library(&e, REPO) && !in_library(&e, typed));
+    let app = fs::read_dir(e.dirs.bionic.join("org")).unwrap();
+    let names: Vec<_> = app.map(|d| d.unwrap().file_name()).collect();
+    assert_eq!(names, ["Repo-GGUF"]);
+}

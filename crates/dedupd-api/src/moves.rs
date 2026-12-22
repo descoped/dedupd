@@ -64,7 +64,7 @@ pub struct DeletePlan {
     pub kept_bytes: u64,
     /// The attached archives holding copies that are deleted.
     pub archives: Vec<ArchiveCopies>,
-    /// Archives whose disk is away: what they hold goes at the next
+    /// Stores and archives whose disk is away: what they hold goes at the next
     /// clean-up with the disk attached.
     pub away: Vec<String>,
     /// Why the model cannot be deleted now.
