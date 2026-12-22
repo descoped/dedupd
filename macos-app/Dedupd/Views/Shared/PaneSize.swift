@@ -9,11 +9,15 @@ enum PaneSize {
     static let content = CGSize(width: 380, height: 300)
     static let inspector: ClosedRange<CGFloat> = 300 ... 560
     static let inspectorStandard: CGFloat = 350
+    /// The line between a screen and its inspector.
+    static let divider: CGFloat = 1
+    /// What a screen and its inspector need at least, side by side.
+    static let both = content.width + divider + inspector.lowerBound
 
     /// How wide the inspector is drawn: as wide as the owner made it, as far
     /// as the screen beside it keeps its smallest width.
     static func inspectorWidth(wanted: CGFloat, available: CGFloat) -> CGFloat {
-        let most = min(inspector.upperBound, available - content.width)
+        let most = min(inspector.upperBound, available - content.width - divider)
         return max(inspector.lowerBound, min(wanted, most))
     }
 }
@@ -45,12 +49,15 @@ private struct PaneWithInspector<Pane: View, Inspector: View>: View {
     @ViewBuilder let inspector: () -> Inspector
 
     @Environment(AppSettings.self) private var settings
-    @State private var available: CGFloat = 1240
+    /// Starts at the narrowest, so a first drawing never has to shrink.
+    @State private var available = PaneSize.both
     /// How wide the inspector was when the drag began.
     @State private var dragStart: CGFloat?
+    /// The width during a drag; it is kept in the preferences at its end.
+    @State private var dragged: CGFloat?
 
     private var width: CGFloat {
-        PaneSize.inspectorWidth(wanted: settings.inspectorWidth, available: available)
+        PaneSize.inspectorWidth(wanted: dragged ?? settings.inspectorWidth, available: available)
     }
 
     var body: some View {
@@ -58,6 +65,7 @@ private struct PaneWithInspector<Pane: View, Inspector: View>: View {
             pane
             if isPresented {
                 Divider()
+                    .frame(width: PaneSize.divider)
                     .overlay { handle }
                     // Above the inspector, so the whole handle can be taken.
                     .zIndex(1)
@@ -68,6 +76,9 @@ private struct PaneWithInspector<Pane: View, Inspector: View>: View {
                     .accessibilityLabel("Inspector")
             }
         }
+        // Measured is the width there is, not the width the two take: this
+        // frame is as wide as its place whatever is in it.
+        .frame(minWidth: PaneSize.both, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { available = $0 }
     }
 
@@ -83,11 +94,15 @@ private struct PaneWithInspector<Pane: View, Inspector: View>: View {
                     .onChanged { drag in
                         let start = dragStart ?? width
                         dragStart = start
-                        settings.inspectorWidth = PaneSize.inspectorWidth(
+                        dragged = PaneSize.inspectorWidth(
                             wanted: start - drag.translation.width, available: available
                         )
                     }
-                    .onEnded { _ in dragStart = nil }
+                    .onEnded { _ in
+                        settings.inspectorWidth = dragged ?? settings.inspectorWidth
+                        dragStart = nil
+                        dragged = nil
+                    }
             )
             .onTapGesture(count: 2) { settings.inspectorWidth = PaneSize.inspectorStandard }
             .accessibilityElement()

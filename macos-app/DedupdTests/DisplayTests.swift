@@ -457,12 +457,12 @@ struct PaneSizeTests {
         #expect(PaneSize.inspectorWidth(wanted: 390, available: 1240) == 390)
         #expect(PaneSize.inspectorWidth(wanted: 900, available: 1240) == 560)
         #expect(PaneSize.inspectorWidth(wanted: 100, available: 1240) == 300)
-        #expect(PaneSize.inspectorWidth(wanted: 560, available: 760) == 380)
+        #expect(PaneSize.inspectorWidth(wanted: 560, available: 760) == 379)
         #expect(PaneSize.inspectorWidth(wanted: 390, available: 600) == 300)
     }
 
     @Test("The smallest window has room for the sidebar, a screen and the inspector")
     func smallestWindow() {
-        #expect(PaneSize.window.width >= 260 + PaneSize.content.width + PaneSize.inspector.lowerBound)
+        #expect(PaneSize.window.width >= 260 + PaneSize.divider + PaneSize.both)
     }
 }

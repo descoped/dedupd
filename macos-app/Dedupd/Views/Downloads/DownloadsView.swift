@@ -165,6 +165,7 @@ struct GovernorStrip: View {
                 figures(spacing: 24, budgets: true)
                 figures(spacing: 14, budgets: true)
                 figures(spacing: 24, budgets: false)
+                figures(spacing: 14, budgets: false, shortPause: true)
             }
             Spacer(minLength: 0)
             Button("How downloads are paced", systemImage: "questionmark.circle") {
@@ -190,7 +191,7 @@ struct GovernorStrip: View {
         .accessibilityIdentifier("governor")
     }
 
-    private func figures(spacing: CGFloat, budgets: Bool) -> some View {
+    private func figures(spacing: CGFloat, budgets: Bool, shortPause: Bool = false) -> some View {
         let governor = downloads.governor
         return HStack(alignment: .top, spacing: spacing) {
             figure(
@@ -214,7 +215,8 @@ struct GovernorStrip: View {
                 )
             }
             if governor.holdSeconds > 0 {
-                Label("The server asked for a pause: \(ByteFormat.duration(seconds: governor.holdSeconds))", systemImage: "hourglass")
+                let pause = ByteFormat.duration(seconds: governor.holdSeconds)
+                Label(shortPause ? "Paused: \(pause)" : "The server asked for a pause: \(pause)", systemImage: "hourglass")
                     .font(.callout)
                     .foregroundStyle(.orange)
             }
@@ -239,6 +241,9 @@ struct GovernorStrip: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
+        // One width whatever the figures are, so what fits in the strip does
+        // not change while a download runs.
+        .frame(minWidth: 100, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(value), \(note)")
     }
