@@ -9,6 +9,7 @@ use crate::engine::{Engine, blocking};
 use crate::fetch::{Expect, Unwatched};
 use crate::hub::{HubError, Snapshot, TreeEntry, model_meta};
 use crate::kind::Kind;
+use crate::modelscope::source_name;
 use crate::ollama;
 use crate::place::{self, Item, Placed};
 use crate::profile::Installed;
@@ -33,7 +34,7 @@ async fn ollama_manifest(
     let mut upstream_error = None;
     let mut fetched = None;
     if !offline {
-        let url = format!("{}/v2/{repo}/manifests/{tag}", engine.fetcher.endpoint());
+        let url = format!("{}/manifests/{tag}", engine.registry_url(repo));
         let sent = engine
             .fetcher
             .get(&url)
@@ -67,7 +68,10 @@ async fn ollama_manifest(
                     Err(e) => {
                         upstream_error = Some(
                             anyhow::Error::new(HubError::Transport(e))
-                                .context("the answer from Hugging Face was cut off"),
+                                .context(format!(
+                                    "the answer from {} was cut off",
+                                    source_name(repo)
+                                )),
                         )
                     }
                 }
@@ -77,14 +81,15 @@ async fn ollama_manifest(
                 let status = resp.status().as_u16();
                 upstream_error = Some(
                     anyhow::Error::new(HubError::Status { status, url }).context(format!(
-                        "Hugging Face has no Ollama manifest for {repo}:{tag} (HTTP {status})"
+                        "{} has no Ollama manifest for {repo}:{tag} (HTTP {status})",
+                        source_name(repo)
                     )),
                 )
             }
             Err(e) => {
                 upstream_error = Some(
                     anyhow::Error::new(HubError::Transport(e))
-                        .context("could not reach Hugging Face"),
+                        .context(format!("could not reach {}", source_name(repo))),
                 )
             }
         }
@@ -114,8 +119,8 @@ async fn ollama_manifest(
 fn layer_url(engine: &Engine, repo: &str, snap: &Snapshot, sha: &str) -> String {
     let file = |e: &&TreeEntry| e.lfs_sha256.as_deref() == Some(sha);
     match snap.entries.iter().find(file) {
-        Some(e) => engine.fetcher.resolve_url(repo, &snap.commit, &e.path),
-        None => engine.fetcher.registry_blob_url(repo, sha),
+        Some(e) => engine.file_url(repo, &snap.commit, &e.path),
+        None => format!("{}/blobs/sha256:{sha}", engine.registry_url(repo)),
     }
 }
 
@@ -305,7 +310,7 @@ async fn layer_findings(
 }
 
 /// Where a finding in the template or the system prompt was made.
-const SETTINGS: &str = "the settings Hugging Face gives Ollama";
+const SETTINGS: &str = "the settings given to Ollama with the model";
 /// The same for a file only the manifest names, such as a projector.
 const OTHER_LAYER: &str = "a file Ollama takes with the model";
 

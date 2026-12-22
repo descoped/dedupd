@@ -146,6 +146,7 @@ fn engine_built(
         hub: HubClient::new(endpoint, token.clone())
             .unwrap()
             .with_governor(governor.clone()),
+        modelscope: dedupd_core::modelscope::ModelScope::new(endpoint, governor.clone()).unwrap(),
         fetcher: Fetcher::new(endpoint, token)
             .unwrap()
             .with_governor(governor.clone())

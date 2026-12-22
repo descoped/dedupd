@@ -3,7 +3,8 @@
 use super::progress::JobWatch;
 use super::record::file_state;
 use super::{Job, Queue};
-use crate::db::PROVIDER_HF;
+use crate::db::provider_of;
+use crate::modelscope::{bare, source_name};
 use crate::fetch::{NoSpace, Unavailable, WrongContent};
 use crate::hub::HubError;
 use crate::now;
@@ -243,7 +244,8 @@ impl Queue {
                 Problem::Busy(seconds) => {
                     job.record().wait_until =
                         Some(now().saturating_add(i64::try_from(seconds).unwrap_or(i64::MAX)));
-                    self.set(job, JobState::WaitingServer, Some(wait_text(seconds)));
+                    let text = wait_text(source_name(&req.repo), seconds);
+                    self.set(job, JobState::WaitingServer, Some(text));
                     tokio::time::sleep(Duration::from_secs(seconds)).await;
                 }
                 Problem::Network(why) => {
@@ -280,9 +282,14 @@ impl Queue {
     /// failure costs only that note, which the next check writes again;
     /// the log says so.
     fn note_upstream(&self, req: &PullRequest, gone: bool) {
-        if let Err(e) = self.engine.db().set_upstream(PROVIDER_HF, &req.repo, gone) {
+        let noted = self
+            .engine
+            .db()
+            .set_upstream(provider_of(&req.repo), &req.repo, gone);
+        if let Err(e) = noted {
             eprintln!(
-                "dedupd: could not note what Hugging Face said about {}: {e:#}",
+                "dedupd: could not note what {} said about {}: {e:#}",
+                source_name(&req.repo),
                 req.repo
             );
         }
@@ -386,8 +393,8 @@ impl Queue {
     }
 }
 
-pub(super) fn wait_text(seconds: u64) -> String {
-    format!("Hugging Face asked for a pause of {seconds} s")
+pub(super) fn wait_text(source: &str, seconds: u64) -> String {
+    format!("{source} asked for a pause of {seconds} s")
 }
 
 /// Why the revision could not be settled.
@@ -395,10 +402,10 @@ fn problem_of(e: &anyhow::Error, req: &PullRequest) -> Problem {
     match e.downcast_ref::<HubError>() {
         Some(HubError::Busy { seconds }) => Problem::Busy(*seconds),
         Some(HubError::Transport(_)) => {
-            Problem::Network("Hugging Face cannot be reached".to_string())
+            Problem::Network(format!("{} cannot be reached", source_name(&req.repo)))
         }
         Some(HubError::Status { status, .. }) if *status >= 500 => {
-            Problem::Network(format!("Hugging Face answered HTTP {status}"))
+            Problem::Network(format!("{} answered HTTP {status}", source_name(&req.repo)))
         }
         Some(HubError::NotAvailable { status, .. }) => Problem::Owner {
             why: not_available(*status, req),
@@ -414,14 +421,20 @@ fn problem_of(e: &anyhow::Error, req: &PullRequest) -> Problem {
 /// What to tell the owner when the provider will not hand something over.
 fn not_available(status: u16, req: &PullRequest) -> String {
     match status {
+        401 | 403 if bare(&req.repo).is_some() => format!(
+            "ModelScope will not show {} without an account (HTTP {status}), and dedupd \
+             downloads only its open models.",
+            req.repo
+        ),
         401 | 403 => format!(
             "Hugging Face will not show {} to this Mac (HTTP {status}). If the model is \
              gated, accept its terms on huggingface.co and make sure a token is set, then retry.",
             req.repo
         ),
         _ => format!(
-            "{} is not on Hugging Face (HTTP {status}), and it is not kept here.",
-            req.repo
+            "{} is not on {} (HTTP {status}), and it is not kept here.",
+            req.repo,
+            source_name(&req.repo)
         ),
     }
 }

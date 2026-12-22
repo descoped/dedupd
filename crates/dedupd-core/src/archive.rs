@@ -340,7 +340,7 @@ pub fn archive_plan(
     let chosen = archive_to(store, to)?;
     let archive = &chosen.home;
     maintain::prune_placements(db)?;
-    let id = lock(db).known_hf_repo(repo)?;
+    let id = lock(db).known_source_repo(repo)?;
     let mut plan = ArchivePlan {
         repo: repo.to_string(),
         archive: archive.root().to_string_lossy().into_owned(),
@@ -512,7 +512,7 @@ fn archive_quietly(
     let plan = archive_plan(db, store, dirs, repo, to)?;
     let chosen = archive_to(store, Some(&plan.archive_name))?;
     let archive = &chosen.home;
-    let id = lock(db).known_hf_repo(repo)?;
+    let id = lock(db).known_source_repo(repo)?;
     let mut report = ArchiveReport {
         repo: plan.repo.clone(),
         archive: chosen.name.clone(),
@@ -648,7 +648,7 @@ pub fn restore_plan(
     );
     let blobs = {
         let db = lock(db);
-        db.repo_blobs(db.known_hf_repo(repo)?)?
+        db.repo_blobs(db.known_source_repo(repo)?)?
     };
     let mut plan = RestorePlan {
         repo: repo.to_string(),
@@ -795,7 +795,7 @@ fn restore_quietly(
         on_file(blob.size);
     }
     let db = lock(db);
-    db.set_archived(db.known_hf_repo(repo)?, None)?;
+    db.set_archived(db.known_source_repo(repo)?, None)?;
     Ok(report)
 }
 

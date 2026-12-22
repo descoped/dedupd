@@ -84,7 +84,7 @@ pub async fn check_with(
     consent: Option<&str>,
 ) -> Result<Checked> {
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
-    let signals = if req.offline {
+    let signals = if req.offline || crate::modelscope::bare(&req.repo).is_some() {
         crate::hub::security::Signals::not_asked()
     } else {
         let names: Vec<&str> = plan.entries.iter().map(|e| e.path.as_str()).collect();
@@ -110,9 +110,7 @@ pub async fn check_with(
             // Nothing to look at yet: a scan needs the file in the store.
             continue;
         }
-        let url = engine
-            .fetcher
-            .resolve_url(&req.repo, &plan.snap.commit, &entry.path);
+        let url = engine.file_url(&req.repo, &plan.snap.commit, &entry.path);
         let (path, size) = (&entry.path, Some(entry.size));
         let stored = copy.as_ref().map(|(p, _)| p.clone());
         if format.is_some() {

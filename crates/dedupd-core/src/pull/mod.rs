@@ -1,7 +1,7 @@
 //! `pull` and `place`: get a repository revision into the store, then put it
 //! where the chosen apps look for it.
 
-use crate::db::PROVIDER_HF;
+use crate::db::provider_of;
 use crate::engine::{Engine, blocking};
 use crate::fetch::{Progress, Unavailable, Wait, Watch};
 use crate::hub::{Snapshot, TreeEntry, model_meta};
@@ -163,7 +163,7 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
     let fresh = if req.offline {
         None
     } else {
-        match engine.hub.snapshot(&req.repo, revision).await {
+        match engine.snapshot(&req.repo, revision).await {
             Ok(s) => Some(s),
             Err(e) => {
                 upstream_error = Some(e);
@@ -174,11 +174,16 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
     let mut db = engine.db();
     if let Some(snap) = fresh {
         let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
+        let name = crate::modelscope::without_host(&req.repo);
         let hubs = info["id"]
             .as_str()
-            .filter(|id| id.eq_ignore_ascii_case(&req.repo));
-        let repo = db.spelled(hubs.unwrap_or(&req.repo))?;
-        let repo_id = db.archive_snapshot(PROVIDER_HF, &repo, revision, &snap)?;
+            .filter(|id| id.eq_ignore_ascii_case(name));
+        let asked = match hubs {
+            Some(id) => req.repo.replace(name, id),
+            None => req.repo.clone(),
+        };
+        let repo = db.spelled(&asked)?;
+        let repo_id = db.archive_snapshot(provider_of(&repo), &repo, revision, &snap)?;
         return Ok(Resolved {
             repo_id,
             repo,
@@ -188,7 +193,7 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
         });
     }
     match (
-        db.archived(PROVIDER_HF, &req.repo, revision)?,
+        db.archived(provider_of(&req.repo), &req.repo, revision)?,
         upstream_error,
     ) {
         (Some((repo_id, snap)), e) => Ok(Resolved {
@@ -268,7 +273,7 @@ pub async fn fetch(
     let mut running: JoinSet<Result<Item>> = JoinSet::new();
     for (index, e) in missing {
         let (engine, limit, target) = (engine.clone(), limit.clone(), target.clone());
-        let url = engine.fetcher.resolve_url(&req.repo, commit, &e.path);
+        let url = engine.file_url(&req.repo, commit, &e.path);
         let file = FileWatch {
             watch: watch.clone(),
             index,
@@ -328,6 +333,48 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
         repo_id,
         repo,
     }
+}
+
+/// Why a model from ModelScope is not put into `app`, if so. Bionic's folder
+/// for a model carries no source, so the same name from Hugging Face has the
+/// same one, and its files would be recorded as this model's; the Hugging
+/// Face cache is for models Hugging Face has at a commit of its own.
+async fn not_from_modelscope(
+    engine: &Arc<Engine>,
+    app: App,
+    repo: &str,
+) -> Result<Option<String>> {
+    let name = crate::modelscope::without_host(repo).to_string();
+    if app == App::Hf {
+        return Ok((name != repo).then(|| {
+            "the Hugging Face cache holds only models from Hugging Face, and this one is from ModelScope"
+                .to_string()
+        }));
+    }
+    if app != App::Bionic {
+        return Ok(None);
+    }
+    let repo = repo.to_string();
+    let other = blocking(engine, move |engine| {
+        let folder = engine.dirs.bionic.join(&name);
+        let placed = engine.db().placements()?;
+        Ok(placed
+            .into_iter()
+            .find(|p| {
+                p.app == App::Bionic.as_str()
+                    && p.repo != repo
+                    && crate::modelscope::without_host(&p.repo) == name
+                    && std::path::Path::new(&p.path).starts_with(&folder)
+            })
+            .map(|p| p.repo))
+    })
+    .await?;
+    Ok(other.map(|other| {
+        format!(
+            "Bionic already has this model from {}, in the same folder",
+            crate::modelscope::source_name(&other)
+        )
+    }))
 }
 
 /// Settle what a pull will do. `pinned` is the commit an earlier run of the
@@ -396,6 +443,10 @@ pub async fn place(
         if *app == App::Bionic
             && let Some(reason) = profile::profile(*app).kind_refusal(kind)
         {
+            done.skipped.push(NotActivated::lasting(*app, reason));
+            continue;
+        }
+        if let Some(reason) = not_from_modelscope(engine, *app, &repo).await? {
             done.skipped.push(NotActivated::lasting(*app, reason));
             continue;
         }

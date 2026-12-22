@@ -16,6 +16,8 @@ pub mod library;
 
 /// `repos.provider` for Hugging Face repositories.
 pub const PROVIDER_HF: &str = "hf";
+/// Models from ModelScope, whose names have its host in front.
+pub const PROVIDER_MODELSCOPE: &str = "modelscope";
 /// What `repos.upstream` holds once the provider was asked: it has the
 /// model, or it answered that it does not.
 pub const UPSTREAM_OK: &str = "ok";
@@ -50,6 +52,14 @@ pub(super) fn verify_counts(column: &str) -> String {
 /// `repos.provider` for models from an Ollama registry other than Hugging
 /// Face's.
 pub const PROVIDER_OLLAMA: &str = "ollama";
+
+/// The provider a model a person can ask for comes from, by its name.
+pub fn provider_of(repo: &str) -> &'static str {
+    match crate::modelscope::bare(repo) {
+        Some(_) => PROVIDER_MODELSCOPE,
+        None => PROVIDER_HF,
+    }
+}
 
 /// `placements.origin` for a file the app had before dedupd knew it.
 pub const ORIGIN_ADOPTED: &str = Origin::Adopted.as_str();
@@ -705,9 +715,9 @@ impl Db {
             .ok_or_else(|| NotInLibrary(repo.to_string()).into())
     }
 
-    /// [`Self::known_repo`] for a model of Hugging Face's, the only ones
-    /// dedupd can put back into an app.
-    pub fn known_hf_repo(&self, repo: &str) -> Result<i64> {
+    /// [`Self::known_repo`] for a model from a source dedupd downloads from,
+    /// the only ones it can put back into an app.
+    pub fn known_source_repo(&self, repo: &str) -> Result<i64> {
         let id = self.known_repo(repo)?;
         let provider: String =
             self.conn
@@ -715,13 +725,13 @@ impl Db {
                     r.get(0)
                 })?;
         anyhow::ensure!(
-            provider == PROVIDER_HF,
+            provider == PROVIDER_HF || provider == PROVIDER_MODELSCOPE,
             "{repo} came from Ollama's own registry, and dedupd could not put it back into Ollama"
         );
         Ok(id)
     }
 
-    /// The name the database has for a Hugging Face repository, which may be
+    /// The name the database has for a source's repository, which may be
     /// another spelling of `name`; `name` itself when it knows none.
     pub fn spelled(&self, name: &str) -> Result<String> {
         let known: Option<String> = self
@@ -729,24 +739,24 @@ impl Db {
             .query_row(
                 "SELECT name FROM repos WHERE provider = ?1 AND name = ?2 COLLATE NOCASE
                  ORDER BY name = ?2 DESC LIMIT 1",
-                params![PROVIDER_HF, name],
+                params![provider_of(name), name],
                 |r| r.get(0),
             )
             .optional()?;
         Ok(known.unwrap_or_else(|| name.to_string()))
     }
 
-    /// The id of a repository, if the database knows it. Hugging Face takes
-    /// a name in any mix of capitals for the one repository, and so does
-    /// this; the exact name comes first.
+    /// The id of a repository, if the database knows it. Hugging Face and
+    /// ModelScope take a name in any mix of capitals for the one repository,
+    /// and so does this; the exact name comes first.
     pub fn repo_id(&self, provider: &str, name: &str) -> Result<Option<i64>> {
         Ok(self
             .conn
             .query_row(
                 "SELECT id FROM repos
-                 WHERE provider = ?1 AND (name = ?2 OR (?1 = ?3 AND name = ?2 COLLATE NOCASE))
+                 WHERE provider = ?1 AND (name = ?2 OR (?1 <> ?3 AND name = ?2 COLLATE NOCASE))
                  ORDER BY name = ?2 DESC LIMIT 1",
-                params![provider, name, PROVIDER_HF],
+                params![provider, name, PROVIDER_OLLAMA],
                 |r| r.get(0),
             )
             .optional()?)
