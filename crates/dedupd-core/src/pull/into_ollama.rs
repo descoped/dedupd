@@ -203,10 +203,14 @@ pub(super) async fn keep_for_ollama(
         .unwrap_or(ollama::DEFAULT_TAG);
     // One that is kept is good enough; its layers are looked at again,
     // because a fetch of them may have stopped part of the way.
-    let kept = engine
-        .db()
-        .manifest(plan.repo_id, tag, Some(ollama::USER_AGENT))?
-        .and_then(|(_, body)| serde_json::from_str(&body).ok());
+    let (repo_id, asked) = (plan.repo_id, tag.to_string());
+    let kept = blocking(engine, move |engine| {
+        engine
+            .db()
+            .manifest(repo_id, &asked, Some(ollama::USER_AGENT))
+    })
+    .await?
+    .and_then(|(_, body)| serde_json::from_str(&body).ok());
     let manifest: ollama::Manifest = match kept {
         Some(manifest) => manifest,
         None => {

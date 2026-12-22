@@ -1575,3 +1575,32 @@ async fn settings_of_another_file_are_not_fetched_with_a_download() {
     let asked = up.server.received_requests().await.unwrap();
     assert!(!asked.iter().any(|r| r.url.path().contains("/blobs/")));
 }
+
+#[tokio::test]
+async fn activating_a_stored_model_does_not_ask_for_ollamas_settings() {
+    let up = upstream().await;
+    // The registry fails during the download, which is done all the same.
+    Mock::given(method("GET"))
+        .and(path(format!("/v2/{REPO}/manifests/Q4_K_M")))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&up.server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let progress = Arc::new(Progress::default());
+    let done = pull::pull(&e, &request(&[App::Bionic], false), &progress).await;
+    assert_eq!(done.unwrap().placed.len(), 1);
+    let asked = async || {
+        let all = up.server.received_requests().await.unwrap();
+        all.iter()
+            .filter(|r| r.url.path().contains("/manifests/"))
+            .count()
+    };
+    let before = asked().await;
+    assert!(before > 0);
+    let done = pull::pull(&e, &request(&[App::Hf], false), &progress).await;
+    assert_eq!(done.unwrap().placed.len(), 1);
+    assert_eq!(asked().await, before);
+}

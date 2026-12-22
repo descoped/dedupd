@@ -282,6 +282,16 @@ pub async fn fetch(
         return Err(e);
     }
     items.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+    // Everything a later activation needs comes with the download. It is
+    // part of the fetch, which the owner can stop, and never of placing: an
+    // activation of a stored model does not wait for the provider.
+    if let Err(e) = keep_for_ollama(engine, req, plan).await {
+        eprintln!(
+            "dedupd: Ollama's settings for {} could not be kept, so activating it in Ollama \
+             later needs Hugging Face: {e:#}",
+            req.repo
+        );
+    }
     Ok((items, downloaded))
 }
 
@@ -423,13 +433,6 @@ pub async fn place(
             present: result.present as u64,
             conflicts: result.conflicts,
         });
-    }
-    // Everything a later activation needs is fetched with the download.
-    if let Err(e) = keep_for_ollama(engine, req, plan).await {
-        done.notes.push(format!(
-            "Ollama's settings for this model could not be kept, so activating it in Ollama \
-             later needs Hugging Face: {e}"
-        ));
     }
     // Every caller's activations are in the owner's history.
     let (repo, apps) = (req.repo.clone(), req.apps.clone());

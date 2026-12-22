@@ -20,6 +20,8 @@ extension LibraryStore {
     }
 
     /// The model selected as a whole, when its row is the selected one.
+    /// With every edition of it, also those a filter leaves out of the list:
+    /// whether one edition would do is judged by all of them.
     var selectedFamily: LibraryRow? {
         guard let selection else {
             return nil
