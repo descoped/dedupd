@@ -162,8 +162,8 @@ manually, remove its entry from `scans.json`.
 
 ### Tested configuration
 
-Scanning has been tested end to end with ClamAV 1.5.5 from Cisco's package. The Homebrew build, other versions, and
-setup from a release build of the app have not been tested. Other scanners are not supported.
+Scanning has been tested end to end with ClamAV 1.5.5 from Homebrew and from Cisco's package. Other versions, and
+setup from a release build of the app, have not been tested. Other scanners are not supported.
 
 ## Limits
 

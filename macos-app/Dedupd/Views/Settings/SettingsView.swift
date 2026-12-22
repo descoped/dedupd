@@ -73,7 +73,7 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
-                Text("Compact rows show one line per model. Larger rows add a second line with the organization and the licence.")
+                Text("Compact rows show one line per model. Larger rows add a second line with the organization and a short description.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

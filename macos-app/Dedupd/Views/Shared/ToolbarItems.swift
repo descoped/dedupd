@@ -15,7 +15,7 @@ struct DensityToggle: View {
 
     var body: some View {
         Toggle(RowDensity.comfortable.title, systemImage: RowDensity.comfortable.symbol, isOn: isLarger)
-            .help("Larger rows add a second line with the organization and the licence")
+            .help("Larger rows add a second line with the organization and a short description")
             .accessibilityIdentifier("row-density")
     }
 }

@@ -39,7 +39,7 @@ Then select Set Up under Virus scanner on the Daemon screen. dedupd creates its 
 | Property | Value |
 |---|---|
 | Required version | ClamAV 1.4 or later |
-| Tested version | 1.5.5 from Cisco's package. The Homebrew build is not tested yet |
+| Tested version | 1.5.5, from Homebrew and from Cisco's package |
 | Memory | About 1.7 GB while `clamd` runs. It stops after 10 idle minutes |
 | Signature updates | Once a day |
 | Rescans | Stored files are scanned again when new signatures are available |
