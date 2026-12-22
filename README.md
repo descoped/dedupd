@@ -90,7 +90,8 @@ just app-run                          # build the app and start it in the menu b
 - [Apps and formats](docs/apps.md): compatibility per application and format, cost in disk space, limitations.
 - [Safety](docs/safety.md): safety checks, findings, override, ClamAV scanning and limits.
 - [Development](docs/development.md): building, testing and code layout.
-- [Roadmap](docs/roadmap.md): available features and planned work: ModelScope, Linux with NVIDIA GPUs.
+- [Roadmap](docs/roadmap.md): available features and planned work: ModelScope models with access terms, Linux with
+  NVIDIA GPUs.
 
 ## Licence
 

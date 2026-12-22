@@ -4,7 +4,7 @@ import { downloadHref } from '../lib/download'
 import { DiskDial, Instrument } from './dial'
 import { Shot } from './shot'
 
-// The landing page: a hero and four sections, each one thing dedupd does for
+// The landing page: a hero and five sections, each one thing dedupd does for
 // the reader. The words are in content/home.ts; this decides how they look.
 
 /** The same model held by each app, and held once */
@@ -63,7 +63,7 @@ function Checks({ checks, caption }: Readonly<{ checks: Home['security']['checks
 
 export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React.ReactElement> {
   const download = await downloadHref()
-  const { hero, save, security, fit, keep } = home
+  const { hero, save, find, security, fit, keep } = home
   return (
     <>
       <section className="hero">
@@ -119,6 +119,26 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
         </ol>
       </section>
 
+      <section className="part part-wide feature-flip" id="models">
+        <div className="part-text">
+          <h2>{find.heading}</h2>
+          {find.paragraphs.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          <p>
+            <Link href={find.link.href}>{find.link.label}</Link>
+          </p>
+        </div>
+        <Shot
+          name="library-editions"
+          alt="The Library screen: a model with a GGUF and an MLX edition in one row, the edition that Bionic and Ollama can both use, and the space freed by deleting the other"
+          width={1440}
+          height={860}
+          sizes="(min-width: 1900px) 34vw, (min-width: 76rem) 40rem, 94vw"
+          crop={{ ratio: 1440 / 700, position: '50% 0%' }}
+        />
+      </section>
+
       <section className="part part-wide" id="security">
         <div className="part-text">
           <h2>{security.heading}</h2>
@@ -144,7 +164,7 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
         </div>
         <Shot
           name="discover"
-          alt="The Discover screen: models from Hugging Face, each marked as running on this Mac or tight, with the apps it can go into"
+          alt="The Discover screen with its Source menu: models from Hugging Face, each marked as running on this Mac or tight, with the apps it can go into"
           width={2880}
           height={1720}
           sizes="(min-width: 1900px) 34vw, (min-width: 76rem) 40rem, 94vw"

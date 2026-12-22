@@ -1,6 +1,6 @@
 ---
 title: "Guide"
-description: "Install dedupd on macOS, download and activate models, deduplicate existing models, archive to an external disk, and use the command line and the local Hugging Face endpoint."
+description: "Install dedupd on macOS, download models from Hugging Face and ModelScope, activate them, deduplicate existing models, archive to an external disk, and use the command line and the local Hugging Face endpoint."
 headline: "Install and use dedupd"
 lead: "Install the app, start the daemon and download a model to several apps. The same operations are available on the command line."
 order: 3
@@ -16,13 +16,31 @@ The daemon is a launchd agent. It downloads models, creates the clones and start
 
 ## Download a model
 
-1. Search on the Discover screen, or paste a Hugging Face or ModelScope URL.
+1. On the Discover screen, select Hugging Face or ModelScope in the Source menu and search, or paste a model URL.
 2. Select a version. dedupd recommends a GGUF quantization for your GPU memory.
 3. Select the target apps, then Download.
 
 An interrupted download continues with the parts that are missing. To add a stored model to another app, select Activate on the Library screen. The weights are not downloaded again.
 
+![The Discover screen: the Source menu, models with their memory fit, and the recommended GGUF quantization of one model](images/discover.png)
+
+The Downloads screen shows the queue. Downloads can be paused, continued and cancelled, and continue after a restart of the Mac.
+
 ![The Downloads screen: one model downloading, one queued, one that needs its terms accepted, and one activated in Bionic](images/downloads.png)
+
+## Download from ModelScope
+
+Paste the URL of the model's page, or write its name with the host in front:
+
+```sh
+dedupd pull modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q2_K --for ollama,bionic
+```
+
+The Library and Favorites mark the model with ModelScope. In Ollama it is listed as `modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF`. No account is needed. Models that need a login or accepted terms are not supported.
+
+## Save favorites
+
+Select the star beside a model's name to add it to the Favorites screen. If you are signed in with `hf auth login`, the models you like on Hugging Face are added once an hour, or when you select Sync Now. dedupd doesn't change your likes on Hugging Face.
 
 ## Deduplicate existing models
 
@@ -37,6 +55,8 @@ The Storage screen shows the disk space saved. Use `df` to verify it. Finder and
 The Library lists one row for each model. Open the row to see its GGUF, MLX and other editions. Each edition is a separate download with its own weights, so two editions use the disk space of both.
 
 Select the model to see which fully downloaded edition all your apps for it can run, and how much disk space you free by deleting the others. dedupd deletes an edition only after you confirm the list of files.
+
+![The Library screen: a model with a GGUF and an MLX edition, and the space freed by deleting one of them](images/library-editions.png)
 
 Repositories on Hugging Face that do not name their base model keep a row of their own.
 

@@ -1,6 +1,6 @@
 ---
 title: "Safety"
-description: "The checks dedupd runs on Hugging Face models before and after download: file types, GGUF and safetensors headers, chat templates, scan results, checksums and ClamAV."
+description: "The checks dedupd runs on models from Hugging Face and ModelScope before and after download: file types, GGUF and safetensors headers, chat templates, scan results, checksums and ClamAV."
 headline: "Model safety checks"
 lead: "dedupd inspects a model before it downloads the weights, and inspects the stored files before it adds them to an app. A blocked model is not added to any app."
 order: 1
@@ -17,6 +17,8 @@ order: 1
 | Checksum | A file that differs from the published checksum. The download fails and can't be overridden | |
 
 Before the download, dedupd requests only the header of each GGUF and safetensors file. It does not execute, unpickle or render any file.
+
+Models from ModelScope get the same checks, except the scan results. dedupd reads those from Hugging Face only.
 
 ## Blocked models
 
@@ -58,7 +60,7 @@ Models that were in an app before you installed dedupd are inspected when you ac
 ## Recommendations
 
 - Use GGUF or safetensors instead of pickle formats (`.bin`, `.pt`, `.ckpt`).
-- Verify the publisher's account on Hugging Face.
+- Verify the publisher's account on Hugging Face or ModelScope.
 - Keep `trust_remote_code` off unless you have read the code.
 - Run agents and tool-calling models in a sandbox without access to credentials.
 

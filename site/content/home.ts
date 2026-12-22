@@ -5,7 +5,7 @@ import type { Home } from './home-types'
 export const home: Home = {
   hero: {
     title: ['Download a model once.', 'Use it in Ollama, LM Studio and MLX.'],
-    lead: 'Shared model storage for macOS. dedupd stores each Hugging Face model once and creates an APFS clone for every app.',
+    lead: 'Shared model storage for macOS. dedupd downloads a model from Hugging Face or ModelScope, stores it once and creates an APFS clone for every app.',
     // The apps on the dial's four arcs, clockwise from the upper left
     dial: ['LM Studio', 'MLX', 'llama.cpp', 'Ollama'],
     primary: 'Download for macOS',
@@ -21,13 +21,21 @@ export const home: Home = {
     steps: [
       { heading: 'Search', text: 'Search Hugging Face or ModelScope in the app, or paste a model URL.' },
       { heading: 'Select apps', text: 'dedupd downloads the weights once and clones them into each selected app.' },
-      { heading: 'Load', text: 'The model is listed in Ollama and LM Studio under its Hugging Face name.' },
+      { heading: 'Load', text: 'The model is listed in Ollama and LM Studio under its name on Hugging Face or ModelScope.' },
     ],
     example: {
       gb: 16,
       apps: ['Ollama', 'LM Studio', 'llama.cpp'],
       caption: 'A 16 GB GGUF model in three apps. One tick is 1 GB.',
     },
+  },
+  find: {
+    heading: 'Models from Hugging Face and ModelScope',
+    paragraphs: [
+      'Select the site in the Source menu and search by name, format and task. A weights file that both sites publish has the same SHA-256 and is stored once.',
+      'The Library shows the GGUF and MLX editions of a model in one row. If one edition runs in all your apps for the model, dedupd names it and shows the disk space you free by deleting the others.',
+    ],
+    link: { label: 'What works with each site', href: '/compatibility/#model-sources' },
   },
   security: {
     heading: 'Safety checks before and after each download',
@@ -55,7 +63,7 @@ export const home: Home = {
   keep: {
     heading: 'Stored models work offline',
     paragraphs: [
-      'The store keeps the weights, configuration, tokenizer and README of each model, also after the model is removed from Hugging Face. Activating a stored model in another app does not download the weights again.',
+      'The store keeps the weights, configuration, tokenizer and README of each model, also after the model is removed from Hugging Face or ModelScope. Activating a stored model in another app does not download the weights again.',
       'To free disk space, archive a model to an external disk. dedupd verifies the SHA-256 of the copy before it deletes the local files. It never deletes a model automatically.',
     ],
     link: { label: 'Archive a model', href: '/guide/#archive-to-another-disk' },

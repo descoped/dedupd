@@ -10,7 +10,7 @@ export default defineKranthoConfig({
     domain: 'localhost',
     name: 'dedupd',
     description:
-      'dedupd is a macOS app that stores each Hugging Face model once and shares the files with Ollama, LM Studio, MLX and llama.cpp through APFS clones.',
+      'dedupd is a macOS app that stores each model from Hugging Face or ModelScope once and shares the files with Ollama, LM Studio, MLX and llama.cpp through APFS clones.',
     language: 'en',
     baseUrl: 'http://localhost:3000',
   },

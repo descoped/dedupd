@@ -1,6 +1,6 @@
 ---
 title: "Roadmap"
-description: "Available features and planned work: ModelScope, Linux with NVIDIA GPUs and more apps."
+description: "Available features and planned work: ModelScope models with access terms, Linux with NVIDIA GPUs and more apps."
 ---
 
 # Roadmap

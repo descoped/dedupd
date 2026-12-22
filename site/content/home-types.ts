@@ -1,4 +1,4 @@
-// The words of the home page. Four sections, each a thing dedupd does for the
+// The words of the home page. Five sections, each a thing dedupd does for the
 // reader; components/landing.tsx decides how they look.
 
 export interface Step {
@@ -19,6 +19,7 @@ export interface Home {
     steps: Step[]
     example: { gb: number; apps: string[]; caption: string }
   }
+  find: { heading: string; paragraphs: string[]; link: PageLink }
   security: {
     heading: string
     paragraphs: string[]

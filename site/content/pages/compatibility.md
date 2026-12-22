@@ -1,6 +1,6 @@
 ---
 title: "Compatibility"
-description: "Apps and model formats supported by dedupd on macOS: Ollama, LM Studio, Bionic, MLX, llama.cpp and huggingface_hub, with GGUF, MLX and safetensors."
+description: "Apps, model formats and model sources supported by dedupd on macOS: Ollama, LM Studio, Bionic, MLX and llama.cpp, GGUF, MLX and safetensors, Hugging Face and ModelScope."
 headline: "Supported apps and model formats"
 lead: "dedupd writes models to the folders that Ollama, LM Studio, Bionic and the Hugging Face cache read. The apps need no plug-in and no configuration."
 order: 2
@@ -19,6 +19,25 @@ order: 2
 LM Studio and Bionic read the same models folder. `mlx_lm`, llama.cpp and `huggingface_hub` read the Hugging Face cache. One activation per folder is enough.
 
 Tested with Ollama 0.40.16 and Bionic 1.2.0. The app shows when your installed version is untested.
+
+## Model sources
+
+| Function | Hugging Face | ModelScope |
+|---|---|---|
+| Search in Discover, or open a model by URL | Yes | Yes |
+| Download, archive, restore and delete | Yes | Yes |
+| Activate in Ollama, LM Studio and Bionic | Yes | Yes |
+| Activate in the Hugging Face cache | Yes | No |
+| Models that need a login or accepted terms | Yes | No |
+| Scan results of the site in the safety check | Yes | No |
+| Import of your likes to Favorites | Yes | No |
+| Downloads of other tools through the local endpoint | Yes | No |
+
+ModelScope is modelscope.cn. The international site, modelscope.ai, is not supported. dedupd sends no account and no token to ModelScope.
+
+Loading a ModelScope model in LM Studio or Bionic is untested.
+
+An organization that does not allow ModelScope can [package the app without it](https://github.com/descoped/dedupd/blob/main/docs/development.md#packaging-without-modelscope).
 
 ## MLX models in Ollama
 
@@ -39,6 +58,6 @@ Ollama can't pull MLX models from Hugging Face, and `ollama create` writes a sec
 
 - Ollama can't load GGUF models that are split into several files.
 - GGUF and MLX editions of a model are different files and share no disk space.
-- Models are downloaded from Hugging Face and ModelScope. Models from Ollama's own library cannot be downloaded or shared.
-- ModelScope models are not placed in the Hugging Face cache, and ModelScope models that need a login or accepted terms are not supported.
+- Models from Ollama's own library can't be downloaded or shared.
+- LM Studio and Bionic name a folder by organization and model only. If the folder already holds the model from Hugging Face, the ModelScope copy is not activated there, and the reverse.
 - Image, video and speech models can be stored in the Hugging Face cache, but not activated in Ollama, LM Studio or Bionic.

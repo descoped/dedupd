@@ -29,10 +29,10 @@ by a forbidden finding has a red no-entry sign, names the file and the reason, a
 <img src="images/menu-panel.png" alt="The menu bar panel with a download in flight, three figures and a field for a model's address" width="340">
 
 The field accepts a model's URL, its repository name or search words. Paste `https://huggingface.co/org/name`,
-`hf.co/org/name` or `org/name` and press Return to open the model in Discover.
+`hf.co/org/name`, `modelscope.cn/org/name` or `org/name` and press Return to open the model in Discover.
 
-Only URLs on `huggingface.co` and `hf.co` are accepted, and only the repository name is read from them. Other URLs are
-rejected and not sent anywhere:
+Only URLs on `huggingface.co`, `hf.co` and `modelscope.cn` are accepted, and only the repository name is read from
+them. Other URLs are rejected and not sent anywhere:
 
 <img src="images/menu-panel-refused.png" alt="The panel refusing an address that only looks like Hugging Face's" width="340">
 
@@ -234,8 +234,8 @@ The context menu of a row contains the actions available for it:
 | Downloads | Pause, Continue, Retry, Cancel or Remove, as the job allows; Show in Library once done; Show in Discover |
 | Activity | Show in Library for a model dedupd has; Show in Discover |
 
-Every model menu can also copy the name and open the model's page on Hugging Face. Files in the Library's inspector
-can be shown in the Finder.
+Every model menu can also copy the name and open the model's page on the site it is from. Files in the Library's
+inspector can be shown in the Finder.
 
 ## Daemon
 
@@ -267,4 +267,4 @@ operation, and downloads continue after the restart. Debug builds do not check f
 
 Under Settings, General, **Command line** installs `dedupd` as a link in `~/.local/bin` to the program inside the app,
 and removes it. The setting is available when the app is in `/Applications`. See [the command
-line](command-line.md#the-daemon).
+line](command-line.md#tools).

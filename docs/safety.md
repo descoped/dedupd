@@ -60,7 +60,8 @@ GGUF model. Those two are checked before the download and again before the model
 
 ### Hugging Face scan status
 
-dedupd requests the scan status of the revision from Hugging Face, unless it works offline.
+dedupd requests the scan status of the revision from Hugging Face, unless it works offline. For a model from ModelScope
+this check is not made; all other checks apply.
 
 - **Forbidden**: a file in the download that Hugging Face lists as infected or unsafe.
 - **Caution**: a file in the download that Hugging Face lists with another issue.
@@ -175,7 +176,7 @@ The checks cover file formats, metadata and known malware. They do not detect:
   quantizations;
 - malware that ClamAV has no signature for;
 - vulnerabilities in the software that loads the model;
-- impersonation of a publisher. Verify the account name on Hugging Face.
+- impersonation of a publisher. Verify the account name on the site the model is from.
 
 A check without findings does not prove that a model is safe.
 

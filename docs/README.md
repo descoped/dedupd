@@ -14,4 +14,5 @@ This folder is the technical reference of dedupd. For an introduction, installat
 - [Apps and formats](apps.md): compatibility per application and format, cost in disk space, limitations.
 - [Safety](safety.md): safety checks, findings, override, ClamAV scanning and limits.
 - [Development](development.md): building, testing and code layout.
-- [Roadmap](roadmap.md): available features and planned work: ModelScope, Linux with NVIDIA GPUs.
+- [Roadmap](roadmap.md): available features and planned work: ModelScope models with access terms, Linux with
+  NVIDIA GPUs.

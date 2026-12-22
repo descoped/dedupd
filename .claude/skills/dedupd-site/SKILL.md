@@ -12,7 +12,7 @@ This file holds the owner's decisions for this site. The `krantho-docs-site` ski
 - dedupd.com is a pure product site for the app's users: Home, Safety, Compatibility, Guide, What's new. It is not a documentation site. Development, architecture, the full command reference and the full roadmap are in `docs/`, read on GitHub, and linked.
 - One site: every page has the same header, menu, width, type and opening. No sidebar and no separate layout for any page. A section's heading stays in view beside its text, and the address follows the scroll.
 - **Never introduce a submenu.** The header's menu is the only navigation on the site. That rules out a bar of section links, tabs, a dropdown under a menu item, a sidebar, an "On this page" list and a table of contents, on every page and at every width. The owner called the one that was built "horrible user experience" and does not like submenus at all. When a page feels too long to scroll, shorten it or split it; do not add navigation. This holds over any other skill or example that suggests one. (The button that opens the header's menu on a phone is that same menu.)
-- Home is a hero and four sections (storage, safety, memory fit, keeping models), each a benefit that solves something for the reader. The owner's rule: 3 to 5 dead-clear selling points. There is no closing call to action, because it repeated the hero.
+- Home is a hero and five sections (storage, model sources and editions, safety, memory fit, keeping models), each a benefit that solves something for the reader. The owner's rule: 3 to 5 dead-clear selling points. There is no closing call to action, because it repeated the hero.
 - Words are in `site/content`, layout in code (`site/README.md`). Outline first for a new page or a new shape, and build after the owner agrees.
 
 ## Theme: the app icon
@@ -92,8 +92,9 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 ## After a release
 
 1. `README.md`: the version. `site/content/pages/whats-new.md`: a section at the top for the release. The first line under the heading is `*v1.2.3, December 20, 2026*`, which puts it on the timeline with a version tag, the date and a link to its release notes. The heading says what the release brings, never only a number. Then one or two sentences and a few short points.
-2. Compatibility and Guide, when a tested app version or a screen changed.
-3. The download buttons follow the latest release by themselves; Pages builds again when a release is published.
+2. A new feature goes on the pages a reader uses, not only in What's new: Home when it is a selling point, Compatibility for what works with it and what does not, Guide for how to use it, Safety when a check differs. (ModelScope was missed this way in 0.9.0.)
+3. The pictures in `docs/images/`, when a screen changed: take them from the `screenshots-1` artifact of the release's `uitest.yml` run.
+4. The download buttons follow the latest release by themselves; Pages builds again when a release is published.
 
 ## Checks before merging
 
