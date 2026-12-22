@@ -58,6 +58,7 @@ fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel
         installed,
     )?;
     Ok(LibraryModel {
+        family: dedupd_api::family::of(&row.name, &meta),
         fit,
         provider: row.provider,
         repo: row.name,

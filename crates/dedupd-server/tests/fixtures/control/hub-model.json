@@ -3,6 +3,11 @@
   "archived": false,
   "commit": "0123456789abcdef0123456789abcdef01234567",
   "downloading": false,
+  "family": {
+    "key": "org/repo",
+    "name": "Repo",
+    "organisation": "org"
+  },
   "files": [
     {
       "lfs": true,
@@ -55,6 +60,11 @@
       "apps": [],
       "archived": false,
       "downloading": false,
+      "family": {
+        "key": "mlx-community/repo",
+        "name": "Repo",
+        "organisation": "mlx-community"
+      },
       "fit": {
         "memory": 0,
         "need": 0,

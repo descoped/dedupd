@@ -2437,6 +2437,122 @@ public func FfiConverterTypeDownloads_lift(_ buf: RustBuffer) throws -> Download
 
 
 /**
+ * One edition that is on this Mac or in an archive: a quantization of a
+ * GGUF repository, or a repository that is taken whole.
+ */
+public struct Edition: Equatable, Hashable {
+    public var repo: String
+    /**
+     * What to ask for to get it: `org/repo:Q4_K_M`, or `org/repo`.
+     */
+    public var spec: String
+    /**
+     * The quantization, for one of a GGUF repository.
+     */
+    public var quant: String?
+    public var format: ModelFormat
+    public var bytes: UInt64
+    /**
+     * The apps that have it.
+     */
+    public var placedIn: [ModelApp]
+    /**
+     * The apps dedupd can put it into.
+     */
+    public var usableBy: [ModelApp]
+    public var fit: Fit
+    /**
+     * It is in an archive only.
+     */
+    public var archived: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(repo: String, 
+        /**
+         * What to ask for to get it: `org/repo:Q4_K_M`, or `org/repo`.
+         */spec: String, 
+        /**
+         * The quantization, for one of a GGUF repository.
+         */quant: String?, format: ModelFormat, bytes: UInt64, 
+        /**
+         * The apps that have it.
+         */placedIn: [ModelApp], 
+        /**
+         * The apps dedupd can put it into.
+         */usableBy: [ModelApp], fit: Fit, 
+        /**
+         * It is in an archive only.
+         */archived: Bool) {
+        self.repo = repo
+        self.spec = spec
+        self.quant = quant
+        self.format = format
+        self.bytes = bytes
+        self.placedIn = placedIn
+        self.usableBy = usableBy
+        self.fit = fit
+        self.archived = archived
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Edition: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEdition: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Edition {
+        return
+            try Edition(
+                repo: FfiConverterString.read(from: &buf), 
+                spec: FfiConverterString.read(from: &buf), 
+                quant: FfiConverterOptionString.read(from: &buf), 
+                format: FfiConverterTypeModelFormat.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf), 
+                placedIn: FfiConverterSequenceTypeModelApp.read(from: &buf), 
+                usableBy: FfiConverterSequenceTypeModelApp.read(from: &buf), 
+                fit: FfiConverterTypeFit.read(from: &buf), 
+                archived: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Edition, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.repo, into: &buf)
+        FfiConverterString.write(value.spec, into: &buf)
+        FfiConverterOptionString.write(value.quant, into: &buf)
+        FfiConverterTypeModelFormat.write(value.format, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+        FfiConverterSequenceTypeModelApp.write(value.placedIn, into: &buf)
+        FfiConverterSequenceTypeModelApp.write(value.usableBy, into: &buf)
+        FfiConverterTypeFit.write(value.fit, into: &buf)
+        FfiConverterBool.write(value.archived, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEdition_lift(_ buf: RustBuffer) throws -> Edition {
+    return try FfiConverterTypeEdition.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEdition_lower(_ value: Edition) -> RustBuffer {
+    return FfiConverterTypeEdition.lower(value)
+}
+
+
+/**
  * What dedupd is doing to the scanner: fetching its signatures.
  */
 public struct EngineWork: Equatable, Hashable {
@@ -2623,6 +2739,146 @@ public func FfiConverterTypeEnrollKey_lift(_ buf: RustBuffer) throws -> EnrollKe
 #endif
 @Sendable public func FfiConverterTypeEnrollKey_lower(_ value: EnrollKey) -> RustBuffer {
     return FfiConverterTypeEnrollKey.lower(value)
+}
+
+
+/**
+ * The model a repository is an edition of.
+ */
+public struct Family: Equatable, Hashable {
+    /**
+     * The same for every edition, whatever the spelling of its name.
+     */
+    public var key: String
+    /**
+     * Who made the model, as far as the editions say.
+     */
+    public var organisation: String
+    /**
+     * The model's name without the words for its package.
+     */
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The same for every edition, whatever the spelling of its name.
+         */key: String, 
+        /**
+         * Who made the model, as far as the editions say.
+         */organisation: String, 
+        /**
+         * The model's name without the words for its package.
+         */name: String) {
+        self.key = key
+        self.organisation = organisation
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Family: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFamily: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Family {
+        return
+            try Family(
+                key: FfiConverterString.read(from: &buf), 
+                organisation: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Family, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.organisation, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFamily_lift(_ buf: RustBuffer) throws -> Family {
+    return try FfiConverterTypeFamily.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFamily_lower(_ value: Family) -> RustBuffer {
+    return FfiConverterTypeFamily.lower(value)
+}
+
+
+/**
+ * A family in the library.
+ */
+public struct FamilyDetail: Equatable, Hashable {
+    public var family: Family
+    public var editions: [Edition]
+    public var overlap: Overlap?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(family: Family, editions: [Edition], overlap: Overlap?) {
+        self.family = family
+        self.editions = editions
+        self.overlap = overlap
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FamilyDetail: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFamilyDetail: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FamilyDetail {
+        return
+            try FamilyDetail(
+                family: FfiConverterTypeFamily.read(from: &buf), 
+                editions: FfiConverterSequenceTypeEdition.read(from: &buf), 
+                overlap: FfiConverterOptionTypeOverlap.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FamilyDetail, into buf: inout [UInt8]) {
+        FfiConverterTypeFamily.write(value.family, into: &buf)
+        FfiConverterSequenceTypeEdition.write(value.editions, into: &buf)
+        FfiConverterOptionTypeOverlap.write(value.overlap, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFamilyDetail_lift(_ buf: RustBuffer) throws -> FamilyDetail {
+    return try FfiConverterTypeFamilyDetail.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFamilyDetail_lower(_ value: FamilyDetail) -> RustBuffer {
+    return FfiConverterTypeFamilyDetail.lower(value)
 }
 
 
@@ -3213,6 +3469,10 @@ public func FfiConverterTypeHubFile_lift(_ buf: RustBuffer) throws -> HubFile {
  */
 public struct HubModel: Equatable, Hashable {
     public var id: String
+    /**
+     * The model it is an edition of.
+     */
+    public var family: Family
     public var commit: String?
     /**
      * The provider could not be asked; this is what dedupd kept.
@@ -3222,7 +3482,8 @@ public struct HubModel: Equatable, Hashable {
     public var files: [HubFile]
     public var variants: [Variant]
     /**
-     * The same model in other formats and quantizations.
+     * Other repositories made from the same base model. Those of the same
+     * `family` are this model in another package.
      */
     public var related: [SearchHit]
     public var readme: String?
@@ -3239,12 +3500,16 @@ public struct HubModel: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, commit: String?, 
+    public init(id: String, 
+        /**
+         * The model it is an edition of.
+         */family: Family, commit: String?, 
         /**
          * The provider could not be asked; this is what dedupd kept.
          */fromArchive: Bool, meta: ModelMeta, files: [HubFile], variants: [Variant], 
         /**
-         * The same model in other formats and quantizations.
+         * Other repositories made from the same base model. Those of the same
+         * `family` are this model in another package.
          */related: [SearchHit], readme: String?, 
         /**
          * dedupd keeps this model.
@@ -3253,6 +3518,7 @@ public struct HubModel: Equatable, Hashable {
          * The provider's own description, as it sent it.
          */infoJson: String) {
         self.id = id
+        self.family = family
         self.commit = commit
         self.fromArchive = fromArchive
         self.meta = meta
@@ -3283,6 +3549,7 @@ public struct FfiConverterTypeHubModel: FfiConverterRustBuffer {
         return
             try HubModel(
                 id: FfiConverterString.read(from: &buf), 
+                family: FfiConverterTypeFamily.read(from: &buf), 
                 commit: FfiConverterOptionString.read(from: &buf), 
                 fromArchive: FfiConverterBool.read(from: &buf), 
                 meta: FfiConverterTypeModelMeta.read(from: &buf), 
@@ -3299,6 +3566,7 @@ public struct FfiConverterTypeHubModel: FfiConverterRustBuffer {
 
     public static func write(_ value: HubModel, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeFamily.write(value.family, into: &buf)
         FfiConverterOptionString.write(value.commit, into: &buf)
         FfiConverterBool.write(value.fromArchive, into: &buf)
         FfiConverterTypeModelMeta.write(value.meta, into: &buf)
@@ -3932,6 +4200,10 @@ public struct LibraryModel: Equatable, Hashable {
     public var provider: String
     public var repo: String
     /**
+     * The model it is an edition of.
+     */
+    public var family: Family
+    /**
      * The commit `main` pointed at when the provider was last asked.
      */
     public var commit: String?
@@ -3975,6 +4247,9 @@ public struct LibraryModel: Equatable, Hashable {
     // declare one manually.
     public init(provider: String, repo: String, 
         /**
+         * The model it is an edition of.
+         */family: Family, 
+        /**
          * The commit `main` pointed at when the provider was last asked.
          */commit: String?, meta: ModelMeta, 
         /**
@@ -3999,6 +4274,7 @@ public struct LibraryModel: Equatable, Hashable {
          */fit: Fit) {
         self.provider = provider
         self.repo = repo
+        self.family = family
         self.commit = commit
         self.meta = meta
         self.revisions = revisions
@@ -4035,6 +4311,7 @@ public struct FfiConverterTypeLibraryModel: FfiConverterRustBuffer {
             try LibraryModel(
                 provider: FfiConverterString.read(from: &buf), 
                 repo: FfiConverterString.read(from: &buf), 
+                family: FfiConverterTypeFamily.read(from: &buf), 
                 commit: FfiConverterOptionString.read(from: &buf), 
                 meta: FfiConverterTypeModelMeta.read(from: &buf), 
                 revisions: FfiConverterUInt64.read(from: &buf), 
@@ -4057,6 +4334,7 @@ public struct FfiConverterTypeLibraryModel: FfiConverterRustBuffer {
     public static func write(_ value: LibraryModel, into buf: inout [UInt8]) {
         FfiConverterString.write(value.provider, into: &buf)
         FfiConverterString.write(value.repo, into: &buf)
+        FfiConverterTypeFamily.write(value.family, into: &buf)
         FfiConverterOptionString.write(value.commit, into: &buf)
         FfiConverterTypeModelMeta.write(value.meta, into: &buf)
         FfiConverterUInt64.write(value.revisions, into: &buf)
@@ -4998,6 +5276,95 @@ public func FfiConverterTypeNotActivated_lift(_ buf: RustBuffer) throws -> NotAc
 #endif
 @Sendable public func FfiConverterTypeNotActivated_lower(_ value: NotActivated) -> RustBuffer {
     return FfiConverterTypeNotActivated.lower(value)
+}
+
+
+/**
+ * One edition would do for every app that has one of several.
+ */
+public struct Overlap: Equatable, Hashable {
+    /**
+     * The edition that would do, by its `spec`.
+     */
+    public var keep: String
+    /**
+     * The apps that run one of the editions now, all of which can use it.
+     */
+    public var apps: [ModelApp]
+    /**
+     * The other repositories, which could be deleted.
+     */
+    public var others: [String]
+    /**
+     * The bytes of their editions.
+     */
+    public var bytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The edition that would do, by its `spec`.
+         */keep: String, 
+        /**
+         * The apps that run one of the editions now, all of which can use it.
+         */apps: [ModelApp], 
+        /**
+         * The other repositories, which could be deleted.
+         */others: [String], 
+        /**
+         * The bytes of their editions.
+         */bytes: UInt64) {
+        self.keep = keep
+        self.apps = apps
+        self.others = others
+        self.bytes = bytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Overlap: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverlap: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Overlap {
+        return
+            try Overlap(
+                keep: FfiConverterString.read(from: &buf), 
+                apps: FfiConverterSequenceTypeModelApp.read(from: &buf), 
+                others: FfiConverterSequenceString.read(from: &buf), 
+                bytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Overlap, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.keep, into: &buf)
+        FfiConverterSequenceTypeModelApp.write(value.apps, into: &buf)
+        FfiConverterSequenceString.write(value.others, into: &buf)
+        FfiConverterUInt64.write(value.bytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverlap_lift(_ buf: RustBuffer) throws -> Overlap {
+    return try FfiConverterTypeOverlap.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOverlap_lower(_ value: Overlap) -> RustBuffer {
+    return FfiConverterTypeOverlap.lower(value)
 }
 
 
@@ -6409,6 +6776,10 @@ public func FfiConverterTypeScannerInfo_lift(_ buf: RustBuffer) throws -> Scanne
  */
 public struct SearchHit: Equatable, Hashable {
     public var id: String
+    /**
+     * The model it is an edition of.
+     */
+    public var family: Family
     public var meta: ModelMeta
     /**
      * dedupd keeps this model.
@@ -6426,7 +6797,10 @@ public struct SearchHit: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, meta: ModelMeta, 
+    public init(id: String, 
+        /**
+         * The model it is an edition of.
+         */family: Family, meta: ModelMeta, 
         /**
          * dedupd keeps this model.
          */archived: Bool, 
@@ -6437,6 +6811,7 @@ public struct SearchHit: Equatable, Hashable {
          * An estimate from the count of its parameters.
          */fit: Fit) {
         self.id = id
+        self.family = family
         self.meta = meta
         self.archived = archived
         self.apps = apps
@@ -6461,6 +6836,7 @@ public struct FfiConverterTypeSearchHit: FfiConverterRustBuffer {
         return
             try SearchHit(
                 id: FfiConverterString.read(from: &buf), 
+                family: FfiConverterTypeFamily.read(from: &buf), 
                 meta: FfiConverterTypeModelMeta.read(from: &buf), 
                 archived: FfiConverterBool.read(from: &buf), 
                 apps: FfiConverterSequenceTypeModelApp.read(from: &buf), 
@@ -6471,6 +6847,7 @@ public struct FfiConverterTypeSearchHit: FfiConverterRustBuffer {
 
     public static func write(_ value: SearchHit, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeFamily.write(value.family, into: &buf)
         FfiConverterTypeModelMeta.write(value.meta, into: &buf)
         FfiConverterBool.write(value.archived, into: &buf)
         FfiConverterSequenceTypeModelApp.write(value.apps, into: &buf)
@@ -10175,6 +10552,30 @@ fileprivate struct FfiConverterOptionTypeModelMove: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOverlap: FfiConverterRustBuffer {
+    typealias SwiftType = Overlap?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOverlap.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOverlap.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSafetyCheck: FfiConverterRustBuffer {
     typealias SwiftType = SafetyCheck?
 
@@ -10464,6 +10865,31 @@ fileprivate struct FfiConverterSequenceTypeDecision: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDecision.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEdition: FfiConverterRustBuffer {
+    typealias SwiftType = [Edition]
+
+    public static func write(_ value: [Edition], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEdition.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Edition] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Edition]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEdition.read(from: &buf))
         }
         return seq
     }
@@ -11119,6 +11545,29 @@ fileprivate struct FfiConverterSequenceTypeModelApp: FfiConverterRustBuffer {
     }
 }
 /**
+ * The family rule, for the app's canned daemon.
+ */
+public func familyOf(repo: String, meta: ModelMeta) -> Family  {
+    return try!  FfiConverterTypeFamily_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_dedupd_api_fn_func_family_of(
+        FfiConverterString.lower(repo),
+        FfiConverterTypeModelMeta_lower(meta),uniffiCallStatus
+    )
+})
+}
+/**
+ * The overlap rule, for the app's canned daemon.
+ */
+public func familyOverlap(editions: [Edition]) -> Overlap?  {
+    return try!  FfiConverterOptionTypeOverlap.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_dedupd_api_fn_func_family_overlap(
+        FfiConverterSequenceTypeEdition.lower(editions),uniffiCallStatus
+    )
+})
+}
+/**
  * What the owner can do to a job in this state; the rule of
  * [`JobState::actions`] for callers across the FFI, such as the app's
  * canned daemon.
@@ -11168,6 +11617,12 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_dedupd_api_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_dedupd_api_checksum_func_family_of() != 38972) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_api_checksum_func_family_overlap() != 4171) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_api_checksum_func_job_actions() != 18689) {
         return InitializationResult.apiChecksumMismatch

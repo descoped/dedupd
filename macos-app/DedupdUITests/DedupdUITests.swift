@@ -66,6 +66,12 @@ final class DedupdUITests: XCTestCase {
         element("pane-\(pane)", in: window).click()
     }
 
+    /// Show the repositories of the model that has two of them.
+    private func openEditions(in window: XCUIElement) {
+        element("family:huggingfacetb/smollm2-135m-instruct", in: window).click()
+        app.typeKey(.rightArrow, modifierFlags: [])
+    }
+
     /// A picture of the window. It is cut out of the screen, so the app is
     /// brought to the front first; a window of another app that is in front
     /// of it would be in the picture.
@@ -93,11 +99,9 @@ final class DedupdUITests: XCTestCase {
     func testLibraryListsTheModelsAndShowsOneInFull() {
         let window = launch("running")
 
+        // One row for the model; its editions are under it.
+        openEditions(in: window)
         let model = element("model-bartowski/SmolLM2-135M-Instruct-GGUF", in: window)
-        XCTAssertTrue(
-            element("model-mlx-community/SmolLM-135M-Instruct-4bit", in: window).exists,
-            "a model no app has is listed too"
-        )
         XCTAssertEqual(element("sidebar-status", in: window).label, "Running, version \(appVersion)")
         screenshot(window, "01-library")
 
@@ -248,6 +252,7 @@ final class DedupdUITests: XCTestCase {
 
     func testARightClickOffersWhatAppliesAndDeletesAModel() {
         let window = launch("running")
+        openEditions(in: window)
         let row = "model-bartowski/SmolLM2-135M-Instruct-GGUF"
         element(row, in: window).rightClick()
         for item in ["Deactivate from Ollama…", "Archive…", "Show in Discover", "Delete…"] {

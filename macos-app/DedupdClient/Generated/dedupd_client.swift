@@ -1770,6 +1770,19 @@ public func errorMessage(error: ClientError) -> String  {
 })
 }
 /**
+ * The model a repository of the library is an edition of, with every
+ * edition dedupd holds.
+ */
+public func family(daemon: Daemon, repo: String)throws  -> FamilyDetail  {
+    return try  FfiConverterTypeFamilyDetail_lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_family(
+        FfiConverterTypeDaemon_lower(daemon),
+        FfiConverterString.lower(repo),uniffiCallStatus
+    )
+})
+}
+/**
  * The favorite models, newest first, and how the likes on Hugging Face
  * are brought in.
  */
@@ -2223,6 +2236,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_error_message() != 51694) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_family() != 55299) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_favorites() != 29955) {

@@ -19,7 +19,7 @@ use std::sync::atomic::Ordering;
 
 mod into_ollama;
 pub mod preflight;
-use into_ollama::place_into_ollama;
+use into_ollama::{keep_for_ollama, place_into_ollama};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -423,6 +423,13 @@ pub async fn place(
             present: result.present as u64,
             conflicts: result.conflicts,
         });
+    }
+    // Everything a later activation needs is fetched with the download.
+    if let Err(e) = keep_for_ollama(engine, req, plan).await {
+        done.notes.push(format!(
+            "Ollama's settings for this model could not be kept, so activating it in Ollama \
+             later needs Hugging Face: {e}"
+        ));
     }
     // Every caller's activations are in the owner's history.
     let (repo, apps) = (req.repo.clone(), req.apps.clone());

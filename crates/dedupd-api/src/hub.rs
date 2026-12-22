@@ -2,6 +2,7 @@
 //! anything is downloaded.
 
 use crate::app::App;
+use crate::family::Family;
 use crate::library::{AppPresence, Fit, ModelMeta, Variant};
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +11,9 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct SearchHit {
     pub id: String,
+    /// The model it is an edition of.
+    #[serde(default)]
+    pub family: Family,
     pub meta: ModelMeta,
     /// dedupd keeps this model.
     pub archived: bool,
@@ -97,13 +101,17 @@ pub struct HubFile {
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct HubModel {
     pub id: String,
+    /// The model it is an edition of.
+    #[serde(default)]
+    pub family: Family,
     pub commit: Option<String>,
     /// The provider could not be asked; this is what dedupd kept.
     pub from_archive: bool,
     pub meta: ModelMeta,
     pub files: Vec<HubFile>,
     pub variants: Vec<Variant>,
-    /// The same model in other formats and quantizations.
+    /// Other repositories made from the same base model. Those of the same
+    /// `family` are this model in another package.
     pub related: Vec<SearchHit>,
     pub readme: Option<String>,
     /// dedupd keeps this model.

@@ -48,6 +48,7 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 | Command | What it does |
 |---|---|
 | `dedupd status` | What the store holds and which app files it covers. `--json` for scripts. |
+| `dedupd models` | The models in the library, each with its editions (the repositories that hold it in some format), their size and the apps that have them. `--json` for scripts. |
 | `dedupd apps` | The formats and placement methods of each app. With `org/repo`: the compatibility of that stored model with each app. |
 | `dedupd verify` | Hash every stored file and compare it with its name. `--archive` checks the copies in the backup archive. A file that is not on this Mac while its archive's disk is away is reported as not checked, not as missing. |
 

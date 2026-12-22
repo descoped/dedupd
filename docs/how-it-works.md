@@ -95,8 +95,9 @@ the source what it does not hold. `dedupd env` prints the required settings.
 ## Retention and integrity
 
 For every repository and revision dedupd retains the weights, the small files (configuration, tokenizer, README,
-licence), the source's metadata responses, and the Ollama manifest with its template and parameters. A stored
-model can therefore be listed, activated and served when the source is unreachable or the model has been removed
+licence), the source's metadata responses, and the Ollama manifest with its template and parameters. For a
+GGUF model that Ollama supports, the manifest is fetched with every download, also when the model is activated in other
+apps only. A stored model can therefore be listed, activated and served when the source is unreachable or the model has been removed
 there. Gated and private models, and models without stored metadata, are exceptions: the daemon serves
 them only while the source can confirm that the client has access.
 

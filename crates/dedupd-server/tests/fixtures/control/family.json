@@ -1,0 +1,37 @@
+{
+  "editions": [
+    {
+      "archived": false,
+      "bytes": 300008,
+      "fit": {
+        "memory": 375000,
+        "need": 300000,
+        "reason": "300.00 KB of the 22.91 GB this Mac's GPU may use",
+        "runs_in": [
+          "bionic",
+          "ollama"
+        ],
+        "state": "fits"
+      },
+      "format": "gguf",
+      "placed_in": [
+        "bionic",
+        "hf"
+      ],
+      "quant": "model",
+      "repo": "org/Repo-GGUF",
+      "spec": "org/Repo-GGUF:model",
+      "usable_by": [
+        "bionic",
+        "ollama",
+        "hf"
+      ]
+    }
+  ],
+  "family": {
+    "key": "org/repo",
+    "name": "Repo",
+    "organisation": "org"
+  },
+  "overlap": null
+}

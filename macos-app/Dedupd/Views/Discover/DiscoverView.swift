@@ -44,6 +44,7 @@ struct DiscoverView: View {
                 }
                 ToolbarSpacer(.fixed)
                 ToolbarItemGroup {
+                    GroupToggle()
                     DensityToggle()
                     InspectorToggle(isShown: $showsInspector)
                 }
@@ -141,23 +142,29 @@ struct DiscoverView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
-                MachineBar(running: discover.hits.filter(\.fit.runs).count, total: discover.hits.count)
+                let all = HitGroup.groups(of: discover.hits, grouped: settings.groupEditions)
+                MachineBar(running: all.filter(\.lead.fit.runs).count, total: all.count)
                 Divider()
                 table
             }
         }
     }
 
-    /// The results listed: all of them, or those that run on this Mac.
-    private var shown: [SearchHit] {
-        settings.onlyRunnable ? discover.hits.filter(\.fit.runs) : discover.hits
+    /// The results listed, by model: all of them, or those that run on this
+    /// Mac.
+    private var shown: [HitGroup] {
+        HitGroup.groups(
+            of: settings.onlyRunnable ? discover.hits.filter(\.fit.runs) : discover.hits, grouped: settings.groupEditions
+        )
     }
 
     private var table: some View {
         @Bindable var discover = discover
         let comfortable = settings.density == .comfortable
         let hidden = DiscoverColumn.hidden(width: tableWidth, sort: discover.sort)
-        return Table(shown, selection: $discover.selection) {
+        let groups = shown
+        let editions = Dictionary(groups.map { ($0.id, $0.count) }) { first, _ in first }
+        return Table(of: SearchHit.self, selection: $discover.selection) {
             TableColumn("") { hit in
                 FavoriteMark(isFavorite: favorites.isFavorite(hit.id))
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -169,7 +176,8 @@ struct DiscoverView: View {
                     organisation: hit.organisation,
                     detail: [hit.meta.pipelineTag, hit.meta.license].compactMap { $0 }.joined(separator: " · "),
                     comfortable: comfortable,
-                    fit: hit.fit
+                    fit: hit.fit,
+                    editions: editions[hit.id] ?? 1
                 )
                 .background(RowShade(color: settings.rowColors.shade(hit.fit.verdict(formats: hit.meta.formats).tone)))
                 .accessibilityIdentifier("hit-\(hit.id)")
@@ -234,6 +242,16 @@ struct DiscoverView: View {
                     .foregroundStyle(.secondary)
             }
             .width(min: DiscoverColumn.updatedMinimum, ideal: 100, max: 140)
+        } rows: {
+            ForEach(groups) { group in
+                if group.others.isEmpty {
+                    TableRow(group.lead)
+                } else {
+                    DisclosureTableRow(group.lead) {
+                        ForEach(group.others)
+                    }
+                }
+            }
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { tableWidth = $0 }
         .contextMenu(forSelectionType: SearchHit.ID.self) { ids in

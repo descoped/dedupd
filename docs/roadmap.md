@@ -1,6 +1,6 @@
 ---
 title: "Roadmap"
-description: "Available features and planned work: the catalogue, ModelScope, Linux with NVIDIA GPUs and more apps."
+description: "Available features and planned work: ModelScope, Linux with NVIDIA GPUs and more apps."
 ---
 
 # Roadmap
@@ -20,6 +20,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 | Model source | Hugging Face |
 | Store | One file per content, named by its sha256, shared with the apps as clones. Existing models are adopted; duplicate copies are replaced by clones |
 | Downloads | A durable queue with pause, resume and retry, paced by what the source allows. Every file is verified against its sha256 |
+| Catalogue | One entry for each model, with its editions: GGUF, MLX and other formats, from any publisher. The app states when one edition serves every app that runs the model |
 | Memory fit | A rating of every model against the memory available to the GPU, with configurable limits, and the apps that support its format and type. One recommended quantization per model |
 | Safety | Inspection of file names, GGUF and safetensors headers, chat templates and Hugging Face's scan status before the weights are downloaded, and again before activation. Optional ClamAV scan of scripts, pickle files, archives and executables. Override of a forbidden finding in the app, with authentication. A control API that requires a token. See [Safety](safety.md) |
 | Front ends | The Hugging Face Hub API and the Ollama registry API on a local port, answered from the store, also when the source is unreachable |
@@ -33,30 +34,11 @@ and has no dates. A platform, an app or a model source is called supported only 
 
 | Order | Item | Summary |
 |---|---|---|
-| 1 | Catalogue | Families, editions and placements, so that the right edition is chosen for each app and machine |
-| 2 | ModelScope | A second model source |
-| 3 | Linux | The daemon and the command line on Linux, for machines with NVIDIA GPUs |
-| 4 | More apps | Further app profiles, one at a time |
+| 1 | ModelScope | A second model source |
+| 2 | Linux | The daemon and the command line on Linux, for machines with NVIDIA GPUs |
+| 3 | More apps | Further app profiles, one at a time |
 
 Each item is usable on its own.
-
-## Catalogue
-
-A model exists in several *editions*: GGUF in several quantizations, MLX in 4-bit or 8-bit, safetensors as AWQ,
-GPTQ or FP8. Which edition a machine needs depends on its apps and its hardware. The catalogue has three levels:
-
-| Level | What it is |
-|---|---|
-| Family | One base model. Hugging Face and ModelScope both state which base model a repository derives from |
-| Edition | One form of the model that an app can load: a format, a quantization and its files |
-| Placement | An edition activated in one app |
-
-With the catalogue, dedupd shows a family once, states which edition each installed app takes, and downloads only
-that edition. Everything a later activation needs is fetched at download, so a stored model can be activated in
-another app without the source being reachable.
-
-Editions do not share disk space, and dedupd does not convert between them. When an app needs another edition,
-dedupd downloads it.
 
 ## ModelScope
 

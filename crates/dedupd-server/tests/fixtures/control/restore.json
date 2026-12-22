@@ -3,8 +3,8 @@
   "archives": [
     "trunk"
   ],
-  "bytes": 300008,
-  "files": 2,
+  "bytes": 305031,
+  "files": 4,
   "free": 400000000000,
   "missing": 0,
   "repo": "org/Repo-GGUF",

@@ -17,11 +17,16 @@ final class LibraryStore {
     var filterFormat = ""
     /// Only models this app has; empty for all.
     var filterApp = ""
-    var sortOrder = [KeyPathComparator(\LibraryModel.repo)]
+    var sortOrder = [KeyPathComparator(\LibraryRow.repo)]
 
-    var selection: LibraryModel.ID? {
+    /// The models whose editions are shown under them, by the row's id.
+    var expanded: Set<String> = []
+
+    /// The selected row: a repository, or a model with several editions.
+    var selection: LibraryRow.ID? {
         didSet {
             if selection != oldValue {
+                family = .idle
                 // A model seen before shows its last answer at once, so the
                 // panel does not change shape; the fresh answer replaces it.
                 detail = selection.flatMap { seen[$0] }.map(Loaded.ready) ?? .idle
@@ -31,6 +36,8 @@ final class LibraryStore {
     }
 
     private(set) var detail: Loaded<ModelDetail> = .idle
+    /// The editions of the model selected as a whole.
+    private(set) var family: Loaded<FamilyDetail> = .idle
     /// The answer to the last "check for a newer version".
     private(set) var upstream: UpstreamCheck?
     /// The models Hugging Face is being asked about.
@@ -76,6 +83,7 @@ final class LibraryStore {
         hasLoaded = false
         failure = nil
         seen = [:]
+        expanded = []
         wanted = nil
         selection = nil
         removal = nil
@@ -96,7 +104,9 @@ final class LibraryStore {
                     && (filterFormat.isEmpty || model.meta.formats.contains(filterFormat))
                     && (filterApp.isEmpty || model.appNames.contains { $0.name == filterApp })
             }
+            .map(LibraryRow.init)
             .sorted(using: sortOrder)
+            .map(\.lead)
     }
 
     /// The formats that occur, for the filter.
@@ -113,20 +123,16 @@ final class LibraryStore {
     func select(repo: String) {
         if let model = models.first(where: { $0.repo == repo }) {
             wanted = nil
-            selection = model.id
+            show(model)
         } else {
             wanted = repo
         }
     }
 
-    /// "5 models · 290.12 GB", or how many of them the filter leaves.
-    var countText: String {
-        let shown = visible
-        let bytes = ByteFormat.string(shown.map(\.bytes).reduce(0, +))
-        let count = shown.count == models.count
-            ? "\(models.count) model\(models.count == 1 ? "" : "s")"
-            : "\(shown.count) of \(models.count) models"
-        return "\(count) · \(bytes)"
+    /// Select a repository, with the row of its model opened to show it.
+    func show(_ model: LibraryModel) {
+        expanded.insert(LibraryRow.familyID(model))
+        selection = model.id
     }
 
     /// Read the list again, and the selected model's details with it.
@@ -164,12 +170,10 @@ final class LibraryStore {
         if let wanted {
             self.wanted = nil
             if let model = models.first(where: { $0.repo == wanted }) {
-                selection = model.id
+                show(model)
             }
         }
-        if selection != nil, selected == nil {
-            selection = nil
-        }
+        settleSelection()
         await loadDetail(quietly: true)
     }
 
@@ -180,6 +184,7 @@ final class LibraryStore {
     func loadDetail(quietly: Bool = false) async {
         guard let model = selected else {
             detail = .idle
+            await loadFamily()
             return
         }
         detailGeneration += 1
@@ -200,6 +205,28 @@ final class LibraryStore {
             if let value = answer.value {
                 seen[model.id] = value
             }
+        }
+    }
+
+    /// Read the editions of the model selected as a whole.
+    private func loadFamily() async {
+        guard let selection, let repo = selectedFamily?.lead.repo else {
+            family = .idle
+            return
+        }
+        detailGeneration += 1
+        let mine = detailGeneration
+        if family.value == nil {
+            family = .loading
+        }
+        let answer: Loaded<FamilyDetail>
+        do {
+            answer = .ready(try await daemon.client.family(of: repo, at: daemon.address))
+        } catch {
+            answer = .failed(describe(error))
+        }
+        if mine == detailGeneration, self.selection == selection {
+            family = answer
         }
     }
 

@@ -24,7 +24,7 @@ use dedupd_core::db::NotInLibrary;
 use dedupd_core::hub::HubClient;
 use dedupd_core::profile::{self, Installed};
 use dedupd_core::queue::QueueError;
-use dedupd_core::{Home, activity, archive, delete, library, maintain, status};
+use dedupd_core::{Home, activity, archive, delete, family, library, maintain, status};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -520,6 +520,23 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
                 blocking(move || {
                     let installed = Installed::detect(&engine.dirs).on(&engine.machines());
                     library::model(&engine.db, &engine.store, &engine.dirs, &repo, &installed)
+                })
+                .await
+            };
+            match found {
+                Ok(Some(detail)) => ok(detail),
+                Ok(None) => error(StatusCode::NOT_FOUND, NotInLibrary(repo).to_string()),
+                Err(e) => internal(format!("{e:#}")),
+            }
+        }
+        // The family a repository of the library belongs to.
+        (&Method::GET, ["families", name @ ..]) if !name.is_empty() => {
+            let repo = decode_path(&name.join("/"));
+            let found = {
+                let repo = repo.clone();
+                blocking(move || {
+                    let installed = Installed::detect(&engine.dirs).on(&engine.machines());
+                    family::of_repo(&engine.db, &engine.store, &engine.dirs, &repo, &installed)
                 })
                 .await
             };

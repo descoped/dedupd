@@ -41,8 +41,8 @@
   "store": {
     "app": null,
     "backup": false,
-    "bytes": 300008,
-    "files": 2,
+    "bytes": 305031,
+    "files": 4,
     "kind": "store",
     "models": 1,
     "name": null,

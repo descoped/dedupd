@@ -1,14 +1,14 @@
 {
   "archives": [
     {
-      "bytes": 300008,
-      "files": 2,
+      "bytes": 305031,
+      "files": 4,
       "name": "trunk"
     }
   ],
   "away": [],
   "blocked": null,
-  "bytes": 300008,
+  "bytes": 305031,
   "deactivate": [
     {
       "app": "bionic",
@@ -50,7 +50,7 @@
       "repo": "org/Repo-GGUF"
     }
   ],
-  "files": 2,
+  "files": 4,
   "kept": 0,
   "kept_bytes": 0,
   "repo": "org/Repo-GGUF"

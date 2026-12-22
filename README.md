@@ -48,7 +48,7 @@ with a command line and a macOS app.
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
 | Model source | Hugging Face |
 | Distribution | A notarised disk image of the app on the [releases page](https://github.com/descoped/dedupd/releases); the command and the daemon are inside it. Or built from source |
-| Planned | A catalogue of model families and editions, ModelScope and the Ollama library as further sources, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
+| Planned | ModelScope and the Ollama library as further sources, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
 
 ## Requirements
 
@@ -94,7 +94,7 @@ just app-run                          # build the app and start it in the menu b
 - [Apps and formats](docs/apps.md): compatibility per application and format, cost in disk space, limitations.
 - [Safety](docs/safety.md): safety checks, findings, override, ClamAV scanning and limits.
 - [Development](docs/development.md): building, testing and code layout.
-- [Roadmap](docs/roadmap.md): available features and planned work: the catalogue, ModelScope, Linux with NVIDIA GPUs.
+- [Roadmap](docs/roadmap.md): available features and planned work: ModelScope, Linux with NVIDIA GPUs.
 
 ## Licence
 

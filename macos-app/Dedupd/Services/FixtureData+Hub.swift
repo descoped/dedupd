@@ -11,12 +11,17 @@ extension FixtureData {
         parameters: UInt64,
         downloads: UInt64,
         likes: UInt64,
-        license: String = "apache-2.0"
+        license: String = "apache-2.0",
+        base: String? = nil
     ) -> SearchHit {
         let local = models.first { $0.repo == repo }
+        let meta = meta(
+            repo, formats: formats, parameters: parameters, license: license, downloads: downloads, likes: likes, base: base
+        )
         return SearchHit(
             id: repo,
-            meta: meta(repo, formats: formats, parameters: parameters, license: license, downloads: downloads, likes: likes),
+            family: familyOf(repo: repo, meta: meta),
+            meta: meta,
             archived: local != nil,
             apps: local?.appNames ?? [],
             downloading: false,
@@ -28,20 +33,25 @@ extension FixtureData {
     }
 
     static let hits: [SearchHit] = [
-        hit(smolGGUF, formats: ["gguf"], parameters: 134_515_008, downloads: 104_300, likes: 61),
-        hit("unsloth/Qwen3.8-9B-Instruct-GGUF", formats: ["gguf"], parameters: 9_100_000_000, downloads: 912_000, likes: 540),
+        hit(smolGGUF, formats: ["gguf"], parameters: 134_515_008, downloads: 104_300, likes: 61, base: smolBase),
+        hit(
+            "unsloth/Qwen3.8-9B-Instruct-GGUF", formats: ["gguf"], parameters: 9_100_000_000, downloads: 912_000,
+            likes: 540, base: "Qwen/Qwen3.8-9B-Instruct"
+        ),
         hit(
             "mlx-community/Qwen3.8-9B-Instruct-4bit", formats: ["mlx", "safetensors"], parameters: 9_100_000_000,
-            downloads: 71_400, likes: 96
+            downloads: 71_400, likes: 96, base: "Qwen/Qwen3.8-9B-Instruct"
         ),
         hit(deepSeek, formats: ["gguf"], parameters: 284_000_000_000, downloads: 48_200, likes: 310, license: "mit"),
         hit(
             "bartowski/Gemma-4-12B-it-GGUF", formats: ["gguf"], parameters: 12_200_000_000, downloads: 388_000,
             likes: 271, license: "gemma"
         ),
-        hit(smolMLX, formats: ["mlx", "safetensors"], parameters: 134_515_008, downloads: 9100, likes: 12),
         hit(
-            "HuggingFaceTB/SmolLM2-135M-Instruct", formats: ["safetensors", "onnx"], parameters: 134_515_008,
+            smolMLX, formats: ["mlx", "safetensors"], parameters: 134_515_008, downloads: 9100, likes: 12, base: smolBase
+        ),
+        hit(
+            smolBase, formats: ["safetensors", "onnx"], parameters: 134_515_008,
             downloads: 2_410_000, likes: 302
         ),
     ]
@@ -49,11 +59,11 @@ extension FixtureData {
     static let moreHits: [SearchHit] = [
         hit(
             "bartowski/Phi-5-mini-instruct-GGUF", formats: ["gguf"], parameters: 3_800_000_000, downloads: 204_000,
-            likes: 133, license: "mit"
+            likes: 133, license: "mit", base: "microsoft/Phi-5-mini-instruct"
         ),
         hit(
             "mlx-community/Phi-5-mini-instruct-8bit", formats: ["mlx", "safetensors"], parameters: 3_800_000_000,
-            downloads: 18_300, likes: 22, license: "mit"
+            downloads: 18_300, likes: 22, license: "mit", base: "microsoft/Phi-5-mini-instruct"
         ),
     ]
 
@@ -76,6 +86,18 @@ extension FixtureData {
         return quants.map { quant, bytes in
             (quant, bitsPerWeight[quant].map { UInt64(Double(parameters) * $0 / 8) } ?? bytes)
         }
+    }
+
+    /// The repositories made from the same base model: the other editions of
+    /// this one, and a training of it that is a model of its own.
+    private static func related(to repo: String, meta: ModelMeta) -> [SearchHit] {
+        let family = familyOf(repo: repo, meta: meta)
+        let editions = (hits + moreHits).filter { $0.id != repo && $0.family.key == family.key }
+        let tuned = hit(
+            "example-lab/\(family.name)-Coder-GGUF", formats: ["gguf"], parameters: meta.parameters ?? 134_515_008,
+            downloads: 5200, likes: 18, base: "\(family.organisation)/\(family.name)"
+        )
+        return editions + [tuned]
     }
 
     /// Whether the canned provider or the canned library has the repository.
@@ -152,12 +174,13 @@ extension FixtureData {
         detailed.usedStorage = files.map(\.size).reduce(0, +)
         return HubModel(
             id: repo,
+            family: familyOf(repo: repo, meta: detailed),
             commit: local?.commit ?? revision(of: repo),
             fromArchive: false,
             meta: detailed,
             files: files,
             variants: variants,
-            related: hits.filter { $0.id != repo }.prefix(3).map { $0 },
+            related: related(to: repo, meta: detailed),
             readme: readme,
             archived: local != nil,
             apps: local?.apps ?? [],

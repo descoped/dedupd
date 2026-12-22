@@ -18,6 +18,11 @@
       "archived_at": null,
       "checked_at": 1700000000,
       "commit": "0123456789abcdef0123456789abcdef01234567",
+      "family": {
+        "key": "org/repo",
+        "name": "Repo",
+        "organisation": "org"
+      },
       "fetched_at": 1700000000,
       "fit": {
         "memory": 375000,
@@ -58,12 +63,14 @@
       },
       "mismatch": 0,
       "not_upstream": 0,
-      "ollama_tags": [],
+      "ollama_tags": [
+        "latest"
+      ],
       "provider": "hf",
       "repo": "org/Repo-GGUF",
       "revisions": 1,
-      "stored_bytes": 300008,
-      "stored_files": 2,
+      "stored_bytes": 305031,
+      "stored_files": 4,
       "unchecked": 0,
       "upstream": "ok",
       "verified": 4

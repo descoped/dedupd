@@ -424,6 +424,11 @@ RustBuffer uniffi_dedupd_client_fn_func_enroll_override_key(RustBuffer daemon, R
 RustBuffer uniffi_dedupd_client_fn_func_error_message(RustBuffer error, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FAMILY
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FAMILY
+RustBuffer uniffi_dedupd_client_fn_func_family(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FAVORITES
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_FAVORITES
 RustBuffer uniffi_dedupd_client_fn_func_favorites(RustBuffer daemon, RustCallStatus *_Nonnull out_status
@@ -939,6 +944,12 @@ uint16_t uniffi_dedupd_client_checksum_func_enroll_override_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ERROR_MESSAGE
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ERROR_MESSAGE
 uint16_t uniffi_dedupd_client_checksum_func_error_message(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_FAMILY
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_FAMILY
+uint16_t uniffi_dedupd_client_checksum_func_family(void
     
 );
 #endif

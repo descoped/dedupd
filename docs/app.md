@@ -41,6 +41,25 @@ rejected and not sent anywhere:
 The Library lists the models in the store with their [memory fit](#memory-fit), format, size, the apps they are active
 in, and whether their files are verified against Hugging Face. The inspector shows the details of the selected model.
 
+### Editions
+
+A model is published in several *editions*: GGUF in several quantizations, MLX in 4-bit or 8-bit, by different
+publishers. The Library shows one row for each model. When dedupd holds more than one repository of it, the row opens to
+show them, and its inspector lists every edition with its size and the apps that have it. The **Group Editions** button
+in the toolbar switches to one row for each repository.
+
+Every action applies to one repository: activate, archive and delete an edition, not the model.
+
+When one edition fits this Mac and can be used by every app that runs the model, the inspector names it and the space
+that deleting the other repositories would free. Nothing is deleted without your confirmation. A repository that is in
+the Hugging Face cache is never suggested for deletion, because tools ask for it by name.
+
+Two repositories are editions of one model when they state the same base model and have its name, apart from words for
+the format and the quantization. A fine-tuned model, an adapter or a merge has a row of its own. A repository that does
+not state its base model is grouped only with others of the same publisher and name.
+
+### Actions
+
 - **Activate** places the model in an app as clones. If small files such as a README are missing from the store, they
   are downloaded first.
 - **Deactivate** removes the model from an app. The stored copy remains. In Ollama, a model is always removed as a
@@ -58,6 +77,9 @@ In a narrow window, the table hides the Added, Format, Size and Apps columns, in
 Search Hugging Face, or paste a repository name or URL into the search field. Each result shows its memory fit and
 whether it is installed. Favorites are marked with a star. The inspector lists the model's variants with their sizes.
 Download fetches one variant and activates it in the selected apps.
+
+Results that are [editions](#editions) of one model share a row. It shows an edition that is installed or that runs on
+this Mac, and opens to show the others in the results. The inspector lists further editions on Hugging Face.
 
 For GGUF models, Discover shows one **Recommended** quantization: `Q4_K_M` if it fits, otherwise the nearest one that
 does. Quantizations that are installed or downloading are also shown. The rest are under **Other versions**. If none is

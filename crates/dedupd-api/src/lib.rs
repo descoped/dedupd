@@ -52,6 +52,7 @@ pub mod app;
 pub mod audit;
 pub mod consent;
 pub mod daemon;
+pub mod family;
 pub mod favorites;
 pub mod hub;
 pub mod jobs;
