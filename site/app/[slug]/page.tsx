@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getCMSContent, resolveSeoContent, SeoJsonLd } from '@krantho/ui-react/server'
+import { DialBackdrop } from '../../components/dial'
 import { Release } from '../../components/release'
 import { SectionAddress } from '../../components/section-address'
 import { sectionsOf } from '../../lib/sections'
@@ -37,6 +38,7 @@ export default async function Page({ params }: Props): Promise<React.ReactElemen
     <>
       <SeoJsonLd collection="pages" slug={slug} />
       <header className="page-hero">
+        <DialBackdrop />
         <h1>{String(page.fields.headline)}</h1>
         <p className="hero-lead">{String(page.fields.lead)}</p>
       </header>

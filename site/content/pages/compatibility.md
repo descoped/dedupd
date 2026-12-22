@@ -1,8 +1,8 @@
 ---
 title: "Compatibility"
-description: "The apps and model formats dedupd supports on a Mac: Ollama, LM Studio, Bionic, MLX, llama.cpp and Hugging Face tools, with GGUF, MLX and safetensors."
+description: "Apps and model formats supported by dedupd on macOS: Ollama, LM Studio, Bionic, MLX, llama.cpp and huggingface_hub, with GGUF, MLX and safetensors."
 headline: "Supported apps and model formats"
-lead: "dedupd works with Ollama, LM Studio, Bionic, MLX, llama.cpp and Hugging Face tools. A downloaded model can be used in every app that supports its format, without plug-ins or changed settings."
+lead: "dedupd writes models to the folders that Ollama, LM Studio, Bionic and the Hugging Face cache read. The apps need no plug-in and no configuration."
 order: 2
 ---
 
@@ -12,31 +12,32 @@ order: 2
 |---|---|---|---|
 | Ollama | Yes | 4-bit and 8-bit | No |
 | LM Studio and Bionic | Yes | Yes | No |
-| MLX tools (`mlx_lm`) | – | Yes | – |
+| `mlx_lm` | – | Yes | – |
 | llama.cpp | Yes | – | – |
 | `hf` and `huggingface_hub` | Yes | Yes | Yes |
 
-MLX tools, llama.cpp and Hugging Face tools share the Hugging Face cache, so activating a model there makes it available to all of them.
+LM Studio and Bionic read the same models folder. `mlx_lm`, llama.cpp and `huggingface_hub` read the Hugging Face cache. One activation per folder is enough.
 
-dedupd was tested with Ollama 0.40.16 and Bionic 1.2.0. Other versions aren't blocked, and the app tells you when yours hasn't been tested.
+Tested with Ollama 0.40.16 and Bionic 1.2.0. The app shows when your installed version is untested.
 
 ## MLX models in Ollama
 
-Ollama can't download MLX models from Hugging Face, and importing one writes a second full copy. dedupd adds 4-bit and 8-bit MLX models to Ollama without that copy. A 16 GB model took about 110 MB of extra space.
+Ollama can't pull MLX models from Hugging Face, and `ollama create` writes a second full copy of the weights. dedupd clones the weights files and rewrites the safetensors index in the clone, so Ollama can load them. A 16 GB model used about 110 MB of additional disk space.
 
-Ollama only runs the MLX architectures it knows. If it rejects a model, dedupd shows you Ollama's reason and keeps the download for your other apps.
+- Supported: 4-bit and 8-bit MLX models with an architecture that Ollama implements.
+- If Ollama rejects the architecture, dedupd shows Ollama's error. The model remains available to the other apps.
+- The file layout is not documented by Ollama and can change in a later version.
 
-This relies on behaviour Ollama doesn't document, so a future Ollama version may need a dedupd update.
+## Requirements
 
-## Mac requirements
+- macOS 26 or later
+- Apple silicon
+- APFS, the default file system on macOS
+- For models on an external disk: APFS on that disk and a dedupd store on it, because clones can't cross volumes
 
-- macOS 26 or later on Apple silicon.
-- An APFS disk, which is the standard on every Mac. APFS clones share disk blocks between files.
-- External disks need APFS and a dedupd store of their own, because clones can't cross volumes.
+## Limitations
 
-## What doesn't work
-
-- Ollama can't use a GGUF model that is split into several files.
-- GGUF and MLX versions of the same model are different files, so they don't share space.
-- Models that exist only in Ollama's own library can't be shared. Hugging Face is the only source today.
-- Image, video and speech models can be stored for Hugging Face tools, but not added to Ollama, LM Studio or Bionic.
+- Ollama can't load GGUF models that are split into several files.
+- GGUF and MLX editions of a model are different files and share no disk space.
+- Models from Ollama's own library are not supported. Hugging Face is the only source.
+- Image, video and speech models can be stored in the Hugging Face cache, but not activated in Ollama, LM Studio or Bionic.

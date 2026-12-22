@@ -15,6 +15,17 @@ This file holds the owner's decisions for this site. The `krantho-docs-site` ski
 - Home is a hero and four sections (storage, safety, memory fit, keeping models), each a benefit that solves something for the reader. The owner's rule: 3 to 5 dead-clear selling points. There is no closing call to action, because it repeated the hero.
 - Words are in `site/content`, layout in code (`site/README.md`). Outline first for a new page or a new shape, and build after the owner agrees.
 
+## Theme: the app icon
+
+The owner wants the whole site to follow the macOS app icon (`macos-app/Dedupd/AppIcon.icon`), which he finds by far the best-looking part of the product. The icon is the only source of the look. Do not borrow from a game, a film or another brand: no copied colour schemes, lettering, glitch effects or names.
+
+- What the icon is: a deep navy instrument with one light inside it; a glass monogram from ice to electric blue; a dial of 60 ticks, a thin ring and four arcs; a rim of light on its edge.
+- Tokens at the top of `site/app/globals.css`: `--bg` to `--bg-foot` (the icon's ground), `--ice` to `--electric` (the glass), `--hud` (the dial's lines), `--rim` (the edge of a panel). `--warm` is the only other hue and means disk space wasted. A new colour needs a meaning.
+- Always dark, as the icon is; there is no light version.
+- `components/dial.tsx` has the icon's geometry. On the dial of the home page the monogram is the store and each arc is an app; on the disk dials a tick is 1 GB. A dial shows a fact; it is not a pattern to fill space with. The one exception is the faint dial behind a page's heading.
+- Headings and numbers on dials are in Jura (SIL Open Font License, served from the site), whose round, even strokes match the monogram. Text is in the system font, labels on instruments in the monospaced one.
+- Glow marks what is lit: the monogram, the main button, a used tick. Text has no glow. Movement stops with "reduce motion".
+
 ## Voice of the site
 
 The reader is a tech-savvy person who runs local models in Ollama, LM Studio or MLX and knows GGUF, quantization and GPU memory. They want to know what dedupd does for them, not how it is built.
@@ -51,6 +62,7 @@ Test every line before it goes in, and rewrite or delete it when one answer is n
 - Use the words of the reader's tools (GGUF, chat template, APFS). Leave out dedupd's internals: placer, content-addressed, adoption, reclaim, finding, revision. Technical does not mean a spec sheet for developers, which was rejected too.
 - On the Guide, name the exact buttons and screens.
 - No hype, no slogans, no metaphors, no colon that reveals the point, no asides between dashes, no speed claims that were not measured.
+- Say what the software does, to what, with the number: "blocks" and "warns", not "a serious finding"; "hashes new files and replaces duplicates with APFS clones", not "frees space". A set of properties is a table. A sentence that only introduces the next one is deleted. (The owner had all pages rewritten for this on 2026-12-22.)
 - Planned is called planned, untested is called untested. No findings never reads as "safe". No Touch ID.
 
 ## Voice of `docs/` and the README
@@ -76,7 +88,7 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 
 1. `cd site && pnpm build` passes, and every internal link and anchor in `out/` resolves. Renaming a `##` heading changes its anchor.
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`.
-3. Look at every page in light and dark at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the address follows the section read.
+3. Look at every page at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the address follows the section read.
 4. List every heading and lead (`grep -hE '^(headline|lead|## )' content/pages/*.md`, and `content/home.ts`) and put each through the four questions under "Never write word salad".
 5. No bold: `grep -n '\*\*' content/pages/*.md` finds nothing.
 6. No submenu: each page in `out/` has one `<nav>`, the header's (`grep -o '<nav' out/guide/index.html | wc -l` gives 1).

@@ -1,59 +1,65 @@
 ---
 title: "Safety"
-description: "How dedupd checks a Hugging Face model before and after download, what happens when it finds something, and what the checks cannot detect."
-headline: "How dedupd checks downloaded models"
-lead: "Pickle files, scripts and chat templates can run code on your Mac. dedupd inspects a model before it downloads the weights, and again before it adds the model to an app."
+description: "The checks dedupd runs on Hugging Face models before and after download: file types, GGUF and safetensors headers, chat templates, scan results, checksums and ClamAV."
+headline: "Model safety checks"
+lead: "dedupd inspects a model before it downloads the weights, and inspects the stored files before it adds them to an app. A blocked model is not added to any app."
 order: 1
 ---
 
-## What dedupd checks
+## Checks
 
-| Check | Detects |
-|---|---|
-| File names | Executables, installers and libraries block the download. Pickle files, scripts and archives are listed as warnings, because they can run code. |
-| GGUF and safetensors headers | Data after the last tensor, and invalid headers. |
-| Chat templates | Shell commands, sandbox escapes and injected instructions. The inference engine executes these Jinja templates. |
-| Hugging Face scan results | Files that Hugging Face lists as unsafe or infected. They block the download. |
-| Checksums | Files that don't match the checksum published by Hugging Face. |
+| Check | Blocks | Warns |
+|---|---|---|
+| File types | Executables, libraries, installers, Windows scripts | Pickle files, Python and shell scripts, archives |
+| GGUF and safetensors | Data after the last tensor, a `.gguf` file in another format | Truncated files, unreadable headers, unknown tensor types |
+| Chat templates | `eval`, `os.popen` and shell commands in Jinja expressions, sandbox escapes such as `__globals__`, prompt injection | Web addresses, command names, long encoded data |
+| Hugging Face scan | Files listed as infected or unsafe | Files listed with another issue |
+| Checksum | A file that differs from the published checksum | |
 
-dedupd reads the files. It never executes, unpickles or renders them.
+Before the download, dedupd requests only the header of each GGUF and safetensors file. It does not execute, unpickle or render any file.
 
-## What happens when a check fails
+## Blocked models
 
-A serious finding, such as an executable or a template that runs a command, stops the job. The model is not added to any app, and dedupd shows you the file and the reason.
+A block before the download stops the job before any weights are transferred. A block after the download leaves the files in the store. In both cases dedupd shows the file and the reason.
 
-A minor finding, such as a pickle file or a web address in a template, is listed and the download continues.
+A warning is shown on the job, and the download continues.
 
-You can override a stop, but only in the app and with your login password. Scripts, agents and the command line can't. An overridden download is stored without being added to any app.
+You can override a block in the app with your login password. The model is then stored but not added to an app. There is no override in the command line or the local API, so scripts and agents can't bypass a block.
 
-## Add virus scanning with ClamAV
+## ClamAV scanning
 
-With ClamAV set up, dedupd scans the code files, pickle files, archives and executables in a download before the model is activated. Install it with Homebrew, then select Set Up on the Daemon screen:
+dedupd uses your ClamAV installation to scan scripts, pickle files, archives and executables after the download. GGUF and safetensors files are not scanned.
 
 ```sh
 brew install clamav
 ```
 
-dedupd keeps its own ClamAV settings and signatures, about 115 MB, and does not change your own ClamAV configuration. The scanner uses about 1.7 GB of memory while it runs and stops after ten idle minutes. Stored files are scanned again when new signatures arrive.
+Then select Set Up under Virus scanner on the Daemon screen. dedupd creates its own configuration and downloads the signatures, about 115 MB. Your existing ClamAV configuration is not changed.
 
-Scanning has been tested with ClamAV 1.5.5 from Cisco's package. The Homebrew build has not been tested yet.
+| Property | Value |
+|---|---|
+| Required version | ClamAV 1.4 or later |
+| Tested version | 1.5.5 from Cisco's package. The Homebrew build is not tested yet |
+| Memory | About 1.7 GB while `clamd` runs. It stops after 10 idle minutes |
+| Signature updates | Once a day |
+| Rescans | Stored files are scanned again when new signatures are available |
 
-## What dedupd can't detect
+## Not detected
 
-No findings doesn't mean a model is safe. These are not detected:
+A model without findings is not proven safe. The checks do not detect:
 
-- harmful behaviour or backdoors trained into the weights
-- malware that ClamAV has no signature for
-- security holes in the app that loads the model
-- a publisher pretending to be someone else
+- backdoors and harmful behaviour trained into the weights
+- malware without a ClamAV signature
+- vulnerabilities in the software that loads the model
+- a publisher that impersonates another
 
-Models that were already in your apps are checked when you activate them in another app, not when dedupd first finds them.
+Models that were in an app before you installed dedupd are inspected when you activate them in another app.
 
-## How to choose safer models
+## Recommendations
 
-- Choose GGUF or safetensors over pickle files (`.bin`, `.pt`, `.ckpt`).
-- Check the account name on Hugging Face before you download.
-- Leave `trust_remote_code` off unless you have read the code.
-- Run agents and tool-using models in a sandbox, away from your secrets.
+- Use GGUF or safetensors instead of pickle formats (`.bin`, `.pt`, `.ckpt`).
+- Verify the publisher's account on Hugging Face.
+- Keep `trust_remote_code` off unless you have read the code.
+- Run agents and tool-calling models in a sandbox without access to credentials.
 
-The full list of checks and rules is in the [safety reference on GitHub](https://github.com/descoped/dedupd/blob/main/docs/safety.md).
+All rules are listed in the [safety reference](https://github.com/descoped/dedupd/blob/main/docs/safety.md) on GitHub.

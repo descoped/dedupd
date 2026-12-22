@@ -1,5 +1,5 @@
 // The logo and the GitHub link of the site's header, drawn in the text colour
-// so they follow the light and dark theme. The logo is the one in
+// The monogram has the app icon's colours. The logo is the one in
 // docs/images/logo.svg: the monogram, then the wordmark, which ends in the
 // monogram so it reads dedupd.
 
@@ -15,7 +15,15 @@ export function Logo(): React.ReactElement {
       stroke="currentColor"
       strokeLinecap="round"
     >
-      <g transform="translate(54 126)" strokeWidth="12">
+      <defs>
+        {/* The app icon's glass: ice at the top, electric blue at the foot */}
+        <linearGradient id="logo-glass" gradientUnits="userSpaceOnUse" x1="0" y1="-120" x2="0" y2="120">
+          <stop offset="0" stopColor="#ccf7ff" />
+          <stop offset="0.6" stopColor="#1cc6fb" />
+          <stop offset="1" stopColor="#00a8f5" />
+        </linearGradient>
+      </defs>
+      <g className="logo-monogram" transform="translate(54 126)" stroke="url(#logo-glass)" strokeWidth="15">
         <circle r="48" />
         <path d="M-48 -48V120M48 48V-120" />
       </g>
