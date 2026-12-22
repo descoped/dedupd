@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Home } from '../content/home-types'
 import { downloadHref } from '../lib/download'
+import { DiskDial, Instrument } from './dial'
 import { Shot } from './shot'
 
 // The landing page: a hero and four sections, each one thing dedupd does for
@@ -10,35 +11,30 @@ import { Shot } from './shot'
 function Example({ example }: Readonly<{ example: Home['save']['example'] }>): React.ReactElement {
   const total = example.gb * example.apps.length
   return (
-    <figure className="example">
-      <div className="example-case">
-        <p className="example-title">Without dedupd</p>
-        {example.apps.map((app) => (
-          <div className="example-row" key={app}>
-            <span className="example-app">{app}</span>
-            <span className="bar bar-full">{example.gb} GB</span>
-          </div>
-        ))}
-        <p className="example-total">
-          <strong>{total} GB</strong> of disk
-        </p>
+    <figure className="example panel">
+      <div>
+        <p className="readout">Without dedupd</p>
+        <DiskDial used={total} scale={total} warm />
+        <dl>
+          {example.apps.map((app) => (
+            <div key={app}>
+              <dt>{app}</dt>
+              <dd>{example.gb} GB copy</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-      <div className="example-case example-case-after">
-        <p className="example-title">With dedupd</p>
-        <div className="example-row">
-          <span className="example-app">Store</span>
-          <span className="bar bar-full bar-store">{example.gb} GB</span>
-        </div>
-        {example.apps.map((app) => (
-          <div className="example-row" key={app}>
-            <span className="example-app">{app}</span>
-            <span className="bar bar-clone" role="img" aria-label="clone, no additional space" />
-          </div>
-        ))}
-        <p className="example-key">Hatched bars are clones that share the stored data.</p>
-        <p className="example-total">
-          <strong>{example.gb} GB</strong> of disk
-        </p>
+      <div>
+        <p className="readout">With dedupd</p>
+        <DiskDial used={example.gb} scale={total} />
+        <dl>
+          {example.apps.map((app) => (
+            <div key={app}>
+              <dt>{app}</dt>
+              <dd>APFS clone</dd>
+            </div>
+          ))}
+        </dl>
       </div>
       <figcaption>{example.caption}</figcaption>
     </figure>
@@ -51,7 +47,7 @@ function Checks({ checks, caption }: Readonly<{ checks: Home['security']['checks
     <figure className="checks">
       <ol role="list" aria-label="The checks a model goes through, in order">
         {checks.map((step) => (
-          <li key={step.title} role="listitem">
+          <li key={step.title} role="listitem" className="panel">
             <strong>
               {step.title}
               <span className="sr-only">: </span>
@@ -71,21 +67,24 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
   return (
     <>
       <section className="hero">
-        <h1>
-          {hero.title.map((line) => (
-            <span key={line}>{line} </span>
-          ))}
-        </h1>
-        <p className="hero-lead">{hero.lead}</p>
-        <div className="hero-actions">
-          <a className="button" href={download}>
-            {hero.primary}
-          </a>
-          <Link className="button button-quiet" href={hero.secondary.href}>
-            {hero.secondary.label}
-          </Link>
+        <div className="hero-text">
+          <h1>
+            {hero.title.map((line) => (
+              <span key={line}>{line} </span>
+            ))}
+          </h1>
+          <p className="hero-lead">{hero.lead}</p>
+          <div className="hero-actions">
+            <a className="button" href={download}>
+              {hero.primary}
+            </a>
+            <Link className="button button-quiet" href={hero.secondary.href}>
+              {hero.secondary.label}
+            </Link>
+          </div>
+          <p className="hero-note">{hero.note}</p>
         </div>
-        <p className="hero-note">{hero.note}</p>
+        <Instrument apps={hero.dial} />
         <div className="hero-shot">
           <Shot
             name="library"

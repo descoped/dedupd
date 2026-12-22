@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Analytics } from '../components/analytics'
 import { SiteHeader } from '../components/site-header'
 import { site } from '../lib/krantho'
+import '@fontsource-variable/jura/wght.css'
 import './globals.css'
 
 const { name, description, baseUrl } = site.config.site
@@ -14,14 +15,11 @@ export const metadata: Metadata = {
 }
 
 // A phone lays the page out at its own width; its browser bars take the
-// page's background, light or dark
+// page's background
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#111418' },
-  ],
+  themeColor: '#030612',
 }
 
 export default function RootLayout({

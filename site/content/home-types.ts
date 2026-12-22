@@ -12,7 +12,7 @@ export interface PageLink {
 }
 
 export interface Home {
-  hero: { title: string[]; lead: string; primary: string; secondary: PageLink; note: string }
+  hero: { title: string[]; dial: [string, string, string, string]; lead: string; primary: string; secondary: PageLink; note: string }
   save: {
     heading: string
     paragraphs: string[]

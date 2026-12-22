@@ -1,103 +1,104 @@
 ---
 title: "What's new"
-description: "Every dedupd release and what it brings, and what is planned next."
-headline: "What's new"
-lead: "Every release of dedupd, newest first."
+description: "Release history of dedupd, with the changes in each version, and planned features."
+headline: "Release history"
+lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
-## Clearer safety messages
+## Corrected finding count
 
 *v0.7.1, December 20, 2026*
 
-Small corrections to the safety checks from 0.7.0.
+The message for a blocked model counted warnings as blocking findings. It now counts only the findings that block the model.
 
-- A stopped model shows the right number of serious findings
-- Clearer wording about when ClamAV runs
+- The Virus scanner card states when `clamd` starts and stops
 
-## Safety checks for downloads
+## Safety checks and ClamAV scanning
 
 *v0.7.0, December 20, 2026*
 
-dedupd inspects a model before it downloads the weights, and again before it adds the model to an app. A serious finding blocks the model and shows the reason. [Safety checks](/safety/)
+dedupd inspects file types, GGUF and safetensors headers, chat templates and Hugging Face scan results before it downloads the weights, and inspects the stored files before activation. [Safety checks](/safety/)
 
-- Checks file names, GGUF and safetensors files, chat templates and Hugging Face's own scan
-- Malware scanning with ClamAV, if set up
-- Override a stop in the app, with your login password
-- The `dedupd` command in Terminal, and a skill that documents it for coding assistants
+- Scans scripts, pickle files and archives with your ClamAV installation
+- Override of a blocked model in the app, with your login password
+- `dedupd` command in Terminal
+- `dedupd docs --install`: the command reference as a skill for Claude Code
 
-## Continue stopped downloads from the menu bar
+## Retry stopped jobs from the menu bar
 
 *v0.6.1, December 19, 2026*
 
-When a download stops, the menu bar shows the reason and what you can do about it.
+The menu bar panel shows why a download or activation stopped, with the same actions as the Downloads screen.
 
-## Delete a model everywhere at once
+## Delete models
 
 *v0.6.0, December 19, 2026*
 
-Remove a model from every app, from dedupd and from attached archives in one step. You see the list of files first.
+Delete removes a model from all apps, the store and attached archives. It lists the files first and keeps files that another model uses.
 
-- Right-click menus on every list
-- The memory each model needs
-- Your own colors and limits for what fits your Mac
+- Context menus in every list
+- Estimated memory use per model and quantization
+- Configurable limits and colors for models that fit, are tight or are too large
 
-## See which app runs a model
+## Compatible apps per model
 
 *v0.5.2, December 10, 2026*
 
-Search results and your library show whether a model runs on your Mac, and in which app.
+Discover and Library show which installed apps can run a model on your Mac.
 
-- Green, orange and red rows for what fits, is tight or can't run
-- A switch that shows only what runs on your Mac
+- Rows colored by result: runs, tight, can't run
+- Filter for models that run on your Mac
 
 ## GPU memory check
 
 *v0.5.0, December 10, 2026*
 
-dedupd compares a model with your GPU memory before you download it, and recommends a version of GGUF models.
+dedupd compares the size of the weights with the memory macOS allows the GPU to use, and recommends a GGUF quantization.
 
-- Image and speech models are no longer offered to apps that can't run them
-- Downloading one version no longer brings other weight files with it
+- Image and speech models are no longer offered to Ollama and Bionic
+- A quantization is downloaded without the other weight files of the repository
 
-## Built and signed on GitHub
+## Release builds on GitHub Actions
 
 *v0.4.0, December 10, 2026*
 
-No changes in the app. From this version, you can verify that the download was built from the public source code.
+No changes to the app or the daemon. Releases are built, signed and notarized on GitHub, with build attestations for each file.
 
-## External disks and favorites
+## External disks, favorites and updates
 
 *v0.3.0, November 21, 2026*
 
-Share models between apps that keep them on an external disk, and archive models to several disks.
+One store per APFS volume, so apps with models on an external disk can share them. Several named archives.
 
-- Star models as favorites, and import your likes from Hugging Face
-- dedupd checks for updates and offers new versions
+- Favorites, with import of your Hugging Face likes
+- Daily check for new versions
+- Archive copies are read back before the local file is deleted
 
-## Archive and restore from the app
+## Archive and restore in the app
 
 *v0.2.0, November 16, 2026*
 
-Move a model to another disk and bring it back from your library, with progress along the way.
+Archive a model to another disk and restore it from the Library, with progress and speed.
 
-- An Activity screen that lists each activation, deactivation, archive and restore
+- Activity screen: every activation, deactivation, archive and restore
 - Shows Ollama's error when it rejects a model
 
-## The first release
+## First release
 
 *v0.1.0, November 12, 2026*
 
-Download a model once and use it in Ollama, LM Studio, Bionic and Hugging Face tools.
+One content-addressed store with APFS clones for Ollama, LM Studio, Bionic and the Hugging Face cache.
 
-- Scans existing models and replaces duplicate files with APFS clones
-- 4-bit and 8-bit MLX models in Ollama, without a second full copy
+- Deduplicates existing models
+- 4-bit and 8-bit MLX models in Ollama without a second copy of the weights
+- Local Hugging Face and Ollama registry endpoints on port 8642
 
-## Coming next
+## Planned
 
-These are planned, and there are no dates yet. The details are in the [roadmap](https://github.com/descoped/dedupd/blob/main/docs/roadmap.md).
+No release dates are set. Details are in the [roadmap](https://github.com/descoped/dedupd/blob/main/docs/roadmap.md).
 
-- See all versions of a model together, and get the right one for each app
-- Download from ModelScope as well as Hugging Face
-- Run dedupd on Linux with NVIDIA GPUs, from the command line
-- Support for more apps
+- Catalogue that groups the GGUF, MLX and other editions of a model
+- ModelScope as a second source
+- Linux with NVIDIA GPUs, command line only
+- More apps

@@ -1,30 +1,30 @@
+/* The theme is the app icon's (macos-app/Dedupd/AppIcon.icon): a deep navy
+   instrument with one light inside it. Always dark, as the icon is.
+   --ice to --electric is the monogram's glass, --hud the dial's lines, and
+   --warm the only other hue, for what costs disk. */
 :root {
-  color-scheme: light dark;
-  --bg: #ffffff;
-  --fg: #1c1f24;
-  --muted: #5b6370;
-  --line: #e3e6ea;
-  --accent: #2f6fdb;
-  --on-accent: #ffffff;
-  --code-bg: #f4f5f7;
-  --soft: #f6f8fb;
-  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 18px 50px -12px rgb(16 24 40 / 22%);
+  color-scheme: dark;
+  --bg: #030612;
+  --bg-foot: #04182f;
+  --fg: #e4f3fb;
+  --muted: #8eabc2;
+  --line: rgb(95 227 255 / 16%);
+  --ice: #ccf7ff;
+  --hud: #5fe3ff;
+  --electric: #1cb8ff;
+  --warm: #ffb35c;
+  --accent: var(--hud);
+  --on-accent: #02101f;
+  --soft: rgb(10 32 62 / 55%);
+  --code-bg: rgb(38 120 190 / 18%);
+  --glow: 0 0 60px -12px rgb(28 184 255 / 45%);
+  --shadow: 0 30px 80px -30px rgb(0 0 0 / 90%), 0 0 90px -20px rgb(28 140 255 / 40%);
+  --display: 'Jura Variable', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* The light along the top and foot of the icon's edge */
+  --rim: linear-gradient(180deg, rgb(204 247 255 / 50%), rgb(95 227 255 / 12%) 22%, rgb(95 227 255 / 10%) 75%, rgb(95 227 255 / 34%));
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   line-height: 1.6;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111418;
-    --fg: #e6e8eb;
-    --muted: #9aa3ae;
-    --line: #2a3038;
-    --accent: #7aa7f5;
-    --on-accent: #0d1626;
-    --code-bg: #1b2027;
-    --soft: #151a21;
-    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 24px 60px -16px rgb(0 0 0 / 70%);
-  }
 }
 
 * {
@@ -39,8 +39,18 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: linear-gradient(180deg, var(--bg), var(--bg-foot)) var(--bg);
   color: var(--fg);
+}
+
+::selection {
+  background: var(--electric);
+  color: var(--on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 3px;
 }
 
 a {
@@ -186,7 +196,12 @@ main:focus {
   padding: 0 1.5rem;
 }
 
+.logo-monogram {
+  filter: drop-shadow(0 0 10px rgb(28 184 255 / 60%));
+}
+
 .top .logo {
+  overflow: visible;
   height: 2.75rem;
 }
 
@@ -218,8 +233,9 @@ main:focus {
 
 .button {
   align-items: center;
-  background: var(--accent);
-  border-radius: 0.65rem;
+  background: linear-gradient(180deg, var(--ice), var(--electric));
+  border-radius: 2rem;
+  box-shadow: var(--glow);
   color: var(--on-accent);
   display: inline-flex;
   font-size: 1.05rem;
@@ -227,35 +243,34 @@ main:focus {
   gap: 0.55rem;
   padding: 0.8rem 1.6rem;
   text-decoration: none;
-  transition: filter 0.15s;
+  transition: box-shadow 0.2s, filter 0.2s;
 }
 
 .button:hover,
 .button:focus-visible {
-  filter: brightness(0.92);
+  box-shadow: 0 0 44px -4px rgb(28 184 255 / 75%);
+  filter: brightness(1.06);
 }
 
 .button-small {
-  border-radius: 0.5rem;
+  box-shadow: none;
   font-size: 0.9rem;
   padding: 0.45rem 1rem;
 }
 
 .button-quiet {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--fg);
-}
-
-.button-quiet:hover,
-.button-quiet:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--muted);
-  filter: none;
+  background:
+    linear-gradient(180deg, #071a34, #051226) padding-box,
+    var(--rim) border-box;
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: var(--ice);
 }
 
 h1,
 h2,
 h3 {
+  font-family: var(--display);
   text-wrap: balance;
 }
 
@@ -263,42 +278,139 @@ main p {
   text-wrap: pretty;
 }
 
-/* The first screen: the promise, the way in, and the app */
+/* The first screen: the promise, the way in, the icon's dial, and the app */
 .hero {
+  align-items: center;
+  display: grid;
+  gap: 1.5rem 3rem;
   margin: 0 auto;
   max-width: 76rem;
-  padding: 5.5rem 1.5rem 0;
-  text-align: center;
+  padding: 3.5rem 1.5rem 0;
+}
+
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  }
+}
+
+.dial {
+  display: block;
+  height: auto;
+  justify-self: center;
+  max-width: 34rem;
+  overflow: visible;
+  width: 100%;
+}
+
+.dial path,
+.dial-ring {
+  fill: none;
+  stroke: var(--hud);
+  stroke-linecap: round;
+}
+
+.dial-ticks {
+  opacity: 0.5;
+}
+
+.dial-sweep path {
+  stroke: var(--ice);
+}
+
+/* One tick at a time, once round in a minute */
+.dial-sweep {
+  animation: dial-turn 60s steps(60) infinite;
+  transform-origin: 512px 512px;
+}
+
+.dial-ring {
+  stroke-width: 2;
+  opacity: 0.35;
+}
+
+/* The store lights up one app after another */
+.dial-app {
+  animation: dial-light 6s ease-in-out infinite;
+}
+
+.dial-app path {
+  stroke-width: 10;
+}
+
+.dial-app text {
+  fill: var(--ice);
+  font-family: var(--mono);
+  font-size: 29px;
+  letter-spacing: 0.06em;
+  text-anchor: middle;
+}
+
+.dial-monogram {
+  filter: drop-shadow(0 0 26px rgb(28 184 255 / 65%));
+}
+
+.dial .dial-monogram path {
+  fill: url(#dial-glass);
+  stroke: none;
+}
+
+@keyframes dial-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dial-light {
+  0%,
+  45%,
+  100% {
+    filter: none;
+    opacity: 0.72;
+  }
+
+  12% {
+    filter: drop-shadow(0 0 12px var(--electric));
+    opacity: 1;
+  }
 }
 
 .hero h1 {
-  font-size: clamp(2.2rem, 5.4vw, 4rem);
+  font-size: clamp(2.2rem, 4.6vw, 3.7rem);
   font-weight: 700;
-  letter-spacing: -0.022em;
-  line-height: 1.07;
-  margin: 0 auto;
-  max-width: 24ch;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  margin: 0;
 }
 
-/* One sentence a line */
+/* One sentence a line; the second in the monogram's glass */
 .hero h1 span {
   display: block;
   text-wrap: balance;
+}
+
+.hero h1 span + span {
+  background: linear-gradient(180deg, var(--ice), var(--electric));
+  background-clip: text;
+  color: transparent;
 }
 
 .hero-lead {
   color: var(--muted);
   font-size: clamp(1.1rem, 2vw, 1.3rem);
   line-height: 1.55;
-  margin: 1.5rem auto 0;
+  margin: 1.5rem 0 0;
   max-width: 40rem;
+}
+
+.page-hero .hero-lead {
+  margin-inline: auto;
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.9rem;
-  justify-content: center;
   margin-top: 2.25rem;
 }
 
@@ -315,8 +427,8 @@ html {
 }
 
 .hero-shot {
-  margin: 3.5rem auto 0;
-  max-width: 73rem;
+  grid-column: 1 / -1;
+  margin-top: 2rem;
 }
 
 /* A picture of the app, in the frame of a window */
@@ -325,7 +437,7 @@ html {
 }
 
 .shot img {
-  border: 1px solid var(--line);
+  border: 1px solid rgb(95 227 255 / 28%);
   border-radius: 0.85rem;
   box-shadow: var(--shadow);
   display: block;
@@ -377,97 +489,113 @@ html {
   }
 }
 
-/* The example in numbers: the same model, held by each app and held once */
+/* A pane of glass with the icon's rim of light */
+.panel {
+  background:
+    linear-gradient(180deg, #071a34, #051226) padding-box,
+    var(--rim) border-box;
+  border: 1px solid transparent;
+  border-radius: 1.25rem;
+}
+
+/* A label on an instrument */
+.readout {
+  color: var(--hud);
+  font-family: var(--mono);
+  font-size: 0.8rem !important;
+  letter-spacing: 0.08em;
+  margin: 0 !important;
+  text-transform: uppercase;
+}
+
+/* The same model held by each app, and held once */
 .example {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
   display: grid;
-  gap: 1.75rem;
+  gap: 2rem 1.75rem;
+  grid-template-columns: 1fr 1fr;
   margin: 0;
   padding: 1.75rem;
 }
 
-@media (min-width: 40rem) {
-  .example {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .example figcaption {
-    grid-column: 1 / -1;
-  }
+.example .readout {
+  text-align: center;
 }
 
-.example-title {
-  color: var(--muted);
-  font-size: 0.8rem !important;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  margin: 0 0 0.9rem !important;
-  text-transform: uppercase;
+.example dl {
+  font-size: 0.88rem;
+  margin: 0;
 }
 
-.example-row {
-  align-items: center;
-  display: grid;
-  gap: 0.25rem 0.75rem;
-  grid-template-columns: 4.5rem 1fr;
-  margin-bottom: 0.55rem;
-}
-
-.example-app {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.bar {
-  background: color-mix(in srgb, var(--muted) 38%, transparent);
-  border-radius: 0.4rem;
-  color: var(--fg);
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 0.35rem 0.6rem;
-}
-
-.bar-store {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.bar-clone {
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent) 30%, transparent) 0 6px,
-    color-mix(in srgb, var(--accent) 16%, transparent) 6px 12px
-  );
-  border: 1px dashed var(--accent);
-  display: block;
-  height: 0.7rem;
-  padding: 0;
-  width: 100%;
-}
-
-.example-key {
-  color: var(--muted);
-  font-size: 0.8rem !important;
-  margin: 0.4rem 0 0 !important;
-}
-
-.example-case {
+.example dl div {
+  border-top: 1px solid var(--line);
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  justify-content: space-between;
+  padding: 0.45rem 0;
 }
 
-.example-total {
-  font-size: 1rem !important;
-  margin: auto 0 0 !important;
-  padding-top: 1rem;
+.example dt {
+  color: var(--muted);
+}
+
+.example dd {
+  margin: 0;
 }
 
 .example figcaption {
   color: var(--muted);
   font-size: 0.88rem;
+  grid-column: 1 / -1;
   line-height: 1.5;
+}
+
+.gauge {
+  display: block;
+  height: auto;
+  margin: 1.25rem auto;
+  max-width: 14rem;
+  width: 100%;
+}
+
+.gauge path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 15;
+}
+
+.gauge-rest {
+  stroke: rgb(95 227 255 / 16%);
+}
+
+.gauge-used {
+  filter: drop-shadow(0 0 14px var(--electric));
+  stroke: var(--hud);
+}
+
+.gauge-warm .gauge-used {
+  filter: drop-shadow(0 0 14px rgb(255 140 40 / 80%));
+  stroke: var(--warm);
+}
+
+.gauge text {
+  fill: var(--ice);
+  text-anchor: middle;
+}
+
+.gauge-warm text {
+  fill: #ffe0b8;
+}
+
+.gauge-number {
+  font-family: var(--display);
+  font-size: 250px;
+  font-weight: 600;
+}
+
+.gauge-unit {
+  font-family: var(--mono);
+  font-size: 58px;
 }
 
 /* The three steps: a sequence, so they are numbered */
@@ -487,6 +615,7 @@ html {
 }
 
 .step-number {
+  font-family: var(--display);
   align-items: center;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   border-radius: 50%;
@@ -524,6 +653,11 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dial-sweep,
+  .dial-app {
+    animation: none;
+  }
+
   .button {
     transition: none;
   }
@@ -544,9 +678,6 @@ html {
 }
 
 .checks li {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
   counter-increment: check;
   display: grid;
   gap: 0.15rem;
@@ -559,6 +690,7 @@ html {
 }
 
 .checks li::before {
+  font-family: var(--display);
   align-items: center;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   border-radius: 50%;
@@ -622,15 +754,6 @@ html {
   left: 1rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  .shot img {
-    border-color: rgba(255, 255, 255, 0.16);
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.04),
-      0 24px 48px -12px rgba(0, 0, 0, 0.7);
-  }
-}
-
 /* A section of one column of text */
 .part-narrow {
   max-width: 46rem;
@@ -656,8 +779,43 @@ html {
 .page-hero {
   margin: 0 auto;
   max-width: 76rem;
-  padding: 5.5rem 1.5rem 1.5rem;
+  padding: 7.5rem 1.5rem 1.5rem;
+  position: relative;
   text-align: center;
+}
+
+/* The light behind the heading */
+.page-hero::before {
+  background: radial-gradient(closest-side, rgb(28 140 255 / 26%), transparent);
+  content: '';
+  height: 26rem;
+  left: 50%;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  width: min(60rem, 100vw);
+  z-index: -1;
+}
+
+/* The dial's upper edge over the heading: so large that it clears the text */
+.dial-backdrop {
+  left: 50%;
+  mask-image: linear-gradient(#000 3%, transparent 13%);
+  max-width: none;
+  opacity: 0.6;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  width: 110rem;
+  z-index: -1;
+}
+
+.dial-backdrop path {
+  fill: none;
+  stroke: var(--hud);
+  stroke-linecap: round;
 }
 
 .page-hero h1 {
@@ -744,7 +902,7 @@ html {
 /* The app's window: its upper part, as on the home page */
 .prose img {
   aspect-ratio: 1440 / 700;
-  border: 1px solid var(--line);
+  border: 1px solid rgb(95 227 255 / 28%);
   border-radius: 0.85rem;
   box-shadow: var(--shadow);
   display: block;
@@ -926,10 +1084,25 @@ html {
 
   .page-hero {
     padding-bottom: 0.5rem;
-    padding-top: 3.25rem;
+    padding-top: 5.5rem;
   }
 
   .row {
     padding-top: 3.5rem;
+  }
+}
+
+/* Three columns of text fit a phone when the cells are tighter */
+@media (max-width: 40rem) {
+  .prose th,
+  .prose td {
+    font-size: 0.86rem;
+    line-height: 1.45;
+    padding-right: 0.7rem;
+  }
+
+  .prose td code {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }

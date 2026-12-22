@@ -14,7 +14,7 @@ const moved = {
   'command-line': `${base}/guide/#command-line`,
   'how-it-works': `${docs}/how-it-works.md`,
   development: `${docs}/development.md`,
-  roadmap: `${base}/whats-new/#coming-next`,
+  roadmap: `${base}/whats-new/#planned`,
 }
 
 for (const [from, to] of Object.entries(moved)) {

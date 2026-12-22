@@ -11,6 +11,7 @@
     "download": "node scripts/download-link.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/jura": "^5.3.1",
     "@krantho/config": "^1.1.5",
     "@krantho/schema": "^1.1.5",
     "@krantho/seo": "^1.1.5",
