@@ -6,6 +6,19 @@ lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
+## More files checked, and deletes that finish
+
+*v0.8.2, December 22, 2026*
+
+The safety check reads files and chat templates it skipped before. Delete removes the remaining copies when a disk that was away is attached again.
+
+- Checks the chat template and system prompt that Hugging Face supplies for Ollama, before the download and before activation
+- Blocks a model file with data between its tensors
+- Shows a caution for a file ClamAV did not scan in full, such as one larger than about 2 GB
+- Clean Up removes copies of deleted models from a store or an archive that was not attached
+- Models from Ollama's own library can be deleted
+- Model names match with any capital letters
+
 ## GGUF and MLX editions grouped by model
 
 *v0.8.1, December 22, 2026*
