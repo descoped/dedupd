@@ -498,6 +498,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
                 Ok(AppList {
                     apps: profile::apps(&Installed::detect(&engine.dirs)),
                     machine: engine.machines().first().cloned(),
+                    sources: dedupd_api::source::model_sources(),
                 })
             })
             .await,

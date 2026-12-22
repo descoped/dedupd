@@ -807,6 +807,10 @@ public struct AppList: Equatable, Hashable {
      * it could not be read.
      */
     public var machine: Machine?
+    /**
+     * The sites this daemon downloads models from, Hugging Face first.
+     */
+    public var sources: [ModelSource]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -814,9 +818,13 @@ public struct AppList: Equatable, Hashable {
         /**
          * This Mac, which each variant's `fit` is judged against; none when
          * it could not be read.
-         */machine: Machine?) {
+         */machine: Machine?, 
+        /**
+         * The sites this daemon downloads models from, Hugging Face first.
+         */sources: [ModelSource]) {
         self.apps = apps
         self.machine = machine
+        self.sources = sources
     }
 
     
@@ -836,13 +844,15 @@ public struct FfiConverterTypeAppList: FfiConverterRustBuffer {
         return
             try AppList(
                 apps: FfiConverterSequenceTypeAppInfo.read(from: &buf), 
-                machine: FfiConverterOptionTypeMachine.read(from: &buf)
+                machine: FfiConverterOptionTypeMachine.read(from: &buf), 
+                sources: FfiConverterSequenceTypeModelSource.read(from: &buf)
         )
     }
 
     public static func write(_ value: AppList, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeAppInfo.write(value.apps, into: &buf)
         FfiConverterOptionTypeMachine.write(value.machine, into: &buf)
+        FfiConverterSequenceTypeModelSource.write(value.sources, into: &buf)
     }
 }
 
@@ -5231,7 +5241,7 @@ public func FfiConverterTypeModelMove_lift(_ buf: RustBuffer) throws -> ModelMov
 
 
 /**
- * [`Source`] for callers across the FFI.
+ * [`Source`] as the control API gives it.
  */
 public struct ModelSource: Equatable, Hashable {
     /**
@@ -11879,11 +11889,11 @@ fileprivate struct FfiConverterSequenceTypeSearchSort: FfiConverterRustBuffer {
 /**
  * The family rule, for the app's canned daemon.
  */
-public func familyOf(repo: String, meta: ModelMeta) -> Family  {
+public func familyOf(name: String, meta: ModelMeta) -> Family  {
     return try!  FfiConverterTypeFamily_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_dedupd_api_fn_func_family_of(
-        FfiConverterString.lower(repo),
+        FfiConverterString.lower(name),
         FfiConverterTypeModelMeta_lower(meta),uniffiCallStatus
     )
 })
@@ -11934,16 +11944,6 @@ public func jobIsFinished(state: JobState) -> Bool  {
     )
 })
 }
-/**
- * Every site this build downloads from, Hugging Face first.
- */
-public func modelSources() -> [ModelSource]  {
-    return try!  FfiConverterSequenceTypeModelSource.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_dedupd_api_fn_func_model_sources(uniffiCallStatus
-    )
-})
-}
 
 private enum InitializationResult {
     case ok
@@ -11960,7 +11960,7 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_dedupd_api_checksum_func_family_of() != 38972) {
+    if (uniffi_dedupd_api_checksum_func_family_of() != 61439) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_api_checksum_func_family_overlap() != 4171) {
@@ -11973,9 +11973,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_api_checksum_func_job_is_finished() != 45364) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_dedupd_api_checksum_func_model_sources() != 63158) {
         return InitializationResult.apiChecksumMismatch
     }
 

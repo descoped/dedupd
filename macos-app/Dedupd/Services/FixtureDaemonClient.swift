@@ -207,7 +207,7 @@ actor FixtureDaemonClient: DaemonClient {
 
     func apps(at address: String) async throws -> AppList {
         try await answering(address)
-        return AppList(apps: RecordedProfiles.apps, machine: judgingMachine)
+        return AppList(apps: RecordedProfiles.apps, machine: judgingMachine, sources: FixtureData.sources.all)
     }
 
     func models(at address: String) async throws -> [LibraryModel] {
@@ -253,10 +253,10 @@ actor FixtureDaemonClient: DaemonClient {
 
     func search(_ query: SearchQuery, at address: String) async throws -> SearchPage {
         try await answering(address)
-        if let source = ModelSource.all.first(where: { $0.id == query.source }), !source.host.isEmpty {
+        if let source = FixtureData.sources.all.first(where: { $0.id == query.source }), !source.host.isEmpty {
             let words = query.text.lowercased()
             let hits = FixtureData.otherHits.filter {
-                ModelSource(repo: $0.id) == source && (words.isEmpty || $0.id.lowercased().contains(words))
+                FixtureData.sources.source(of: $0.id) == source && (words.isEmpty || $0.id.lowercased().contains(words))
             }
             return SearchPage(models: hits, next: nil)
         }
@@ -275,7 +275,7 @@ actor FixtureDaemonClient: DaemonClient {
         try await answering(address)
         // The provider has no such repository: the real daemon says so.
         guard FixtureData.isKnown(repo) else {
-            throw ClientError.Failed(message: "\(repo) was not found on \(ModelSource(repo: repo).title)")
+            throw ClientError.Failed(message: "\(repo) was not found on \(FixtureData.sources.title(of: repo))")
         }
         return FixtureData.hubModel(
             repo, downloading: jobs.contains { $0.repo == repo && $0.state.isActive }, library: models,

@@ -70,7 +70,7 @@ struct ActivityView: View {
                         navigation.pane = .discover
                         discover.open(repo)
                     }
-                    NameItems(repo: repo)
+                    NameItems(repo: repo, sources: daemon.sources)
                 }
             } primaryAction: { lines in
                 if let repo = lines.first.flatMap(activity.repo(of:)) {

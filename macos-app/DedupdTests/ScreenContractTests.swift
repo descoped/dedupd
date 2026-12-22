@@ -168,6 +168,7 @@ struct ScreenContractTests {
 
         let answer = try await client.apps(at: server.address)
         #expect(answer.machine?.gpuMemory == 22_906_503_168, "the recorded daemon runs on a made-up Mac")
+        #expect(answer.sources == realSources.all)
         let apps = answer.apps
         #expect(apps.map(\.app) == [.bionic, .ollama, .huggingFace])
         #expect(apps.map(\.version) == [nil, nil, nil], "the scratch daemon finds no app installed")

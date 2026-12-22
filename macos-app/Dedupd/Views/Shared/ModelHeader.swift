@@ -16,6 +16,8 @@ struct ModelHeader: View {
     let repo: String
     let meta: ModelMeta
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -29,12 +31,12 @@ struct ModelHeader: View {
                     .foregroundStyle(.secondary)
                 FormatBadges(formats: meta.formats)
                 Spacer()
-                if let page = ModelSource.page(repo) {
+                if let page = daemon.sources.page(repo) {
                     Link(destination: page) {
-                        Label(ModelSource(repo: repo).title, systemImage: "arrow.up.right.square")
+                        Label(daemon.sources.title(of: repo), systemImage: "arrow.up.right.square")
                             .font(.callout)
                     }
-                    .help("Open the model's page on \(ModelSource(repo: repo).title)")
+                    .help("Open the model's page on \(daemon.sources.title(of: repo))")
                 }
             }
         }

@@ -15,8 +15,6 @@ path = "src/bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
-default = ["modelscope"]
-modelscope = ["dedupd-api/modelscope"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]

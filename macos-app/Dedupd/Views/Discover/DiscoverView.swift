@@ -63,7 +63,7 @@ struct DiscoverView: View {
             .task(id: LocalKey(revision: daemon.revision, downloading: daemon.activeJobs.map(\.repo))) {
                 await discover.refreshLocal()
             }
-            .onChange(of: [discover.source.title, discover.format, discover.task, "\(discover.sort)"]) {
+            .onChange(of: [discover.sourceID, discover.format, discover.task, "\(discover.sort)"]) {
                 Task { await discover.search() }
             }
             .onChange(of: discover.text) { _, text in
@@ -87,12 +87,12 @@ struct DiscoverView: View {
 
     @ViewBuilder private var filters: some View {
         @Bindable var discover = discover
-        // Nothing to choose in a build with one source.
-        if ModelSource.all.count > 1 {
+        // Nothing to choose with a daemon that has one source.
+        if daemon.sources.all.count > 1 {
             FilterMenu(
                 title: "Source",
-                selection: $discover.source,
-                options: ModelSource.all.map { FilterOption(value: $0, title: $0.title) }
+                selection: Binding { discover.source?.id ?? "" } set: { discover.choose(source: $0) },
+                options: daemon.sources.all.map { FilterOption(value: $0.id, title: $0.title) }
             )
             .help("Where to search for models")
             .accessibilityIdentifier("discover-source")
@@ -115,9 +115,9 @@ struct DiscoverView: View {
         FilterMenu(
             title: "Order",
             selection: $discover.sort,
-            options: discover.source.sorts.map { FilterOption(value: $0, title: $0.title(at: discover.source)) }
+            options: (discover.source?.sorts ?? [.trending]).map { FilterOption(value: $0, title: $0.title(at: discover.source)) }
         )
-        .help("The order \(discover.source.title) lists the models in")
+        .help("The order \(discover.sourceTitle) lists the models in")
     }
 
     @ViewBuilder private var content: some View {
@@ -125,7 +125,7 @@ struct DiscoverView: View {
             DaemonAwayView()
         } else if let failure = discover.failure {
             ContentUnavailableView {
-                Label("\(discover.source.title) could not be searched", systemImage: "wifi.exclamationmark")
+                Label("\(discover.sourceTitle) could not be searched", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(failure)
             } actions: {
@@ -149,7 +149,7 @@ struct DiscoverView: View {
         } else if discover.hits.isEmpty, discover.hasSearched, !discover.isSearching {
             ContentUnavailableView.search(text: discover.text)
         } else if discover.hits.isEmpty {
-            ProgressView("Asking \(discover.source.title)…")
+            ProgressView("Asking \(discover.sourceTitle)…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {

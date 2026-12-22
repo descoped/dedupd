@@ -57,7 +57,7 @@ fn hit(
             installed,
         ),
         id: id.to_string(),
-        family: family::of(id, &meta),
+        family: family::of(dedupd_core::names::without_host(id), &meta),
         meta,
         archived: here.contains_key(id),
         apps: here.get(id).cloned().unwrap_or_default(),
@@ -324,7 +324,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
         .collect();
     ok(HubModel {
         id: repo.to_string(),
-        family: family::of(repo, &meta),
+        family: family::of(dedupd_core::names::without_host(repo), &meta),
         commit,
         from_archive,
         meta,

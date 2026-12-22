@@ -39,6 +39,8 @@ final class DaemonStore {
     /// Every app, its installed version and the formats dedupd can give
     /// it; read when the daemon comes, and kept while it is away.
     private(set) var apps: [AppInfo] = []
+    /// The sources the daemon downloads from; read and kept as the apps are.
+    private(set) var sources = ModelSources()
     /// This Mac, which models are judged against; nil until the daemon has
     /// said, and where it could not read it.
     private(set) var machine: Machine?
@@ -214,6 +216,7 @@ final class DaemonStore {
         connection = .connecting
         status = nil
         apps = []
+        sources = ModelSources()
         machine = nil
         appsRead = false
         downloads = nil
@@ -341,6 +344,7 @@ final class DaemonStore {
             return
         }
         apps = answer.apps
+        sources = ModelSources(all: answer.sources)
         machine = answer.machine
         appsRead = true
     }

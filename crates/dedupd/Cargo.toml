@@ -9,12 +9,12 @@ description = "One shared local store for AI models: the dedupd command and daem
 [features]
 default = ["modelscope"]
 # ModelScope as a source of models (see dedupd-api).
-modelscope = ["dedupd-client/modelscope", "dedupd-server/modelscope"]
+modelscope = ["dedupd-server/modelscope"]
 
 [dependencies]
 anyhow = "1.0.104"
 clap = { version = "4.6.7", features = ["derive", "env"] }
-dedupd-client = { version = "0.8.0", path = "../dedupd-client", default-features = false }
+dedupd-client = { version = "0.8.0", path = "../dedupd-client" }
 dedupd-api = { version = "0.8.0", path = "../dedupd-api", default-features = false }
 dedupd-core = { version = "0.8.0", path = "../dedupd-core", default-features = false }
 dedupd-server = { version = "0.8.0", path = "../dedupd-server", default-features = false }

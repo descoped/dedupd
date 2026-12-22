@@ -56,5 +56,55 @@
     "gpu_memory": 22906503168,
     "memory": 34359738368,
     "tight_up_to": 22906503168
-  }
+  },
+  "sources": [
+    {
+      "host": "",
+      "id": "huggingface",
+      "models_under": "",
+      "own_order": "Trending",
+      "sorts": [
+        "trending",
+        "downloads",
+        "likes",
+        "modified",
+        "created"
+      ],
+      "title": "Hugging Face",
+      "unsupported": [],
+      "web_hosts": [
+        "huggingface.co",
+        "www.huggingface.co",
+        "hf.co",
+        "www.hf.co"
+      ]
+    },
+    {
+      "host": "modelscope.cn",
+      "id": "modelscope",
+      "models_under": "models",
+      "own_order": "Default order",
+      "sorts": [
+        "trending",
+        "downloads",
+        "likes",
+        "modified"
+      ],
+      "title": "ModelScope",
+      "unsupported": [
+        {
+          "host": "modelscope.ai",
+          "title": "ModelScope's international site"
+        },
+        {
+          "host": "www.modelscope.ai",
+          "title": "ModelScope's international site"
+        }
+      ],
+      "web_hosts": [
+        "modelscope.cn",
+        "www.modelscope.cn"
+      ]
+    }
+  ]
 }

@@ -56,12 +56,18 @@ func makeDaemon(_ scenario: FixtureScenario = .running) -> DaemonStore {
     DaemonStore(client: FixtureDaemonClient(scenario: scenario), settings: makeSettings())
 }
 
-/// The same, already following its daemon.
+/// The same, already following its daemon, whose first answers are in.
 @MainActor
 func startedDaemon(_ scenario: FixtureScenario = .running) async -> DaemonStore {
     let daemon = makeDaemon(scenario)
     daemon.start()
-    _ = await eventually { await daemon.connection != .connecting }
+    _ = await eventually {
+        await MainActor.run {
+            daemon.isRunning
+                ? !daemon.sources.all.isEmpty && daemon.downloads != nil
+                : daemon.connection != .connecting
+        }
+    }
     return daemon
 }
 
@@ -104,3 +110,16 @@ func event(_ jobs: [Job], library: UInt64 = 1, seq: UInt64 = 1) -> DaemonEvent {
         )
     )
 }
+
+/// The sources a daemon with every source gives, as recorded in its answer
+/// (`ContractTests` compares the two).
+let realSources = ModelSources(all: [
+    FixtureData.sources.all[0],
+    ModelSource(
+        id: "modelscope", title: "ModelScope", host: "modelscope.cn", webHosts: ["modelscope.cn", "www.modelscope.cn"],
+        modelsUnder: "models", sorts: [.trending, .downloads, .likes, .modified], ownOrder: "Default order",
+        unsupported: ["modelscope.ai", "www.modelscope.ai"].map {
+            UnsupportedSite(host: $0, title: "ModelScope's international site")
+        }
+    ),
+])

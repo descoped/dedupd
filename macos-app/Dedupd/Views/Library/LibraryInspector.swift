@@ -194,18 +194,21 @@ private struct LibraryOverview: View {
 
     @ViewBuilder private var upstream: some View {
         HStack(spacing: 8) {
-            Button("Check \(ModelSource(repo: model.repo).title)") {
+            Button("Check \(daemon.sources.title(of: model.repo))") {
                 Task { await library.checkUpstream() }
             }
             .disabled(library.isChecking)
-            .help("Ask \(ModelSource(repo: model.repo).title) whether the model changed or was removed")
+            .help("Ask \(daemon.sources.title(of: model.repo)) whether the model changed or was removed")
             if library.isChecking {
                 ProgressView()
                     .controlSize(.small)
             }
         }
         if let check = library.upstream {
-            Label(check.words(for: model.repo), systemImage: check.changed ? "arrow.down.circle" : "checkmark.circle")
+            Label(
+                check.words(from: daemon.sources.title(of: model.repo)),
+                systemImage: check.changed ? "arrow.down.circle" : "checkmark.circle"
+            )
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("upstream-check")
