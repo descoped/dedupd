@@ -4,9 +4,7 @@ use crate::{Opened, human};
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::library::{LibraryModel, VariantKind};
-use dedupd_core::db::PROVIDER_OLLAMA;
 use dedupd_core::library;
-use dedupd_provider::Sources;
 
 /// What the owner asked to see.
 pub struct Asked {
@@ -51,14 +49,6 @@ fn format_of(
     })
 }
 
-/// The site the model is from.
-pub fn source(sources: &Sources, model: &LibraryModel) -> String {
-    match model.provider.as_str() {
-        PROVIDER_OLLAMA => "Ollama library".to_string(),
-        _ => sources.title(&model.repo).to_string(),
-    }
-}
-
 /// Whether the files are what the model's source lists, in a few words.
 fn state(model: &LibraryModel) -> String {
     let mut words = Vec::new();
@@ -97,7 +87,7 @@ pub fn cmd_list(o: &Opened, asked: &Asked) -> Result<()> {
         let apps: Vec<&str> = model.apps.iter().map(|a| a.app.as_str()).collect();
         rows.push(Row([
             model.repo.clone(),
-            source(&sources, model),
+            sources.title(&model.repo).to_string(),
             format_of(o, model, &installed)?,
             human(model.stored_bytes),
             match apps.is_empty() {

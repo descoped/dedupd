@@ -75,7 +75,7 @@ final class DedupdSourceUITests: XCTestCase {
         element("pane-favorites", in: window).click()
         _ = element("favorite-models.example/\(plain)", in: window)
         let source = element("source-models.example/\(plain)", in: window)
-        XCTAssertEqual((source.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? source.label, "Example Hub")
+        XCTAssertTrue([source.label, source.value as? String].contains("Example Hub"))
         picture(window, "39-favorites-source")
         element("pane-discover", in: window).click()
 

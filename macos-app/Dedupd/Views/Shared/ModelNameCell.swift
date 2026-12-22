@@ -100,6 +100,11 @@ struct SourceCell: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .help(daemon.sources.titles(of: repos).joined(separator: ", "))
+            .help(names)
+            .accessibilityLabel(names)
+    }
+
+    private var names: String {
+        daemon.sources.titles(of: repos).joined(separator: ", ")
     }
 }
