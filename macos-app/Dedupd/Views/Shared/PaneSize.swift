@@ -8,7 +8,7 @@ enum PaneSize {
     static let window = CGSize(width: 960, height: 540)
     static let content = CGSize(width: 380, height: 300)
     static let inspector: ClosedRange<CGFloat> = 300 ... 560
-    static let inspectorStandard: CGFloat = 390
+    static let inspectorStandard: CGFloat = 350
 
     /// How wide the inspector is drawn: as wide as the owner made it, as far
     /// as the screen beside it keeps its smallest width.
