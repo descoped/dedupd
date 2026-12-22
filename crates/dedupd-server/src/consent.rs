@@ -117,8 +117,16 @@ pub async fn enroll(server: &Arc<Server>, body: EnrollKey) -> Response {
     }
     let home = server.home.clone();
     let public_key = body.public_key.clone();
+    let me = server.clone();
     let result = crate::answer::blocking(move || {
+        // Reading the key that is there and writing the new one is one step.
+        let _one = held(&me.enrolling);
         let current = Key::load(&home)?;
+        // The key that is held, asked for again: the app enrolls on connect
+        // and when the owner agrees, and the two can meet.
+        if let Some(same) = current.as_ref().filter(|k| k.public_key == public_key) {
+            return Ok(Ok((same.clone(), None)));
+        }
         if let Some(old) = &current {
             let message = consent::replace_message(old, &public_key);
             let signed = body
@@ -134,12 +142,14 @@ pub async fn enroll(server: &Arc<Server>, body: EnrollKey) -> Response {
             enrolled_at: epoch(),
         };
         Key::store(&home, &key)?;
-        Ok(Ok((key, current.is_some())))
+        Ok(Ok((key, Some(current.is_some()))))
     })
     .await;
     match result {
         Ok(Ok((key, replaced))) => {
-            say(server, String::new(), activity::override_key(replaced)).await;
+            if let Some(replaced) = replaced {
+                say(server, String::new(), activity::override_key(replaced)).await;
+            }
             ok(key_answer(Some(key)))
         }
         Ok(Err(status)) => error(

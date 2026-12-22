@@ -34,14 +34,17 @@ const SOCKET_MAX: usize = 100;
 
 /// The settings of `clamd` and `freshclam`: dedupd's own, in its folder,
 /// written before each start so a folder that was moved still works. The
-/// owner's `clamd.conf` is never read.
+/// owner's `clamd.conf` is never read. `AlertExceedsMax` has ClamAV say when
+/// a file goes past one of its limits; without it the answer is "OK". The
+/// time (milliseconds) is under the ten minutes dedupd waits for an answer.
 pub(super) fn write_configs(layout: &Layout) -> Result<()> {
     let dir = layout.dir().display();
     let common = format!("DatabaseDirectory {}\n", layout.db_dir().display());
     let clamd = format!(
         "{common}LocalSocket {}\nLocalSocketMode 600\nFixStaleSocket yes\nPidFile {}\n\
          TemporaryDirectory {}\nForeground yes\nLogTime yes\n\
-         StreamMaxLength 4000M\nMaxFileSize 4000M\nMaxScanSize 4000M\n\
+         StreamMaxLength 2000M\nMaxFileSize 2000M\nMaxScanSize 4000M\n\
+         MaxScanTime 540000\nAlertExceedsMax yes\n\
          MaxThreads 4\nConcurrentDatabaseReload no\nSelfCheck 3600\n",
         layout.socket().display(),
         layout.pid_file().display(),
@@ -86,9 +89,15 @@ pub(super) fn version_of(layout: &Layout, clamd: &Path) -> Result<String> {
 }
 
 /// The environment the programs run with, besides a plain `PATH`: their
-/// home and temporary folder are dedupd's own.
+/// home and temporary folder are dedupd's own. The time zone is UTC, because
+/// `clamd` tells the date of its signatures in local time and names no zone,
+/// and that date is compared with the one in the signatures' file.
 fn environment(dir: &Path) -> Vec<(&'static str, std::path::PathBuf)> {
-    vec![("HOME", dir.to_path_buf()), ("TMPDIR", dir.join("tmp"))]
+    vec![
+        ("HOME", dir.to_path_buf()),
+        ("TMPDIR", dir.join("tmp")),
+        ("TZ", "UTC".into()),
+    ]
 }
 
 /// The date in the header of a signature file (`ClamAV-VDB:19 Dec 2026
@@ -417,12 +426,14 @@ impl Engines {
     /// up: the first fetch is theirs to start. Runs for as long as the fetch
     /// takes: the daemon starts it in the background.
     pub async fn refresh_if_due(self: &Arc<Self>) {
-        if !self.usable() || self.work().is_some_and(|w| w.running) {
-            return;
-        }
-        if self.refresh_due()
-            && let Err(e) = self.update().await
-        {
+        // Looks at files and runs `clamd --version`: off the runtime.
+        let me = self.clone();
+        let due = tokio::task::spawn_blocking(move || {
+            me.usable() && !me.work().is_some_and(|w| w.running) && me.refresh_due()
+        })
+        .await
+        .unwrap_or(false);
+        if due && let Err(e) = self.update().await {
             eprintln!("dedupd: updating the signatures of {NAME}: {e:#}");
         }
     }

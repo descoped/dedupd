@@ -52,7 +52,12 @@ pub fn sentence(f: &Finding) -> String {
             format!("The virus scanner on this Mac knows {file} as malware ({name})")
         }
         Kind::ScanSkipped => {
-            format!("{file} ({n} bytes) was not scanned: it is larger than the virus scanner takes")
+            format!(
+                "{file} ({n} bytes) was not scanned in full: it goes past a limit of the virus scanner"
+            )
+        }
+        Kind::ScanFailed => {
+            format!("{file} was not scanned: the virus scanner gave no answer")
         }
         Kind::HubMalware => {
             format!("Hugging Face's own scan lists {file} as holding a virus")

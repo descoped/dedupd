@@ -96,7 +96,8 @@ pub async fn check_with(
     };
     let hub = signals.scan;
     findings.extend(signals.findings);
-    let mut scan_files = 0u32;
+    let (mut scan_files, mut scan_missed) = (0u32, 0u32);
+    let mut refreshed = false;
     for entry in &plan.entries {
         let format = Format::of(&entry.path);
         let template = is_template_file(&entry.path);
@@ -123,7 +124,7 @@ pub async fn check_with(
             findings.extend(looked.with_context(|| format!("looking at {path}"))?);
         }
         if scanned && let Some((stored, sha)) = copy {
-            if scan_files == 0 {
+            if !std::mem::replace(&mut refreshed, true) {
                 // The first file to scan, which is in the look after the
                 // download: today's signatures, if they can be had, and only
                 // for the engines dedupd runs itself (not when scanning is
@@ -132,22 +133,22 @@ pub async fn check_with(
                     own.refresh_before_scan(SIGNATURES_WAIT).await;
                 }
             }
-            scan_files += 1;
             // The virus scanner, if the owner has one, on what is stored.
             let (file, bytes) = (path.clone(), entry.size);
-            findings.extend(
-                blocking(engine, move |e| {
-                    Ok(crate::scan::look(
-                        &*e.scanner,
-                        e.store.home(),
-                        &file,
-                        &sha,
-                        bytes,
-                        &stored,
-                    ))
-                })
-                .await?,
-            );
+            let look = blocking(engine, move |e| {
+                Ok(crate::scan::look(
+                    &*e.scanner,
+                    e.store.home(),
+                    &file,
+                    &sha,
+                    bytes,
+                    &stored,
+                ))
+            })
+            .await?;
+            scan_files += u32::from(look.scanned);
+            scan_missed += u32::from(!look.scanned && !look.findings.is_empty());
+            findings.extend(look.findings);
         }
     }
     // The template and the other layers Ollama would be given, which are not
@@ -161,6 +162,7 @@ pub async fn check_with(
         files: u32::try_from(plan.entries.len()).unwrap_or(u32::MAX),
         findings: u32::try_from(findings.len()).unwrap_or(u32::MAX),
         scan_files,
+        scan_missed,
         scanner: scanner.state,
         signatures_at: scanner.signatures_at,
         hub,

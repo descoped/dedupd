@@ -133,8 +133,8 @@ the file in its `tmp` folder during the scan.
 | Result | Effect |
 |---|---|
 | Malware detected | Forbidden finding. The file stays in the store and the model is not activated |
-| Scan failed | No result is recorded as clean. The scan is retried after 15 minutes |
-| File larger than about 4 GB | Caution: the file was not scanned |
+| Scan failed | Caution: the file was not scanned. The scan is retried after 15 minutes |
+| File beyond a limit of ClamAV: larger than about 2 GB, or packed too deep in archives | Caution: the file was not scanned in full |
 
 ### Process and signatures
 
@@ -160,7 +160,7 @@ manually, remove its entry from `scans.json`.
 |---|---|
 | `virus_scanner = "off"` | Disables scanning |
 | `clamav_dir` | The folder that contains `clamd` and `freshclam` |
-| `clamd_socket` | The socket of a `clamd` you run yourself. dedupd does not start, stop or update it |
+| `clamd_socket` | The socket of a `clamd` you run yourself. dedupd does not start, stop or update it, or change its settings. Set `AlertExceedsMax yes` in its configuration: without it, `clamd` answers "OK" for a file it read only in part (by default, one larger than 100 MB), and dedupd counts the file as scanned |
 
 ### Tested configuration
 

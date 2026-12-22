@@ -32,27 +32,47 @@ enum ConsentRules {
     }
 }
 
+/// The words go by what the job was asked as (`asked`), which is what the
+/// owner's signature stands for. Where the job is listed (`kind`) is another
+/// thing: an activation that has files to download is listed as a download.
 extension Job {
+    private var agreesToActivation: Bool { asked == .activation }
+
     /// What the button is called, by what the job is for.
     var anywayTitle: String {
-        isActivation ? "Activate Anyway…" : "Download Anyway…"
+        agreesToActivation ? "Activate Anyway…" : "Download Anyway…"
     }
 
     /// What the owner agrees to, in a sentence, by what the job is for.
     var consentEffect: String {
-        if isActivation {
+        if agreesToActivation {
             let names = apps.map(\.title).joined(separator: ", ")
-            return "If you go on, dedupd puts this model into \(names.isEmpty ? "the apps you chose" : names). "
-                + "Downloading it was a separate step, and this is another one."
+            let into = names.isEmpty ? "the apps you chose" : names
+            return isActivation
+                ? "If you go on, dedupd puts this model into \(into). Downloading it was a separate step, and this is another one."
+                : "If you go on, dedupd downloads the files it does not have and puts this model into \(into)."
         }
         return "If you go on, dedupd downloads this model and stores it. It is put into no app. "
             + "Activating it later is a separate step with its own confirmation."
+    }
+
+    /// What the button does, for its help text.
+    var anywayHelp: String {
+        "\(agreesToActivation ? "Activate" : "Download") anyway: agree, with your login password, "
+            + "to use this model although it was flagged as dangerous"
+    }
+
+    /// Whether `request` asks for a signature of what the app has shown: the
+    /// same action, job, model and commit, also in the text that is signed.
+    func isWhat(_ request: ConsentRequest) -> Bool {
+        let action = agreesToActivation ? "activation" : "download"
+        let signed = request.message.split(separator: "\n", omittingEmptySubsequences: false).prefix(5).map(String.init)
+        return request.action == action && request.repo == repo && request.commit == commit
+            && signed == ["dedupd-override-v1", action, String(id), repo, request.commit]
     }
 }
 
 /// What the system's authentication dialog says.
 func consentReason(for job: Job) -> String {
-    job.isActivation
-        ? "activate \(job.repo), which was flagged as dangerous"
-        : "download \(job.repo), which was flagged as dangerous"
+    "\(job.asked == .activation ? "activate" : "download") \(job.repo), which was flagged as dangerous"
 }

@@ -13,7 +13,7 @@ extension FixtureDaemonClient {
 
     func enrollOverrideKey(_ key: EnrollKey, at address: String) async throws -> OverrideKey {
         try await answering(address)
-        guard enrolledKey == nil else {
+        guard enrolledKey == nil || enrolledKey == key.publicKey else {
             throw ClientError.Failed(message: "a key is enrolled already; replacing it needs the old key's signature")
         }
         guard (try? P256.Signing.PublicKey(x963Representation: Data(hex: key.publicKey))) != nil else {
@@ -21,6 +21,13 @@ extension FixtureDaemonClient {
         }
         enrolledKey = key.publicKey
         return OverrideKey(enrolled: true, publicKey: key.publicKey, enrolledAt: FixtureData.now)
+    }
+
+    /// For a test: every job is now for another commit.
+    func moveJobs(to commit: String) {
+        for index in jobs.indices {
+            jobs[index].commit = commit
+        }
     }
 
     func consentRequest(_ id: Int64, at address: String) async throws -> ConsentRequest {
@@ -33,7 +40,7 @@ extension FixtureDaemonClient {
         }
         let nonce = UUID().uuidString
         let forbidden = job.findings.filter(\.isForbidden)
-        let action = job.isActivation ? "activation" : "download"
+        let action = job.asked == .activation ? "activation" : "download"
         let request = ConsentRequest(
             id: nonce,
             message: "dedupd-override-v1\n\(action)\n\(job.id)\n\(job.repo)\n\(job.commit ?? "")\n\(forbidden.count)\n\(nonce)",
@@ -72,7 +79,7 @@ extension FixtureDaemonClient {
         jobs[index].overridable = false
         jobs[index].overridden = true
         jobs[index].state = .done
-        if !jobs[index].isActivation {
+        if jobs[index].asked != .activation {
             jobs[index].apps = []
         }
         jobs[index].detail = nil

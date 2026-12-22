@@ -261,6 +261,11 @@ pub struct Job {
     /// A download, or an activation of a stored model. A job that downloads
     /// files is a download, also when it was asked as an activation.
     pub kind: JobKind,
+    /// What the job was asked as, and so what the owner's agreement to its
+    /// findings stands for: a download is stored and put into no app, an
+    /// activation goes on into its apps, also when it has to download first.
+    #[serde(default)]
+    pub asked: JobKind,
     pub state: JobState,
     /// Why the job is waiting or needs attention.
     pub detail: Option<String>,

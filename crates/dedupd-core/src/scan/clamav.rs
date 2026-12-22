@@ -197,6 +197,15 @@ fn verdict(reply: &str) -> Result<Verdict, ScanError> {
     }
     if let Some(found) = reply.strip_suffix(" FOUND") {
         let name = found.strip_prefix("stream:").unwrap_or(found).trim();
+        // The time limit is about how busy the Mac was, not about the file:
+        // worth another try, as a scan that failed is.
+        if name == "Heuristics.Limits.Exceeded.MaxScanTime" {
+            return Err(ScanError::Failed("the scan took too long".into()));
+        }
+        // Not malware: ClamAV gave up at one of its limits.
+        if name.starts_with("Heuristics.Limits.Exceeded") {
+            return Err(ScanError::TooLarge);
+        }
         return Ok(Verdict::Found(if name.is_empty() {
             "unnamed".to_string()
         } else {
@@ -268,6 +277,7 @@ impl Scanner for ClamAv {
         let mut stream = self.connect(SCAN_WITHIN).map_err(failed)?;
         stream.write_all(b"zINSTREAM\0").map_err(failed)?;
         let mut buf = vec![0u8; CHUNK];
+        let mut cut = None;
         loop {
             let n = file.read(&mut buf).map_err(failed)?;
             if n == 0 {
@@ -276,15 +286,28 @@ impl Scanner for ClamAv {
             let sent = stream
                 .write_all(&u32::try_from(n).unwrap_or(0).to_be_bytes())
                 .and_then(|()| stream.write_all(&buf[..n]));
-            if sent.is_err() {
+            if let Err(e) = sent {
                 // The scanner may have answered and closed (a size limit):
-                // what it said is the reason.
+                // what it said is the reason. No end mark is sent, or it
+                // would take the part it has for the whole file.
+                cut = Some(e);
                 break;
             }
         }
-        let _ = stream.write_all(&0u32.to_be_bytes());
-        let reply = read_reply(&mut stream).map_err(failed)?;
-        verdict(&reply)
+        if cut.is_none() {
+            cut = stream.write_all(&0u32.to_be_bytes()).err();
+        }
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let said = read_reply(&mut stream).map_err(failed);
+        match (cut, said) {
+            // "OK" for a part of the file says nothing about the file.
+            (Some(e), Ok(reply)) => match verdict(&reply) {
+                Ok(Verdict::Clean) | Err(ScanError::Failed(_)) => Err(failed(e)),
+                other => other,
+            },
+            (Some(e), Err(_)) => Err(failed(e)),
+            (None, said) => verdict(&said?),
+        }
     }
 }
 
@@ -346,6 +369,14 @@ mod tests {
             Err(ScanError::Failed(_))
         ));
         assert!(matches!(verdict(""), Err(ScanError::Failed(_))));
+        assert!(matches!(
+            verdict("stream: Heuristics.Limits.Exceeded.MaxScanTime FOUND"),
+            Err(ScanError::Failed(_))
+        ));
+        assert_eq!(
+            verdict("stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND"),
+            Err(ScanError::TooLarge)
+        );
     }
 
     impl PartialEq for ScanError {

@@ -3222,7 +3222,7 @@ async fn a_file_found_by_a_later_scan_is_no_longer_handed_out() {
         body.len() as u64,
         std::path::Path::new("/dev/null"),
     );
-    assert_eq!(found.len(), 1);
+    assert_eq!(found.findings.len(), 1);
     assert_eq!(status_of(&fx, &file).await, 403);
 }
 
@@ -3258,4 +3258,33 @@ async fn a_gated_file_is_looked_at_with_the_clients_own_token() {
         let answer = asked.header("authorization", "Bearer client").send();
         assert_eq!(answer.await.unwrap().status(), 403);
     }
+}
+
+/// The first key is trusted when it comes, so only one of several that come
+/// at once may be the first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn of_several_keys_enrolled_at_once_one_is_taken() {
+    let fx = fixture().await;
+    let keys: Vec<String> = (1..=16).map(|seed| owners_key(seed).1).collect();
+    let answers = futures_util::future::join_all(keys.iter().map(|public| {
+        control(
+            &fx,
+            "PUT",
+            "override/key",
+            Some(json!({"public_key": public})),
+        )
+    }))
+    .await;
+    let taken: Vec<_> = answers
+        .iter()
+        .zip(&keys)
+        .filter(|((status, _), _)| *status == 200)
+        .collect();
+    assert_eq!(taken.len(), 1);
+    let (_, held) = control(&fx, "GET", "override/key", None).await;
+    assert_eq!(held["public_key"], taken[0].1.as_str());
+    // The key that is held may be enrolled again, which changes nothing.
+    let same = json!({"public_key": taken[0].1});
+    let (status, again) = control(&fx, "PUT", "override/key", Some(same)).await;
+    assert_eq!((status, &again), (200, &held));
 }

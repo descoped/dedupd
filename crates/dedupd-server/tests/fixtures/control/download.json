@@ -61,6 +61,7 @@
     "apps": [
       "hf"
     ],
+    "asked": "activation",
     "bytes_done": 300008,
     "bytes_total": 300008,
     "checked_after": {
@@ -69,6 +70,7 @@
       "findings": 0,
       "hub": "not_asked",
       "scan_files": 0,
+      "scan_missed": 0,
       "scanner": "off",
       "signatures_at": null
     },
@@ -78,6 +80,7 @@
       "findings": 0,
       "hub": "not_asked",
       "scan_files": 0,
+      "scan_missed": 0,
       "scanner": "off",
       "signatures_at": null
     },

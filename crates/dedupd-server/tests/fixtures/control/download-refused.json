@@ -47,6 +47,7 @@
     "apps": [
       "bionic"
     ],
+    "asked": "download",
     "bytes_done": 0,
     "bytes_total": 300072,
     "checked_after": null,
@@ -56,6 +57,7 @@
       "findings": 1,
       "hub": "unavailable",
       "scan_files": 0,
+      "scan_missed": 0,
       "scanner": "off",
       "signatures_at": null
     },

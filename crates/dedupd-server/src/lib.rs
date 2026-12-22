@@ -96,6 +96,9 @@ pub struct Server {
     pub caller: access::CallerToken,
     /// Requests for the owner's signature that wait for it.
     pub(crate) consents: consent::Requests,
+    /// Held while a key is enrolled, so two callers at once cannot both be
+    /// the first.
+    pub(crate) enrolling: Mutex<()>,
     /// Cancelled when the daemon is stopping; ends the long-lived answers.
     pub shutdown: CancellationToken,
     /// Set when the daemon was asked to start again after stopping.
@@ -128,6 +131,7 @@ impl Server {
             home,
             caller,
             consents: Default::default(),
+            enrolling: Mutex::default(),
             refs: Default::default(),
             assemblies: Default::default(),
             queue,

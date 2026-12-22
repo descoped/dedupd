@@ -521,9 +521,15 @@ async fn a_scan_that_fails_claims_nothing_and_is_left_alone_for_a_while() {
     let scanner = Scripted::new(true, 1_000);
     scanner.fails.store(true, Ordering::SeqCst);
     let (_dir, e) = scratch(&hub, scanner.clone());
-    // The pull goes on, with no word about scanning.
+    // The pull goes on, and says the file was not scanned.
     let done = pull::pull(&e, &request(), &Arc::default()).await.unwrap();
     assert_eq!(done.files, 1);
+    let plan = pull::plan(&e, &request(), None).await.unwrap();
+    let looked = pull::preflight::check_with(&e, &request(), &plan, None)
+        .await
+        .unwrap();
+    assert_eq!((looked.check.scan_files, looked.check.scan_missed), (0, 1));
+    assert!(looked.findings.iter().any(|f| f.kind == Kind::ScanFailed));
     let asked = scanner.asked.load(Ordering::SeqCst);
     assert_eq!(asked, 1);
     // Not asked again at once, by a pull or by a pass.
@@ -557,6 +563,7 @@ async fn the_results_of_files_no_longer_stored_are_forgotten_but_a_find_is_kept(
         scanner: "Scripted".into(),
         signatures_at: 1_000,
         scanned_at: 1,
+        limits: 1,
         outcome,
     };
     // Two files that no model names any more: one called clean, one found.
@@ -590,4 +597,59 @@ fn a_clamd_that_does_not_answer_is_not_waited_for_long() {
     let info = ClamAv::new(Some(socket), None).info();
     assert_eq!(info.state, ScannerState::Absent);
     assert!(started.elapsed() < std::time::Duration::from_secs(30));
+}
+
+/// A `clamd` that closes part of the way and calls what it has
+/// clean: the file was not scanned.
+#[test]
+fn a_file_sent_in_part_is_not_clean() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("c.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let answering = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut some = vec![0u8; 70_000];
+        stream.read_exact(&mut some).unwrap();
+        stream.write_all(b"stream: OK\0").unwrap();
+    });
+    let file = dir.path().join("a.bin");
+    std::fs::write(&file, vec![b'x'; 8 << 20]).unwrap();
+    let said = ClamAv::new(Some(socket), None).scan(&file);
+    assert!(matches!(said, Err(ScanError::Failed(_))), "{said:?}");
+    answering.join().unwrap();
+}
+
+#[tokio::test]
+async fn a_clean_result_made_without_the_scanners_limits_is_made_again() {
+    let hub = hub(&[("run.py", b"x = 1\n".repeat(100))]).await;
+    let scanner = Scripted::new(true, 1_000);
+    let (_dir, e) = scratch(&hub, scanner.clone());
+    pull::pull(&e, &request(), &Arc::default()).await.unwrap();
+    assert_eq!(scanner.asked.load(Ordering::SeqCst), 1);
+    // As an older build kept it: with no word about limits.
+    let path = e.store.home().root().join("scans.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("\"limits\": 1", "\"limits\": 0")).unwrap();
+    scan::rescan(&*e.scanner, &e.db, &e.store).unwrap();
+    scan::rescan(&*e.scanner, &e.db, &e.store).unwrap();
+    assert_eq!(scanner.asked.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_file_found_is_not_let_go_by_a_scan_that_hits_a_limit() {
+    let hub = hub(&[("run.py", marked())]).await;
+    let scanner = Scripted::new(true, 1_000);
+    let (_dir, e) = scratch(&hub, scanner.clone());
+    refusal(
+        pull::pull(&e, &request(), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
+    scanner.skipped.store(true, Ordering::SeqCst);
+    scanner.signatures.store(2_000, Ordering::SeqCst);
+    refusal(
+        pull::pull(&e, &request(), &Arc::default())
+            .await
+            .unwrap_err(),
+    );
 }

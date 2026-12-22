@@ -75,10 +75,14 @@ pub enum Kind {
     /// The virus scanner on this Mac found a file it knows as malware; the
     /// finding's `name` is the signature's.
     KnownMalware,
-    /// A file that can hold code was not scanned, though a scanner is
-    /// there, because it is larger than the scanner takes. The finding's
-    /// `amount` is the file's size. A scan that failed says nothing.
+    /// A file that can hold code was not scanned, or not all of it, though
+    /// a scanner is there, because it goes past a limit of the scanner (its
+    /// size, or what is packed in it). The finding's `amount` is the file's
+    /// size.
     ScanSkipped,
+    /// A scanner is there and gave no answer about the file: it did not
+    /// start, or the scan failed. It is tried again later.
+    ScanFailed,
     /// Hugging Face's own scanners list the file as holding a virus. The
     /// finding's `name` is empty: the Hub's answer is not parsed further.
     HubMalware,
@@ -140,9 +144,12 @@ pub struct SafetyCheck {
     pub files: u32,
     /// How many findings the look came to, of any level.
     pub findings: u32,
-    /// Files sent to the virus scanner (stored code, scripts, pickle,
-    /// archives, programs). Never GGUF or safetensors weights.
+    /// Files the virus scanner has looked at in full (stored code, scripts,
+    /// pickle, archives, programs). Never GGUF or safetensors weights.
     pub scan_files: u32,
+    /// Such files it was asked about and did not scan, or not in full.
+    #[serde(default)]
+    pub scan_missed: u32,
     /// The virus scanner as it was then.
     pub scanner: ScannerState,
     /// The date of its signatures when it said.

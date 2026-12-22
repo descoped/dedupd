@@ -16,12 +16,19 @@ pub enum Outcome {
     Clean,
     /// The name of the signature it matched.
     Found(String),
-    /// Not scanned, because the scanner does not take a file this large.
+    /// Not scanned, or not all of it, because it goes past a limit of the
+    /// scanner.
     Skipped,
     /// The scan itself failed (the scanner stopped, a read error). Nothing
     /// is claimed about the file; it is tried again after a while.
     Failed,
 }
+
+/// The limits the scanner is run with, raised when a result made with the
+/// ones before no longer stands. 1: ClamAV says when a file went past a
+/// limit; before, it answered "OK" for one it had read in part or not at
+/// all.
+pub const LIMITS: u32 = 1;
 
 /// One file's result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +40,9 @@ pub struct Record {
     /// say.
     pub signatures_at: i64,
     pub scanned_at: i64,
+    /// The [`LIMITS`] it was made with; 0 for a result an older build kept.
+    #[serde(default)]
+    pub limits: u32,
     pub outcome: Outcome,
 }
 
