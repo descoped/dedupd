@@ -628,15 +628,6 @@ pub fn locations(db: &Mutex<Db>, store: &Store, dirs: &AppDirs) -> Result<Locati
     })
 }
 
-/// Whether the provider's refusal says the model is gone, and not only
-/// that this caller may not see it. 404 and 410 say gone. 401 is what the
-/// provider answers for a missing model when no token is sent, so it says
-/// gone only then: with a token, 401 is the token's own trouble (expired,
-/// taken back). 403 is a model whose terms were not accepted.
-fn says_gone(status: u16, has_token: bool) -> bool {
-    matches!(status, 404 | 410) || (status == 401 && !has_token)
-}
-
 /// Ask the provider whether it still has the repository and where `main`
 /// is now, and note the answer. Nothing is downloaded. Fails with
 /// [`crate::db::NotInLibrary`] for a model the database does not know, with
@@ -662,23 +653,8 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
             engine.db().set_upstream(provider_of(&repo), &repo, gone)
         })
     };
-    let latest = match crate::names::at_modelscope(repo) {
-        Some(name) => engine.modelscope.commit(name, "main").await.map(Some),
-        None => {
-            let path = format!(
-                "/api/models/{}/revision/main",
-                dedupd_api::url::encode_path(repo)
-            );
-            match engine.hub.api(&path, repo).await {
-                Ok(resp) => resp
-                    .json::<serde_json::Value>()
-                    .await
-                    .map(|info| info.get("sha").and_then(|v| v.as_str()).map(str::to_string))
-                    .map_err(HubError::from),
-                Err(e) => Err(e),
-            }
-        }
-    };
+    let (provider, name) = engine.provider(repo)?;
+    let latest = provider.latest(name).await;
     match latest {
         Ok(latest) => {
             note(false).await?;
@@ -689,7 +665,7 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
                 latest,
             })
         }
-        Err(HubError::NotAvailable { status, .. }) if says_gone(status, engine.hub.has_token()) => {
+        Err(HubError::NotAvailable { status, .. }) if provider.says_gone(status) => {
             note(true).await?;
             Ok(UpstreamCheck {
                 upstream: UpstreamState::Gone,
@@ -699,21 +675,5 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
             })
         }
         Err(e) => Err(e.into()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_is_not_a_model_that_is_gone() {
-        // Not there, with or without a token.
-        assert!(says_gone(404, true) && says_gone(404, false) && says_gone(410, true));
-        // What the provider answers for a missing model when no token is sent.
-        assert!(says_gone(401, false));
-        // A token that expired, and terms that were not accepted.
-        assert!(!says_gone(401, true));
-        assert!(!says_gone(403, true) && !says_gone(403, false));
     }
 }

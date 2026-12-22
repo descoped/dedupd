@@ -6,13 +6,14 @@ use super::{Job, Queue};
 use crate::db::provider_of;
 use crate::fetch::{NoSpace, Unavailable, WrongContent};
 use crate::hub::HubError;
-use crate::names::{at_modelscope, source_name};
+use crate::names::source_name;
 use crate::now;
 use crate::pull::preflight::Forbidden;
 use crate::pull::{self, Plan, PullRequest};
 use dedupd_api::app::App;
 use dedupd_api::audit::ScannerState;
 use dedupd_api::jobs::{JobKind, JobState, PullResult};
+use dedupd_api::source;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -421,9 +422,10 @@ fn problem_of(e: &anyhow::Error, req: &PullRequest) -> Problem {
 /// What to tell the owner when the provider will not hand something over.
 fn not_available(status: u16, req: &PullRequest) -> String {
     match status {
-        401 | 403 if at_modelscope(&req.repo).is_some() => format!(
-            "ModelScope will not show {} without an account (HTTP {status}), and dedupd \
+        401 | 403 if source::of(&req.repo).0 != &source::HUGGING_FACE => format!(
+            "{} will not show {} without an account (HTTP {status}), and dedupd \
              downloads only its open models.",
+            source_name(&req.repo),
             req.repo
         ),
         401 | 403 => format!(

@@ -6,9 +6,14 @@ license.workspace = true
 repository.workspace = true
 description = "The dedupd library: a content-addressed store of AI model files, shared with apps as clones"
 
+[features]
+default = ["modelscope"]
+# ModelScope as a source of models (see dedupd-api).
+modelscope = ["dedupd-api/modelscope"]
+
 [dependencies]
 anyhow = "1.0.104"
-dedupd-api = { version = "0.8.0", path = "../dedupd-api" }
+dedupd-api = { version = "0.8.0", path = "../dedupd-api", default-features = false }
 futures-util = "0.3.34"
 hex = "0.4.3"
 libc = "0.2.191"

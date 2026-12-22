@@ -128,20 +128,6 @@ ollama pull --insecure 127.0.0.1:8642/org/repo:Q4_K_M
 # The backup archive: a folder on another disk that gets a copy of every stored file.
 archive = "/Volumes/Archive/dedupd"
 
-# More archives, each with a name. They hold only the models archived to them.
-# The backup archive may be listed too, which gives it its name. The app's Storage
-# screen edits this list, and the daemon uses a change at once.
-[[archives]]
-name = "Drawer"
-path = "/Volumes/Drawer/dedupd"
-
-# Additional stores, each on a separate APFS volume that holds app folders. Apps on
-# that volume receive clones from it. The primary store in dedupd's home serves the
-# internal disk. The app's Storage screen edits this list.
-[[stores]]
-name = "Envoy"
-path = "/Volumes/Envoy/dedupd"
-
 # The address the daemon listens on. It must be an address of this Mac itself
 # (127.0.0.1, [::1] or localhost); any other is refused.
 listen = "127.0.0.1:8642"
@@ -149,9 +135,6 @@ listen = "127.0.0.1:8642"
 # The Hugging Face endpoint the daemon fetches from. Default https://huggingface.co.
 # --endpoint and DEDUPD_HF_ENDPOINT take precedence.
 hf_endpoint = "https://huggingface.co"
-
-# The ModelScope endpoint. Default https://modelscope.cn.
-modelscope_endpoint = "https://modelscope.cn"
 
 # Set HF_ENDPOINT to the daemon's address for apps started from the Dock or Finder,
 # through launchctl setenv when the daemon starts. Default false; `dedupd install --env` sets it to true.
@@ -188,7 +171,27 @@ speed_limit = 0
 virus_scanner = "auto"
 clamav_dir = "/path/to/clamav/bin"
 clamd_socket = "/path/to/clamd.sock"
+
+# The endpoints of the other model sources, by source.
+[endpoints]
+modelscope = "https://modelscope.cn"
+
+# More archives, each with a name. They hold only the models archived to them.
+# The backup archive may be listed too, which gives it its name. The app's Storage
+# screen edits this list, and the daemon uses a change at once.
+[[archives]]
+name = "Drawer"
+path = "/Volumes/Drawer/dedupd"
+
+# Additional stores, each on a separate APFS volume that holds app folders. Apps on
+# that volume receive clones from it. The primary store in dedupd's home serves the
+# internal disk. The app's Storage screen edits this list.
+[[stores]]
+name = "Envoy"
+path = "/Volumes/Envoy/dedupd"
 ```
+
+In TOML a setting that follows a `[table]` belongs to that table, so `[endpoints]`, `[[archives]]` and `[[stores]]` go last.
 
 For gated repositories dedupd uses the same Hugging Face token as other tools: `HF_TOKEN`, or the token file written
 by `hf auth login`. A client that reads a model through the daemon without a token of its own is served with that

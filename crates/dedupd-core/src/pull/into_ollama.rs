@@ -34,7 +34,7 @@ async fn ollama_manifest(
     let mut upstream_error = None;
     let mut fetched = None;
     if !offline {
-        let url = format!("{}/manifests/{tag}", engine.registry_url(repo));
+        let url = format!("{}/manifests/{tag}", engine.registry_url(repo)?);
         let sent = engine
             .fetcher
             .get(&url)
@@ -114,12 +114,12 @@ async fn ollama_manifest(
 /// Where a layer comes from. One that is a file of the repository comes from
 /// the repository; the layers Hugging Face generates exist only in its
 /// registry.
-fn layer_url(engine: &Engine, repo: &str, snap: &Snapshot, sha: &str) -> String {
+fn layer_url(engine: &Engine, repo: &str, snap: &Snapshot, sha: &str) -> Result<String> {
     let file = |e: &&TreeEntry| e.lfs_sha256.as_deref() == Some(sha);
-    match snap.entries.iter().find(file) {
-        Some(e) => engine.file_url(repo, &snap.commit, &e.path),
-        None => format!("{}/blobs/sha256:{sha}", engine.registry_url(repo)),
-    }
+    Ok(match snap.entries.iter().find(file) {
+        Some(e) => engine.file_url(repo, &snap.commit, &e.path)?,
+        None => format!("{}/blobs/sha256:{sha}", engine.registry_url(repo)?),
+    })
 }
 
 /// Make sure every layer the manifest names is in the store.
@@ -155,7 +155,7 @@ async fn ollama_layers(
         if offline {
             bail!("layer {} of {repo}:{tag} is not in the store", layer.digest);
         }
-        let url = layer_url(engine, repo, snap, sha);
+        let url = layer_url(engine, repo, snap, sha)?;
         let size = (layer.size > 0).then_some(layer.size);
         let got = engine
             .fetcher
@@ -288,7 +288,13 @@ async fn layer_findings(
         if entries.iter().any(|e| e.lfs_sha256.as_deref() == Some(sha)) {
             continue;
         }
-        let url = layer_url(engine, repo, snap, sha);
+        let url = match layer_url(engine, repo, snap, sha) {
+            Ok(url) => url,
+            Err(e) => {
+                all.push((sha.to_string(), Err(e)));
+                continue;
+            }
+        };
         let kept = {
             let sha = sha.to_string();
             blocking(engine, move |engine| Ok(engine.store.find(&sha).is_some())).await

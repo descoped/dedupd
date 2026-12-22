@@ -253,11 +253,6 @@ RustBuffer uniffi_dedupd_api_fn_func_family_of(RustBuffer repo, RustBuffer meta,
 RustBuffer uniffi_dedupd_api_fn_func_family_overlap(RustBuffer editions, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_SEARCH_SORTS
-#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_SEARCH_SORTS
-RustBuffer uniffi_dedupd_api_fn_func_search_sorts(RustBuffer source, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_JOB_ACTIONS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_JOB_ACTIONS
 RustBuffer uniffi_dedupd_api_fn_func_job_actions(RustBuffer state, RustCallStatus *_Nonnull out_status
@@ -271,6 +266,12 @@ int8_t uniffi_dedupd_api_fn_func_job_is_active(RustBuffer state, RustCallStatus 
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_JOB_IS_FINISHED
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_JOB_IS_FINISHED
 int8_t uniffi_dedupd_api_fn_func_job_is_finished(RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_MODEL_SOURCES
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_MODEL_SOURCES
+RustBuffer uniffi_dedupd_api_fn_func_model_sources(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_DEDUPD_API_RUSTBUFFER_ALLOC
@@ -545,12 +546,6 @@ uint16_t uniffi_dedupd_api_checksum_func_family_overlap(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_SEARCH_SORTS
-#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_SEARCH_SORTS
-uint16_t uniffi_dedupd_api_checksum_func_search_sorts(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_JOB_ACTIONS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_JOB_ACTIONS
 uint16_t uniffi_dedupd_api_checksum_func_job_actions(void
@@ -566,6 +561,12 @@ uint16_t uniffi_dedupd_api_checksum_func_job_is_active(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_JOB_IS_FINISHED
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_JOB_IS_FINISHED
 uint16_t uniffi_dedupd_api_checksum_func_job_is_finished(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_MODEL_SOURCES
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_MODEL_SOURCES
+uint16_t uniffi_dedupd_api_checksum_func_model_sources(void
     
 );
 #endif

@@ -250,12 +250,12 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
         };
     }
     let parameters = counted("safetensors");
-    // ModelScope states the size of all the files, which are the weights but
+    // Another source states the size of all the files, which are the weights but
     // for a few small ones. More than 4 bytes a parameter (32 bits each) is
     // the weights more than once, in several formats: then the count says
     // more, at the usual 16 bits.
     let stated = info
-        .pointer("/modelscope/file_size")
+        .pointer("/source/file_size")
         .and_then(Value::as_u64)
         .filter(|bytes| *bytes > 0);
     if let Some(bytes) = stated {

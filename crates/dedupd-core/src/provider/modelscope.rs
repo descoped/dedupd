@@ -9,10 +9,11 @@
 //! stands for that here, unless a repository has a branch of that name.
 //! Only open models: no account and no token is used.
 
+use super::{Answer, Page, Provider};
 use crate::governor::{self, Class, Governor};
 use crate::hub::{HubError, Snapshot, TreeEntry, is_commit};
-use crate::names::MODELSCOPE_HOST;
 use dedupd_api::hub::{SearchQuery, SearchSort};
+use dedupd_api::source::{MODELSCOPE, Source};
 use dedupd_api::url::{encode_component, encode_path};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -57,17 +58,6 @@ impl ModelScope {
         })
     }
 
-    pub fn endpoint(&self) -> &str {
-        &self.endpoint
-    }
-
-    /// The address of a file at a commit. `name` is the bare name; it and
-    /// the commit are checked by the caller, the path is escaped here.
-    pub fn file_url(&self, name: &str, commit: &str, path: &str) -> String {
-        let path = encode_path(path);
-        format!("{}/models/{name}/resolve/{commit}/{path}", self.endpoint)
-    }
-
     async fn get(&self, path_and_query: &str, repo: &str) -> Result<Value, HubError> {
         let url = format!("{}{path_and_query}", self.endpoint);
         let _permit = self.governor.permit(Class::Api).await;
@@ -83,7 +73,7 @@ impl ModelScope {
                 })
             }
             status @ (401 | 403 | 404 | 410) => Err(HubError::NotAvailable {
-                repo: format!("{MODELSCOPE_HOST}/{repo}"),
+                repo: MODELSCOPE.named(repo),
                 status,
             }),
             status => Err(HubError::Status { status, url }),
@@ -91,7 +81,7 @@ impl ModelScope {
     }
 
     /// The commit `revision` (a branch, a tag or a commit) stands for now.
-    pub async fn commit(&self, name: &str, revision: &str) -> Result<String, HubError> {
+    async fn commit(&self, name: &str, revision: &str) -> Result<String, HubError> {
         if !crate::names::is_repo_name(name) || !crate::names::is_revision(revision) {
             return Err(HubError::Malformed(format!(
                 "{name}@{revision} is not a model and a revision"
@@ -117,7 +107,7 @@ impl ModelScope {
             Some(sha) if is_commit(sha) => Ok(sha.to_string()),
             Some(sha) => Err(malformed("commit", format!("{sha:?}"))),
             None => Err(HubError::NotAvailable {
-                repo: format!("{MODELSCOPE_HOST}/{name}@{revision}"),
+                repo: MODELSCOPE.named(&format!("{name}@{revision}")),
                 status: 404,
             }),
         }
@@ -126,11 +116,7 @@ impl ModelScope {
     /// Search for models: one page, each described as the Hub describes a
     /// search result, and the cursor of the next page. A model whose name is
     /// not one dedupd can use is left out.
-    pub async fn search(
-        &self,
-        query: &SearchQuery,
-        page_size: usize,
-    ) -> Result<(Vec<Value>, Option<String>), HubError> {
+    async fn find(&self, query: &SearchQuery, page_size: usize) -> Result<Page, HubError> {
         let size = page_size.clamp(1, MAX_PAGE);
         let cursor = query.cursor.as_deref().unwrap_or_default();
         let page = page_of(cursor, size).ok_or_else(|| malformed("page", format!("{cursor:?}")))?;
@@ -172,7 +158,7 @@ impl ModelScope {
     }
 
     /// Resolve `revision` and list its files. `name` is the bare name.
-    pub async fn snapshot(&self, name: &str, revision: &str) -> Result<Snapshot, HubError> {
+    async fn listing(&self, name: &str, revision: &str) -> Result<Snapshot, HubError> {
         let commit = self.commit(name, revision).await?;
         let about = self
             .get(&format!("/openapi/v1/models/{name}"), name)
@@ -224,6 +210,37 @@ impl ModelScope {
     }
 }
 
+impl Provider for ModelScope {
+    fn source(&self) -> &'static Source {
+        &MODELSCOPE
+    }
+
+    fn latest<'a>(&'a self, name: &'a str) -> Answer<'a, Option<String>> {
+        Box::pin(async move { self.commit(name, "main").await.map(Some) })
+    }
+
+    fn snapshot<'a>(&'a self, name: &'a str, revision: &'a str) -> Answer<'a, Snapshot> {
+        Box::pin(self.listing(name, revision))
+    }
+
+    fn search<'a>(&'a self, query: &'a SearchQuery, size: usize) -> Answer<'a, Page> {
+        Box::pin(self.find(query, size))
+    }
+
+    fn takes_cursor(&self, cursor: &str, size: usize) -> bool {
+        page_of(cursor, size).is_some()
+    }
+
+    fn file_url(&self, name: &str, commit: &str, path: &str) -> String {
+        let path = encode_path(path);
+        format!("{}/models/{name}/resolve/{commit}/{path}", self.endpoint)
+    }
+
+    fn registry_url(&self, name: &str) -> String {
+        format!("{}/v2/{name}", self.endpoint)
+    }
+}
+
 /// Tasks that have another name on ModelScope: Hugging Face's, and its own.
 const TASKS: [(&str, &str); 2] = [
     ("automatic-speech-recognition", "auto-speech-recognition"),
@@ -244,7 +261,7 @@ const MAX_LISTED: usize = 3000;
 
 /// The page a search's cursor names, 1 for an empty one. `None` when it is
 /// no page ModelScope would list with `page_size` models on each.
-pub fn page_of(cursor: &str, page_size: usize) -> Option<usize> {
+fn page_of(cursor: &str, page_size: usize) -> Option<usize> {
     if cursor.is_empty() {
         return Some(1);
     }
@@ -270,7 +287,7 @@ fn found(about: &Value) -> Option<Value> {
             tags.push(format.into());
         }
     }
-    info["id"] = format!("{MODELSCOPE_HOST}/{name}").into();
+    info["id"] = MODELSCOPE.named(name).into();
     info["author"] = name.split_once('/')?.0.into();
     Some(info)
 }
@@ -330,7 +347,8 @@ fn info(about: &Value, more: Option<&Value>, commit: &str, entries: &[TreeEntry]
         "likes": about["likes"],
         "lastModified": about["last_modified"],
         "createdAt": about["created_at"],
-        "modelscope": own,
+        // Read by `fit`: the size of all the files.
+        "source": own,
     });
     let size = about["file_size"].as_u64().unwrap_or(0);
     let counted = about["params"].as_u64().unwrap_or(0);

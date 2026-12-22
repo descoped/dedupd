@@ -1,3 +1,4 @@
+import DedupdClient
 import Foundation
 
 /// The screens of the main window, as the sidebar lists them.
@@ -40,7 +41,7 @@ enum Pane: String, CaseIterable, Identifiable, Sendable {
     var subtitle: String {
         switch self {
         case .library: "The models on this Mac and the apps that have them"
-        case .discover: "Search Hugging Face or ModelScope, and look before downloading"
+        case .discover: "Search \(ModelSource.each("or", \.title)), and look before downloading"
         case .favorites: "The models you starred, and the ones you like on Hugging Face"
         case .downloads: "Running, queued and finished downloads, with speed and request limits"
         case .activity: "Activations, deactivations, archives and restores"

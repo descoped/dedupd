@@ -56,13 +56,13 @@ extension FixtureData {
         ),
     ]
 
-    /// What the canned ModelScope has.
-    static let modelScopeHits: [SearchHit] = [
+    /// What the canned sources other than Hugging Face have: one model each.
+    static let otherHits: [SearchHit] = ModelSource.all.filter { !$0.host.isEmpty }.map { source in
         hit(
-            "modelscope.cn/unsloth/Qwen3.8-9B-Instruct-GGUF", formats: ["gguf"], parameters: 9_100_000_000,
+            source.named("unsloth/Qwen3.8-9B-Instruct-GGUF"), formats: ["gguf"], parameters: 9_100_000_000,
             downloads: 365_000, likes: 237, base: "Qwen/Qwen3.8-9B-Instruct"
-        ),
-    ]
+        )
+    }
 
     static let moreHits: [SearchHit] = [
         hit(
@@ -110,7 +110,7 @@ extension FixtureData {
 
     /// Whether the canned provider or the canned library has the repository.
     static func isKnown(_ repo: String) -> Bool {
-        (hits + moreHits + modelScopeHits).contains { $0.id == repo } || models.contains { $0.repo == repo }
+        (hits + moreHits + otherHits).contains { $0.id == repo } || models.contains { $0.repo == repo }
     }
 
     /// A repository as the provider has it, with what this Mac has of it
@@ -118,7 +118,7 @@ extension FixtureData {
     static func hubModel(
         _ repo: String, downloading: Bool = false, library: [LibraryModel] = models, offloaded: Bool = false
     ) -> HubModel {
-        let hit = (hits + moreHits + modelScopeHits).first { $0.id == repo }
+        let hit = (hits + moreHits + otherHits).first { $0.id == repo }
         let local = library.first { $0.repo == repo }
         // In the store, not only on the archive disk.
         let inStore = local.map { !$0.isArchived } ?? false

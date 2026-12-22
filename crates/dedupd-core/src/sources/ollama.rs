@@ -6,11 +6,12 @@
 //! Ollama's own registry are archived too, under their full name.
 
 use super::{LocalFile, LocalRepo, rel_components};
-use crate::db::{PROVIDER_HF, PROVIDER_MODELSCOPE, PROVIDER_OLLAMA};
+use crate::db::{PROVIDER_HF, PROVIDER_OLLAMA};
 use crate::ollama::{HOST, Manifest};
 use crate::store::Fingerprint;
 use anyhow::{Context, Result};
 use dedupd_api::app::App;
+use dedupd_api::source;
 use std::path::Path;
 use walkdir::WalkDir;
 
@@ -84,13 +85,12 @@ fn manifests_under(models_dir: &Path, tree: &str, every_one: bool) -> Result<Vec
         };
         let (provider, repo) = if rel[0] == HOST {
             (PROVIDER_HF, format!("{}/{}", rel[1], rel[2]))
-        } else if rel[0] == crate::names::MODELSCOPE_HOST {
+        } else {
+            let source = source::ALL.iter().find(|s| s.host == rel[0]);
             (
-                PROVIDER_MODELSCOPE,
+                source.map_or(PROVIDER_OLLAMA, |s| s.provider),
                 format!("{}/{}/{}", rel[0], rel[1], rel[2]),
             )
-        } else {
-            (PROVIDER_OLLAMA, format!("{}/{}/{}", rel[0], rel[1], rel[2]))
         };
         out.push(FoundManifest {
             provider,

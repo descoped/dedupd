@@ -74,7 +74,7 @@ struct ScreenContractTests {
         defer { server.stop() }
 
         let query = SearchQuery(
-            source: .modelScope, text: "smol lm", format: "gguf", task: "text-generation", license: "", author: "",
+            source: "modelscope", text: "smol lm", format: "gguf", task: "text-generation", license: "", author: "",
             sort: .trending, cursor: nil
         )
         let page = try await client.search(query, at: server.address)

@@ -2,14 +2,14 @@ import DedupdClient
 import Foundation
 import Observation
 
-/// The orders a source can list models in; which ones is the daemon's rule
-/// (`searchSorts`).
+/// The orders a source can list models in; which ones a source has is in
+/// its `sorts`.
 extension SearchSort: @retroactive Identifiable {
     public var id: Self { self }
 
     func title(at source: ModelSource) -> String {
         switch self {
-        case .trending: source == .modelScope ? "Default order" : "Trending"
+        case .trending: source.ownOrder
         case .downloads: "Most downloaded"
         case .likes: "Most liked"
         case .modified: "Recently updated"
@@ -18,7 +18,7 @@ extension SearchSort: @retroactive Identifiable {
     }
 }
 
-/// Searching Hugging Face or ModelScope through the daemon, and looking at one model
+/// Searching a source through the daemon, and looking at one model
 /// before downloading it.
 @MainActor
 @Observable
@@ -34,7 +34,7 @@ final class DiscoverStore {
     /// Where to search. An order the new source does not have is given up.
     var source = ModelSource.huggingFace {
         didSet {
-            if !searchSorts(source: source).contains(sort) {
+            if !source.sorts.contains(sort) {
                 sort = .trending
             }
             if source != oldValue {
@@ -124,7 +124,7 @@ final class DiscoverStore {
 
     private var query: SearchQuery {
         SearchQuery(
-            source: source,
+            source: source.id,
             text: words,
             format: format,
             task: task,

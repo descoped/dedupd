@@ -59,7 +59,8 @@ Constraints:
 
 ## Model sources
 
-dedupd downloads from Hugging Face and from ModelScope (modelscope.cn).
+dedupd downloads from Hugging Face and from ModelScope (modelscope.cn). An organisation that does not allow ModelScope
+can [package the app without it](development.md#packaging-without-modelscope).
 
 A ModelScope model is named with its host in front, `modelscope.cn/org/name`, or by the address of its page:
 

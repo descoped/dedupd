@@ -235,21 +235,22 @@ struct DiscoverStoreTests {
     }
 
     @Test("ModelScope is searched on request, in an order it has")
-    func modelScope() async {
+    func modelScope() async throws {
+        let there = try #require(ModelSource.all.first { $0.id == "modelscope" })
         let discover = DiscoverStore(daemon: await startedDaemon())
         await discover.search()
         discover.sort = .created
-        discover.source = .modelScope
+        discover.source = there
         #expect(discover.next == nil, "the next page was Hugging Face's")
         #expect(discover.sort == .trending, "it does not list by age")
-        #expect(!searchSorts(source: .modelScope).contains(.created))
-        #expect(SearchSort.trending.title(at: .modelScope) == "Default order")
+        #expect(!there.sorts.contains(.created))
+        #expect(SearchSort.trending.title(at: there) == "Default order")
         await discover.search()
-        let there = "modelscope.cn/unsloth/Qwen3.8-9B-Instruct-GGUF"
-        #expect(discover.hits.map(\.id) == [there])
-        discover.selection = there
+        let model = "modelscope.cn/unsloth/Qwen3.8-9B-Instruct-GGUF"
+        #expect(discover.hits.map(\.id) == [model])
+        discover.selection = model
         await discover.loadDetail()
-        #expect(discover.detail.value?.id == there)
+        #expect(discover.detail.value?.id == model)
 
         discover.sort = .likes
         discover.source = .huggingFace

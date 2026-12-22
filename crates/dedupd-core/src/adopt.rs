@@ -569,16 +569,24 @@ pub fn scan_apps(
                 let mut scanned = bionic::scan(&dirs.bionic)?;
                 // A folder says no source; what dedupd put there does.
                 let placed = lock(db).placements()?;
-                for repo in &mut scanned {
+                scanned.retain_mut(|repo| {
+                    // The same name, with a source's host in front.
                     let owner = placed.iter().find(|p| {
-                        crate::names::at_modelscope(&p.repo) == Some(&repo.name)
+                        let host = p.repo.strip_suffix(&repo.name);
+                        host.is_some_and(|h| h.ends_with('/'))
                             && repo.files.iter().any(|f| f.abs_path == Path::new(&p.path))
                     });
-                    if let Some(owner) = owner {
-                        repo.name.clone_from(&owner.repo);
-                        repo.provider = crate::db::PROVIDER_MODELSCOPE;
+                    let Some(owner) = owner else { return true };
+                    let (source, name) = dedupd_api::source::of(&owner.repo);
+                    // Of a source this build does not have: it stays as the
+                    // build that had it recorded it.
+                    if name != repo.name {
+                        return false;
                     }
-                }
+                    repo.name.clone_from(&owner.repo);
+                    repo.provider = source.provider;
+                    true
+                });
                 repos.extend(scanned);
             }
             App::Hf => {

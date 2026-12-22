@@ -85,7 +85,9 @@ struct WordsTests {
         let there = "modelscope.cn/org/Repo-GGUF"
         #expect(ModelSource.page(there)?.absoluteString == "https://modelscope.cn/models/org/Repo-GGUF")
         #expect(RepoName.name(there) == "Repo-GGUF" && RepoName.organisation(there) == "org")
-        #expect(ModelSource(repo: there) == .modelScope && ModelSource(repo: "org/r") == .huggingFace)
+        #expect(ModelSource(repo: there).title == "ModelScope" && ModelSource(repo: "org/r") == .huggingFace)
+        #expect(ModelSource.each("or", \.title) == "Hugging Face or ModelScope")
+        #expect(ModelSource.huggingFace.host.isEmpty)
     }
 
     @Test("What a deactivation removes, a folder's note and the token line")

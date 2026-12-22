@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use dedupd_api::app::App;
 use dedupd_api::jobs::JobState;
 use dedupd_api::library::{Origin, VerifyState};
+use dedupd_api::source;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -16,8 +17,6 @@ pub mod library;
 
 /// `repos.provider` for Hugging Face repositories.
 pub const PROVIDER_HF: &str = "hf";
-/// Models from ModelScope, whose names have its host in front.
-pub const PROVIDER_MODELSCOPE: &str = "modelscope";
 /// What `repos.upstream` holds once the provider was asked: it has the
 /// model, or it answered that it does not.
 pub const UPSTREAM_OK: &str = "ok";
@@ -55,10 +54,7 @@ pub const PROVIDER_OLLAMA: &str = "ollama";
 
 /// The provider a model a person can ask for comes from, by its name.
 pub fn provider_of(repo: &str) -> &'static str {
-    match crate::names::at_modelscope(repo) {
-        Some(_) => PROVIDER_MODELSCOPE,
-        None => PROVIDER_HF,
-    }
+    source::of(repo).0.provider
 }
 
 /// `placements.origin` for a file the app had before dedupd knew it.
@@ -495,9 +491,24 @@ impl Db {
         if let Some(id) = self.repo_id(provider, name)? {
             return Ok(id);
         }
-        // A build that did not know ModelScope recorded its models, found in
-        // Ollama, as Ollama's own: the same row goes on under its source.
-        if provider == PROVIDER_MODELSCOPE {
+        // A model of a source this build does not have, found in Ollama, is
+        // the one a build that has it recorded.
+        if provider == PROVIDER_OLLAMA {
+            let known = self
+                .conn
+                .query_row(
+                    "SELECT id FROM repos WHERE provider NOT IN (?1, ?2) AND name = ?3 COLLATE NOCASE",
+                    params![PROVIDER_HF, PROVIDER_OLLAMA, name],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(id) = known {
+                return Ok(id);
+            }
+        }
+        // And the other way: such a build recorded the source's models as
+        // Ollama's own. The same row goes on under its source.
+        if provider != PROVIDER_HF && provider != PROVIDER_OLLAMA {
             let taken_over = self
                 .conn
                 .query_row(
@@ -754,8 +765,12 @@ impl Db {
                     r.get(0)
                 })?;
         anyhow::ensure!(
-            provider == PROVIDER_HF || provider == PROVIDER_MODELSCOPE,
-            "{repo} came from Ollama's own registry, and dedupd could not put it back into Ollama"
+            source::ALL.iter().any(|s| s.provider == provider),
+            "{repo} came from {}, and dedupd could not put it back",
+            match provider.as_str() {
+                PROVIDER_OLLAMA => "Ollama's own registry",
+                _ => "a source this dedupd does not download from",
+            }
         );
         Ok(id)
     }
@@ -775,8 +790,8 @@ impl Db {
         Ok(known.unwrap_or_else(|| name.to_string()))
     }
 
-    /// The id of a repository, if the database knows it. Hugging Face and
-    /// ModelScope take a name in any mix of capitals for the one repository,
+    /// The id of a repository, if the database knows it. The
+    /// sources take a name in any mix of capitals for the one repository,
     /// and so does this; the exact name comes first.
     pub fn repo_id(&self, provider: &str, name: &str) -> Result<Option<i64>> {
         Ok(self

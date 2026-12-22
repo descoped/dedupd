@@ -207,8 +207,8 @@ fn family(organisation: &str, name: &str) -> Family {
 /// The family of a repository, from its name and what the provider says of
 /// it. One that no other belongs to is a family of its own.
 pub fn of(repo: &str, meta: &ModelMeta) -> Family {
-    // The same publisher's model, from ModelScope.
-    let repo = repo.strip_prefix("modelscope.cn/").unwrap_or(repo);
+    // The same publisher's model, whichever source it is from.
+    let repo = crate::source::of(repo).1;
     let (organisation, name) = repo.split_once('/').unwrap_or(("", repo));
     let own = plain(name);
     let made_by = |relation: &str| {

@@ -221,6 +221,13 @@ pub struct Fetcher {
     backoff: Duration,
 }
 
+/// The address of a file of a Hugging Face repository at a commit, under
+/// `endpoint`; see [`Fetcher::resolve_url`].
+pub fn resolve_url(endpoint: &str, repo: &str, commit: &str, path: &str) -> String {
+    let path = dedupd_api::url::encode_path(path);
+    format!("{endpoint}/{repo}/resolve/{commit}/{path}")
+}
+
 impl Fetcher {
     /// A fetcher for the provider at `endpoint`, with a fixed token or
     /// none. Fails only when the HTTP client cannot be built.
@@ -312,11 +319,7 @@ impl Fetcher {
     /// `commit` go in as they are: the caller has checked them (`names`,
     /// `hub::is_commit`). The path is escaped here.
     pub fn resolve_url(&self, repo: &str, commit: &str, path: &str) -> String {
-        format!(
-            "{}/{repo}/resolve/{commit}/{}",
-            self.endpoint,
-            dedupd_api::url::encode_path(path)
-        )
+        resolve_url(&self.endpoint, repo, commit, path)
     }
 
     /// The address of a layer in the provider's Ollama registry. Both

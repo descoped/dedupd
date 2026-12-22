@@ -6,13 +6,18 @@ license.workspace = true
 repository.workspace = true
 description = "One shared local store for AI models: the dedupd command and daemon"
 
+[features]
+default = ["modelscope"]
+# ModelScope as a source of models (see dedupd-api).
+modelscope = ["dedupd-client/modelscope", "dedupd-server/modelscope"]
+
 [dependencies]
 anyhow = "1.0.104"
 clap = { version = "4.6.7", features = ["derive", "env"] }
-dedupd-client = { version = "0.8.0", path = "../dedupd-client" }
-dedupd-api = { version = "0.8.0", path = "../dedupd-api" }
-dedupd-core = { version = "0.8.0", path = "../dedupd-core" }
-dedupd-server = { version = "0.8.0", path = "../dedupd-server" }
+dedupd-client = { version = "0.8.0", path = "../dedupd-client", default-features = false }
+dedupd-api = { version = "0.8.0", path = "../dedupd-api", default-features = false }
+dedupd-core = { version = "0.8.0", path = "../dedupd-core", default-features = false }
+dedupd-server = { version = "0.8.0", path = "../dedupd-server", default-features = false }
 serde_json = "1.0.154"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "net"] }
 

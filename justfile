@@ -28,11 +28,13 @@ lint:
 fmt:
     cargo fmt --all
 
-# The Rust gate: formatting, clippy and tests
+# The Rust gate: formatting, clippy and tests, and the build with Hugging Face as its only source
 check:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
+    cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+    cargo test -p dedupd-api -p dedupd-core --no-default-features
 
 # Re-record the control API answers the app's contract tests read, and the
 # app profiles' answers the canned daemon gives
@@ -130,9 +132,9 @@ app-install: app-build
 app-preview fixture="running" pane="library": app-build
     open -n macos-app/{{derived}}/Build/Products/Debug/Dedupd.app --args -uiTestFixture {{fixture}} -pane {{pane}}
 
-# A release build signed with Developer ID, in a disk image, without sending it to Apple (to check a release before making it)
-app-package: app-gen
-    sh macos-app/scripts/release.sh --skip-notary
+# A release build signed with Developer ID, in a disk image, without sending it to Apple; `just app-package huggingface` leaves the other model sources out
+app-package sources="all": app-gen
+    DEDUPD_SOURCES={{sources}} sh macos-app/scripts/release.sh --skip-notary
 
 # The release: the last version check, sign with Developer ID, have Apple notarise it, and leave macos-app/build/release/dedupd-<version>.dmg and the signed appcast.xml
 app-release: app-gen

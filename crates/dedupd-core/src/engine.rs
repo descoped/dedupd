@@ -6,11 +6,12 @@ use crate::fetch::Fetcher;
 use crate::governor::Governor;
 use crate::hub::{HubClient, HubError, Snapshot};
 use crate::machine::FitLimits;
-use crate::modelscope::ModelScope;
 use crate::place::AppDirs;
+use crate::provider::Provider;
 use crate::store::Store;
 use anyhow::Result;
 use dedupd_api::app::Machine;
+use dedupd_api::source::Source;
 use std::sync::{Arc, Mutex};
 
 /// Everything an operation needs.
@@ -18,7 +19,8 @@ pub struct Engine {
     pub db: Mutex<Db>,
     pub store: Store,
     pub hub: HubClient,
-    pub modelscope: ModelScope,
+    /// The clients of the other sources (`provider::others`).
+    pub others: Vec<Box<dyn Provider>>,
     pub fetcher: Fetcher,
     pub dirs: AppDirs,
     /// The Macs models can be run on, this one first, as they were read.
@@ -56,29 +58,41 @@ impl Engine {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = limits;
     }
 
-    /// What the source of `repo` says of a revision of it. This and the
-    /// addresses below are the only places that know which source that is.
-    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, HubError> {
-        match crate::names::at_modelscope(repo) {
-            Some(name) => self.modelscope.snapshot(name, revision).await,
-            None => self.hub.snapshot(repo, revision).await,
+    /// Who to ask about `repo`, and the model's name there. Fails for a name
+    /// of no source this build has.
+    pub fn provider<'a>(&self, repo: &'a str) -> Result<(&dyn Provider, &'a str), HubError> {
+        let (source, name) = dedupd_api::source::of(repo);
+        if !crate::names::is_model_name(name) {
+            return Err(HubError::Malformed(format!(
+                "{repo} is not from a source this dedupd downloads from"
+            )));
         }
+        Ok((self.at(source), name))
+    }
+
+    /// The client of a source.
+    pub fn at(&self, source: &Source) -> &dyn Provider {
+        let other = self.others.iter().find(|p| p.source() == source);
+        // Every other source has its client (a test of `provider`).
+        other.map_or(&self.hub, |p| p.as_ref())
+    }
+
+    /// What the source of `repo` says of a revision of it.
+    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, HubError> {
+        let (provider, name) = self.provider(repo)?;
+        provider.snapshot(name, revision).await
     }
 
     /// The address of a file of `repo` at a commit, at its source.
-    pub fn file_url(&self, repo: &str, commit: &str, path: &str) -> String {
-        match crate::names::at_modelscope(repo) {
-            Some(name) => self.modelscope.file_url(name, commit, path),
-            None => self.fetcher.resolve_url(repo, commit, path),
-        }
+    pub fn file_url(&self, repo: &str, commit: &str, path: &str) -> Result<String, HubError> {
+        let (provider, name) = self.provider(repo)?;
+        Ok(provider.file_url(name, commit, path))
     }
 
     /// The address of `repo` in its source's Ollama registry.
-    pub fn registry_url(&self, repo: &str) -> String {
-        match crate::names::at_modelscope(repo) {
-            Some(name) => format!("{}/v2/{name}", self.modelscope.endpoint()),
-            None => format!("{}/v2/{repo}", self.fetcher.endpoint()),
-        }
+    pub fn registry_url(&self, repo: &str) -> Result<String, HubError> {
+        let (provider, name) = self.provider(repo)?;
+        Ok(provider.registry_url(name))
     }
 
     /// The database, locked until the guard is dropped. Not held across

@@ -5231,6 +5231,125 @@ public func FfiConverterTypeModelMove_lift(_ buf: RustBuffer) throws -> ModelMov
 
 
 /**
+ * [`Source`] for callers across the FFI.
+ */
+public struct ModelSource: Equatable, Hashable {
+    /**
+     * The word for it in a search (`SearchQuery.source`).
+     */
+    public var id: String
+    public var title: String
+    /**
+     * What stands in front of `org/name` in the name of a model from here;
+     * empty for Hugging Face.
+     */
+    public var host: String
+    /**
+     * The hosts whose addresses are pages of this site, its own first.
+     */
+    public var webHosts: [String]
+    /**
+     * The part of a model's address before `org/name`; empty for none.
+     */
+    public var modelsUnder: String
+    /**
+     * The orders it can list a search in, as a menu shows them.
+     */
+    public var sorts: [SearchSort]
+    /**
+     * What its own order (`SearchSort.trending`) is called.
+     */
+    public var ownOrder: String
+    public var unsupported: [UnsupportedSite]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The word for it in a search (`SearchQuery.source`).
+         */id: String, title: String, 
+        /**
+         * What stands in front of `org/name` in the name of a model from here;
+         * empty for Hugging Face.
+         */host: String, 
+        /**
+         * The hosts whose addresses are pages of this site, its own first.
+         */webHosts: [String], 
+        /**
+         * The part of a model's address before `org/name`; empty for none.
+         */modelsUnder: String, 
+        /**
+         * The orders it can list a search in, as a menu shows them.
+         */sorts: [SearchSort], 
+        /**
+         * What its own order (`SearchSort.trending`) is called.
+         */ownOrder: String, unsupported: [UnsupportedSite]) {
+        self.id = id
+        self.title = title
+        self.host = host
+        self.webHosts = webHosts
+        self.modelsUnder = modelsUnder
+        self.sorts = sorts
+        self.ownOrder = ownOrder
+        self.unsupported = unsupported
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ModelSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeModelSource: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ModelSource {
+        return
+            try ModelSource(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                host: FfiConverterString.read(from: &buf), 
+                webHosts: FfiConverterSequenceString.read(from: &buf), 
+                modelsUnder: FfiConverterString.read(from: &buf), 
+                sorts: FfiConverterSequenceTypeSearchSort.read(from: &buf), 
+                ownOrder: FfiConverterString.read(from: &buf), 
+                unsupported: FfiConverterSequenceTypeUnsupportedSite.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ModelSource, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterSequenceString.write(value.webHosts, into: &buf)
+        FfiConverterString.write(value.modelsUnder, into: &buf)
+        FfiConverterSequenceTypeSearchSort.write(value.sorts, into: &buf)
+        FfiConverterString.write(value.ownOrder, into: &buf)
+        FfiConverterSequenceTypeUnsupportedSite.write(value.unsupported, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeModelSource_lift(_ buf: RustBuffer) throws -> ModelSource {
+    return try FfiConverterTypeModelSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeModelSource_lower(_ value: ModelSource) -> RustBuffer {
+    return FfiConverterTypeModelSource.lower(value)
+}
+
+
+/**
  * An app that did not take a model, and why.
  */
 public struct NotActivated: Equatable, Hashable {
@@ -6975,7 +7094,10 @@ public func FfiConverterTypeSearchPage_lift(_ buf: RustBuffer) throws -> SearchP
  * What to search a source for. Empty fields are not asked about.
  */
 public struct SearchQuery: Equatable, Hashable {
-    public var source: ModelSource
+    /**
+     * The source's `id` (`source::ModelSource`); empty for Hugging Face.
+     */
+    public var source: String
     public var text: String
     /**
      * `gguf`, `mlx`, `safetensors`, or empty for any.
@@ -6992,7 +7114,10 @@ public struct SearchQuery: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(source: ModelSource, text: String, 
+    public init(
+        /**
+         * The source's `id` (`source::ModelSource`); empty for Hugging Face.
+         */source: String, text: String, 
         /**
          * `gguf`, `mlx`, `safetensors`, or empty for any.
          */format: String, 
@@ -7025,7 +7150,7 @@ public struct FfiConverterTypeSearchQuery: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchQuery {
         return
             try SearchQuery(
-                source: FfiConverterTypeModelSource.read(from: &buf), 
+                source: FfiConverterString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf), 
                 format: FfiConverterString.read(from: &buf), 
                 task: FfiConverterString.read(from: &buf), 
@@ -7037,7 +7162,7 @@ public struct FfiConverterTypeSearchQuery: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: SearchQuery, into buf: inout [UInt8]) {
-        FfiConverterTypeModelSource.write(value.source, into: &buf)
+        FfiConverterString.write(value.source, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
         FfiConverterString.write(value.format, into: &buf)
         FfiConverterString.write(value.task, into: &buf)
@@ -7636,6 +7761,63 @@ public func FfiConverterTypeUnplacePlan_lift(_ buf: RustBuffer) throws -> Unplac
 #endif
 @Sendable public func FfiConverterTypeUnplacePlan_lower(_ value: UnplacePlan) -> RustBuffer {
     return FfiConverterTypeUnplacePlan.lower(value)
+}
+
+
+/**
+ * A host near a source that dedupd does not download from.
+ */
+public struct UnsupportedSite: Equatable, Hashable {
+    public var host: String
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, title: String) {
+        self.host = host
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UnsupportedSite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUnsupportedSite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UnsupportedSite {
+        return
+            try UnsupportedSite(
+                host: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UnsupportedSite, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUnsupportedSite_lift(_ buf: RustBuffer) throws -> UnsupportedSite {
+    return try FfiConverterTypeUnsupportedSite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUnsupportedSite_lower(_ value: UnsupportedSite) -> RustBuffer {
+    return FfiConverterTypeUnsupportedSite.lower(value)
 }
 
 
@@ -9537,76 +9719,6 @@ public func FfiConverterTypeModelFormat_lift(_ buf: RustBuffer) throws -> ModelF
 
 
 /**
- * Where a model comes from. Its name says so: `org/name` is on Hugging
- * Face, `modelscope.cn/org/name` on ModelScope.
- */
-
-public enum ModelSource: Equatable, Hashable, CaseIterable {
-    
-    case huggingFace
-    case modelScope
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension ModelSource: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeModelSource: FfiConverterRustBuffer {
-    typealias SwiftType = ModelSource
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ModelSource {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .huggingFace
-        
-        case 2: return .modelScope
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: ModelSource, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .huggingFace:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .modelScope:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeModelSource_lift(_ buf: RustBuffer) throws -> ModelSource {
-    return try FfiConverterTypeModelSource.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeModelSource_lower(_ value: ModelSource) -> RustBuffer {
-    return FfiConverterTypeModelSource.lower(value)
-}
-
-
-
-/**
  * Archive or restore.
  */
 
@@ -11268,6 +11380,31 @@ fileprivate struct FfiConverterSequenceTypeLocation: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeModelSource: FfiConverterRustBuffer {
+    typealias SwiftType = [ModelSource]
+
+    public static func write(_ value: [ModelSource], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeModelSource.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ModelSource] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ModelSource]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeModelSource.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNotActivated: FfiConverterRustBuffer {
     typealias SwiftType = [NotActivated]
 
@@ -11618,6 +11755,31 @@ fileprivate struct FfiConverterSequenceTypeUnplacePlan: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeUnsupportedSite: FfiConverterRustBuffer {
+    typealias SwiftType = [UnsupportedSite]
+
+    public static func write(_ value: [UnsupportedSite], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUnsupportedSite.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UnsupportedSite] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UnsupportedSite]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUnsupportedSite.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeVariant: FfiConverterRustBuffer {
     typealias SwiftType = [Variant]
 
@@ -11738,17 +11900,6 @@ public func familyOverlap(editions: [Edition]) -> Overlap?  {
 })
 }
 /**
- * [`ModelSource::sorts`] for callers across the FFI.
- */
-public func searchSorts(source: ModelSource) -> [SearchSort]  {
-    return try!  FfiConverterSequenceTypeSearchSort.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_dedupd_api_fn_func_search_sorts(
-        FfiConverterTypeModelSource_lower(source),uniffiCallStatus
-    )
-})
-}
-/**
  * What the owner can do to a job in this state; the rule of
  * [`JobState::actions`] for callers across the FFI, such as the app's
  * canned daemon.
@@ -11783,6 +11934,16 @@ public func jobIsFinished(state: JobState) -> Bool  {
     )
 })
 }
+/**
+ * Every site this build downloads from, Hugging Face first.
+ */
+public func modelSources() -> [ModelSource]  {
+    return try!  FfiConverterSequenceTypeModelSource.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_dedupd_api_fn_func_model_sources(uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -11805,9 +11966,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_dedupd_api_checksum_func_family_overlap() != 4171) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_dedupd_api_checksum_func_search_sorts() != 21333) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_dedupd_api_checksum_func_job_actions() != 18689) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11815,6 +11973,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_api_checksum_func_job_is_finished() != 45364) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_api_checksum_func_model_sources() != 63158) {
         return InitializationResult.apiChecksumMismatch
     }
 

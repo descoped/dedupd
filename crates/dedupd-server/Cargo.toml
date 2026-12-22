@@ -6,11 +6,16 @@ license.workspace = true
 repository.workspace = true
 description = "The dedupd daemon's HTTP side: the Hugging Face Hub API, the Ollama registry API and the control API"
 
+[features]
+default = ["modelscope"]
+# ModelScope as a source of models (see dedupd-api).
+modelscope = ["dedupd-core/modelscope", "dedupd-client/modelscope"]
+
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
-dedupd-api = { version = "0.8.0", path = "../dedupd-api" }
-dedupd-core = { version = "0.8.0", path = "../dedupd-core" }
+dedupd-api = { version = "0.8.0", path = "../dedupd-api", default-features = false }
+dedupd-core = { version = "0.8.0", path = "../dedupd-core", default-features = false }
 futures-util = "0.3.34"
 hex = "0.4.3"
 http-body-util = "0.1"
@@ -23,7 +28,7 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "fs", "io
 tokio-util = { version = "0.7.20", features = ["io"] }
 
 [dev-dependencies]
-dedupd-client = { path = "../dedupd-client" }
+dedupd-client = { path = "../dedupd-client", default-features = false }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "std"] }
 sha1 = "0.11"
 tempfile = "3.27.0"
