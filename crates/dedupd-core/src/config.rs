@@ -4,7 +4,7 @@ use crate::machine::FitLimits;
 use crate::paths::{Archive, Home, PRIMARY_STORE, StoreRoot, default_archive_name};
 use anyhow::{Context, Result};
 use dedupd_api::daemon::Setting;
-use dedupd_api::source::{self, Source};
+use dedupd_provider::Source;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -211,18 +211,13 @@ impl Config {
     }
 
     /// The address set for a source other than Hugging Face, if any.
-    pub fn endpoint(&self, source: &Source) -> Option<String> {
-        self.endpoints.as_ref()?.get(source.id).cloned()
+    pub fn endpoint(&self, source: &Source) -> Option<&str> {
+        self.endpoints.as_ref()?.get(source.id).map(String::as_str)
     }
 
     /// Read settings out of a config file's text.
     fn parse(text: &str) -> Result<Self> {
-        let config: Self = toml::from_str(text)?;
-        for id in config.endpoints.iter().flat_map(BTreeMap::keys) {
-            let known = source::from_id(id).is_some_and(|s| !s.host.is_empty());
-            anyhow::ensure!(known, "[endpoints] names {id}, which is no source to set");
-        }
-        Ok(config)
+        Ok(toml::from_str(text)?)
     }
 
     pub fn hf_endpoint(&self) -> &str {
@@ -277,7 +272,7 @@ impl Config {
 
     pub fn max_connections(&self) -> usize {
         self.max_connections
-            .unwrap_or(crate::governor::DEFAULT_CONNECTIONS)
+            .unwrap_or(dedupd_provider::governor::DEFAULT_CONNECTIONS)
             .max(1)
     }
 
@@ -831,19 +826,6 @@ mod tests {
                 written.matches("set_env = true").count(),
                 if text.is_empty() { 1 } else { 2 }
             );
-        }
-    }
-
-    #[test]
-    fn an_endpoint_is_for_a_source_this_build_has() {
-        let refused = Config::parse("[endpoints]\nelsewhere = \"http://127.0.0.1:1\"");
-        assert!(format!("{:#}", refused.unwrap_err()).contains("elsewhere"));
-        // Hugging Face has a setting of its own.
-        assert!(Config::parse("[endpoints]\nhuggingface = \"x\"").is_err());
-        for source in source::ALL.iter().filter(|s| !s.host.is_empty()) {
-            let text = format!("[endpoints]\n{} = \"http://127.0.0.1:1\"", source.id);
-            let config = Config::parse(&text).unwrap();
-            assert_eq!(config.endpoint(source).unwrap(), "http://127.0.0.1:1");
         }
     }
 }

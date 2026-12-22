@@ -56,7 +56,13 @@ pub(crate) fn current(server: &Server) -> Favorites {
 pub(crate) fn set(server: &Server, repo: &str, favorite: bool) -> anyhow::Result<Favorites> {
     let kept = {
         let _held = held(&server.favorites.file);
-        favorites::set(&server.home, repo, favorite, epoch())?
+        favorites::set(
+            &server.home,
+            &server.engine.sources(),
+            repo,
+            favorite,
+            epoch(),
+        )?
     };
     server.touch();
     Ok(answer(server, &kept))

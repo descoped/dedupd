@@ -6,12 +6,12 @@
 //! jobs that were working are queued again and continue from there.
 
 use crate::engine::Engine;
-use crate::fetch::Expect;
 use crate::now;
 use crate::pull::PullRequest;
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::jobs::{Downloads, FileStage, JobAction, JobKind, JobState};
+use dedupd_provider::Expect;
 use futures_util::FutureExt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -320,7 +320,7 @@ impl Queue {
     /// knows the model under other capitals.
     fn spelled(&self, model: &str) -> Result<String> {
         let model = model.trim();
-        let Ok((repo, ..)) = crate::names::parse_model(model) else {
+        let Ok((repo, ..)) = crate::names::parse_model(&self.engine.sources(), model) else {
             return Ok(model.to_string());
         };
         Ok(model.replacen(&repo, &self.engine.db().spelled(&repo)?, 1))
@@ -339,7 +339,8 @@ impl Queue {
         kind: JobKind,
     ) -> Result<i64> {
         let model = self.spelled(model)?;
-        let req = PullRequest::from_spec(&model, include, apps, offline, 1)?;
+        let req =
+            PullRequest::from_spec(&self.engine.sources(), &model, include, apps, offline, 1)?;
         let id = self
             .engine
             .db()

@@ -6,19 +6,17 @@ use super::preflight::{self, Source};
 use super::{PullRequest, ollama_mlx, profile};
 use crate::audit::{Finding, Level};
 use crate::engine::{Engine, blocking};
-use crate::fetch::{Expect, Unwatched};
-use crate::hub::{HubError, Snapshot, TreeEntry, model_meta};
+use crate::fetch::Unwatched;
 use crate::kind::Kind;
-use crate::names::source_name;
 use crate::ollama;
 use crate::place::{self, Item, Placed};
-use crate::profile::Installed;
 use crate::refusals::{Refusal, Refusals};
 use crate::select;
 use anyhow::{Context, Result, anyhow, bail};
 use dedupd_api::app::App;
 use dedupd_api::jobs::NotActivated;
 use dedupd_api::library::DecisionState;
+use dedupd_provider::{Expect, ProviderError, RepoFile, Snapshot, description};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -66,11 +64,12 @@ async fn ollama_manifest(
                         fetched = Some((manifest, text));
                     }
                     Err(e) => {
-                        upstream_error =
-                            Some(anyhow::Error::new(HubError::Transport(e)).context(format!(
+                        upstream_error = Some(
+                            anyhow::Error::new(ProviderError::Transport(e)).context(format!(
                                 "the answer from {} was cut off",
-                                source_name(repo)
-                            )))
+                                engine.sources().title(repo)
+                            )),
+                        )
                     }
                 }
             }
@@ -78,16 +77,16 @@ async fn ollama_manifest(
             Ok(resp) => {
                 let status = resp.status().as_u16();
                 upstream_error = Some(
-                    anyhow::Error::new(HubError::Status { status, url }).context(format!(
+                    anyhow::Error::new(ProviderError::Status { status, url }).context(format!(
                         "{} has no Ollama manifest for {repo}:{tag} (HTTP {status})",
-                        source_name(repo)
+                        engine.sources().title(repo)
                     )),
                 )
             }
             Err(e) => {
                 upstream_error = Some(
-                    anyhow::Error::new(HubError::Transport(e))
-                        .context(format!("could not reach {}", source_name(repo))),
+                    anyhow::Error::new(ProviderError::Transport(e))
+                        .context(format!("could not reach {}", engine.sources().title(repo))),
                 )
             }
         }
@@ -115,7 +114,7 @@ async fn ollama_manifest(
 /// the repository; the layers Hugging Face generates exist only in its
 /// registry.
 fn layer_url(engine: &Engine, repo: &str, snap: &Snapshot, sha: &str) -> Result<String> {
-    let file = |e: &&TreeEntry| e.lfs_sha256.as_deref() == Some(sha);
+    let file = |e: &&RepoFile| e.lfs_sha256.as_deref() == Some(sha);
     Ok(match snap.entries.iter().find(file) {
         Some(e) => engine.file_url(repo, &snap.commit, &e.path)?,
         None => format!("{}/blobs/sha256:{sha}", engine.registry_url(repo)?),
@@ -176,14 +175,14 @@ async fn ollama_layers(
 /// Whether the manifest is for this weights file. Without a named
 /// quantization the tag is Hugging Face's choice, which need not be the
 /// file the patterns selected.
-fn is_for(manifest: &ollama::Manifest, weights: &TreeEntry) -> bool {
+fn is_for(manifest: &ollama::Manifest, weights: &RepoFile) -> bool {
     let wanted = weights.lfs_sha256.as_deref();
     manifest.all().any(|l| l.sha256().ok() == wanted)
 }
 
 /// The one weights file of a plan that Ollama could be given with Hugging
 /// Face's manifest, and the manifest's tag.
-fn for_ollama<'a>(req: &'a PullRequest, plan: &'a super::Plan) -> Option<(&'a TreeEntry, &'a str)> {
+fn for_ollama<'a>(req: &'a PullRequest, plan: &'a super::Plan) -> Option<(&'a RepoFile, &'a str)> {
     let weights = select::weights(&plan.entries);
     let [only] = weights.as_slice() else {
         return None;
@@ -191,8 +190,7 @@ fn for_ollama<'a>(req: &'a PullRequest, plan: &'a super::Plan) -> Option<(&'a Tr
     if !select::is_gguf(&only.path) || select::is_draft(&only.path) {
         return None;
     }
-    let info: serde_json::Value = serde_json::from_str(&plan.snap.info_json).unwrap_or_default();
-    let kind = Kind::of(&model_meta(&info));
+    let kind = Kind::of(&description::meta(&plan.snap.info_json));
     if profile::profile(App::Ollama).kind_refusal(kind).is_some() {
         return None;
     }
@@ -226,7 +224,7 @@ async fn manifest_for(
     engine: &Arc<Engine>,
     req: &PullRequest,
     plan: &super::Plan,
-    weights: &TreeEntry,
+    weights: &RepoFile,
     tag: &str,
     ask: bool,
 ) -> Result<Option<ollama::Manifest>> {
@@ -278,7 +276,7 @@ async fn layer_findings(
     engine: &Arc<Engine>,
     repo: &str,
     snap: &Snapshot,
-    entries: &[TreeEntry],
+    entries: &[RepoFile],
     manifest: &ollama::Manifest,
     can_ask: bool,
 ) -> Vec<(String, Result<Vec<Finding>>)> {
@@ -378,18 +376,21 @@ pub(super) async fn place_into_ollama(
     let skip = |reason: String| NotActivated::lasting(App::Ollama, reason);
     // The app's profile says whether this selection can go in, and why not.
     let weights = select::weights(entries);
-    let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
     let config = items
         .iter()
         .find(|i| i.rel_path == "config.json")
         .map(|i| i.sha256.clone());
     // The decision reads files (the apps' versions, the refusals kept,
     // the model's config.json), so it is made off the async runtime.
-    let (ggufs, meta, asked) = (weights.len(), model_meta(&info), config.clone());
+    let (ggufs, meta, asked) = (
+        weights.len(),
+        description::meta(&snap.info_json),
+        config.clone(),
+    );
     let name = req.repo.clone();
     let draft = !weights.is_empty() && weights.iter().all(|w| select::is_draft(&w.path));
     let (installed, decision) = blocking(engine, move |engine| {
-        let installed = Installed::detect(&engine.dirs);
+        let installed = engine.installed();
         let decision = profile::decide_for(
             &engine.store,
             &installed,
@@ -467,7 +468,7 @@ pub(super) async fn place_into_ollama(
     let found = ollama_manifest(engine, repo_id, &req.repo, tag, req.offline).await;
     // The sentence on top says it; the causes under it repeat it.
     let not_now = |e: anyhow::Error| NotActivated {
-        temporary: crate::hub::is_temporary(&e),
+        temporary: dedupd_provider::is_temporary(&e),
         ..skip(e.to_string())
     };
     let (manifest, body) = match found {

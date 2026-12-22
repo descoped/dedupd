@@ -107,7 +107,7 @@ mod tests {
     use super::*;
 
     fn meta(task: Option<&str>, architecture: Option<&str>) -> ModelMeta {
-        crate::hub::model_meta(&serde_json::json!({
+        dedupd_provider::hub_format::model_meta(&serde_json::json!({
             "pipeline_tag": task,
             "gguf": {"architecture": architecture},
         }))

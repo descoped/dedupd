@@ -1,14 +1,27 @@
 //! Hugging Face as a source of models: the parts of its API that find and
 //! describe a model, over the client the rest of dedupd shares.
 
-use super::{Answer, Described, Page, Provider};
-use crate::hub::security::Signals;
-use crate::hub::{HubClient, HubError, Snapshot, TreeEntry, next_link};
+use super::{HubClient, next_link};
 use dedupd_api::hub::{SearchQuery, SearchSort};
-use dedupd_api::source::{HUGGING_FACE, Source};
 use dedupd_api::url::{decode_query, encode_component, encode_path};
+use dedupd_provider::hub_format::model_meta;
+use dedupd_provider::{
+    Answer, Counted, Described, Found, Page, Provider, ProviderError, RepoFile, Signals, Snapshot,
+    Source, names,
+};
 use reqwest::header;
 use serde_json::Value;
+
+pub const SOURCE: Source = Source {
+    id: "huggingface",
+    title: "Hugging Face",
+    host: "",
+    web_hosts: &["huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co"],
+    models_under: "",
+    sorts: &SearchSort::ALL,
+    own_order: "Trending",
+    unsupported: &[],
+};
 
 /// What a search result carries about each model.
 const EXPAND: [&str; 11] = [
@@ -56,8 +69,8 @@ fn search_query(asked: &SearchQuery, size: usize) -> String {
 }
 
 /// Up to 30 repositories made from the model `base`, the most downloaded
-/// first, each described as a search describes it.
-pub async fn made_from(hub: &HubClient, base: &str) -> Result<Vec<Value>, HubError> {
+/// first.
+pub async fn made_from(hub: &HubClient, base: &str) -> Result<Vec<Found>, ProviderError> {
     let mut query = format!(
         "filter={}&sort=downloads&direction=-1&limit=30",
         encode_component(&format!("base_model:{base}"))
@@ -66,20 +79,43 @@ pub async fn made_from(hub: &HubClient, base: &str) -> Result<Vec<Value>, HubErr
         query.push_str(&format!("&expand[]={field}"));
     }
     let path = format!("/api/models?{query}");
-    let found = hub.api(&path, "related models").await?;
-    Ok(found.json().await?)
+    let answer = hub.api(&path, "related models").await?;
+    let models: Vec<Value> = answer.json().await?;
+    Ok(models.iter().filter_map(found).collect())
+}
+
+/// One model of a search answer. One without a name dedupd can use is left
+/// out.
+fn found(info: &Value) -> Option<Found> {
+    let name = info["id"].as_str().filter(|n| names::is_model_name(n))?;
+    let total = |part: &str| info[part]["total"].as_u64();
+    let by_type = info["safetensors"]["parameters"].as_object();
+    Some(Found {
+        name: name.to_string(),
+        meta: model_meta(info),
+        counted: Counted {
+            gguf: total("gguf"),
+            safetensors: total("safetensors"),
+            by_type: by_type
+                .into_iter()
+                .flatten()
+                .filter_map(|(kind, count)| Some((kind.clone(), count.as_u64()?)))
+                .collect(),
+            files_bytes: None,
+        },
+    })
 }
 
 /// The files the model info lists, as the rest of dedupd knows files.
 /// These entries are not checked as a listing is (`HubClient::snapshot_as`):
 /// they only say what Discover shows and which formats a model has, and must
 /// never be given to a placer or become a path.
-fn siblings(info: &Value) -> Vec<TreeEntry> {
+fn siblings(info: &Value) -> Vec<RepoFile> {
     let list = info.get("siblings").and_then(|s| s.as_array());
     list.into_iter()
         .flatten()
         .filter_map(|file| {
-            Some(TreeEntry {
+            Some(RepoFile {
                 path: file.get("rfilename")?.as_str()?.to_string(),
                 size: file.get("size").and_then(|v| v.as_u64()).unwrap_or(0),
                 git_oid: file
@@ -99,7 +135,7 @@ fn siblings(info: &Value) -> Vec<TreeEntry> {
 
 impl Provider for HubClient {
     fn source(&self) -> &'static Source {
-        &HUGGING_FACE
+        &SOURCE
     }
 
     fn latest<'a>(&'a self, name: &'a str) -> Answer<'a, Option<String>> {
@@ -121,7 +157,7 @@ impl Provider for HubClient {
             // An answer that is not JSON is the Hub failing, not a model
             // with no commit and no files.
             let info: Value = serde_json::from_str(&info_json)
-                .map_err(|e| HubError::Malformed(format!("the info of {name}: {e}")))?;
+                .map_err(|e| ProviderError::Malformed(format!("the info of {name}: {e}")))?;
             Ok(Described {
                 files: siblings(&info),
                 commit: info["sha"].as_str().map(str::to_string),
@@ -146,7 +182,11 @@ impl Provider for HubClient {
                     let cursor = query.split('&').find_map(|p| p.strip_prefix("cursor="))?;
                     Some(decode_query(cursor))
                 });
-            Ok((resp.json().await?, next))
+            let models: Vec<Value> = resp.json().await?;
+            Ok(Page {
+                models: models.iter().filter_map(found).collect(),
+                next,
+            })
         })
     }
 

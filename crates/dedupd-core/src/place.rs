@@ -316,7 +316,7 @@ pub fn place_hf(
         let write = match names {
             Some(there) if there == commit => false,
             // Another commit: only the provider's answer of now moves it.
-            Some(there) if crate::hub::is_commit(there) => fresh,
+            Some(there) if dedupd_provider::is_commit(there) => fresh,
             // Nothing there, or nothing that is a commit.
             _ => true,
         };
@@ -333,9 +333,9 @@ pub fn place_hf(
 /// another source has its host in its name already.
 pub fn ollama_manifest_path(dirs: &AppDirs, repo: &str, tag: &str) -> PathBuf {
     let manifests = dirs.ollama.join("manifests");
-    match dedupd_api::source::of(repo).0.host {
-        "" => manifests.join(ollama::HOST).join(repo),
-        _ => manifests.join(repo),
+    match crate::names::host(repo) {
+        None => manifests.join(ollama::HOST).join(repo),
+        Some(_) => manifests.join(repo),
     }
     .join(tag)
 }

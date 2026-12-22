@@ -12,9 +12,9 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-# The sources that can be left out are the default features of dedupd-api.
-optional=$(sed -n 's/^default = \[\(.*\)\]$/\1/p' "$root/crates/dedupd-api/Cargo.toml" | tr -d '" ' | tr ',' ' ')
-[ -n "$optional" ] || { echo "error: crates/dedupd-api/Cargo.toml lists no default features" >&2; exit 1; }
+# The sources that can be left out are the default features of the program.
+optional=$(sed -n 's/^default = \[\(.*\)\]$/\1/p' "$root/crates/dedupd/Cargo.toml" | tr -d '" ' | tr ',' ' ')
+[ -n "$optional" ] || { echo "error: crates/dedupd/Cargo.toml lists no default features" >&2; exit 1; }
 
 chosen=$(printf %s "${DEDUPD_SOURCES:-all}" | tr -d ' ' | tr ',' ' ')
 [ "$chosen" != all ] || chosen="huggingface $optional"

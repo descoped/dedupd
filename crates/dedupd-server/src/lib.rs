@@ -74,7 +74,7 @@ pub struct Server {
     /// Counts up whenever what the store or the apps hold has changed.
     library: watch::Sender<u64>,
     /// Answers from the provider's search, kept for a few minutes.
-    pub(crate) searches: Mutex<HashMap<String, (Instant, discover::Found)>>,
+    pub(crate) searches: Mutex<HashMap<String, (Instant, dedupd_provider::Page)>>,
     /// The favorites file, and the reading of the likes on Hugging Face.
     pub(crate) favorites: favorites::State,
     /// What the Hub said yes to lately, for layers that are not open to all.

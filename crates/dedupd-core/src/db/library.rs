@@ -2,11 +2,11 @@
 //! storage screen.
 
 use super::{Db, PROVIDER_HF, app_column, count, used_by, verify_counts};
-use crate::hub::TreeEntry;
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::daemon::{AppUsage, Repository};
 use dedupd_api::library::{AppPresence, Origin, Placement, VerifyState};
+use dedupd_provider::RepoFile;
 use rusqlite::{OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -244,14 +244,14 @@ impl Db {
     }
 
     /// The files of one kept revision, by path.
-    pub fn revision_entries(&self, revision_id: i64) -> Result<Vec<TreeEntry>> {
+    pub fn revision_entries(&self, revision_id: i64) -> Result<Vec<RepoFile>> {
         let mut stmt = self.conn.prepare(
             "SELECT path, size, git_oid, lfs_sha256 FROM revision_files
              WHERE revision_id = ?1 ORDER BY path",
         )?;
         Ok(stmt
             .query_map([revision_id], |r| {
-                Ok(TreeEntry {
+                Ok(RepoFile {
                     path: r.get(0)?,
                     size: count(r.get(1)?),
                     git_oid: r.get(2)?,

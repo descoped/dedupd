@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use dedupd_api::daemon::Failure;
 use dedupd_core::db::NotInLibrary;
-use dedupd_core::hub::HubError;
+use dedupd_provider::ProviderError;
 use serde::de::DeserializeOwned;
 
 pub(crate) fn error(status: StatusCode, e: impl std::fmt::Display) -> Response {
@@ -54,7 +54,7 @@ pub(crate) fn failure(e: anyhow::Error) -> Response {
     if e.is::<NotInLibrary>() {
         return error(StatusCode::NOT_FOUND, e);
     }
-    match e.downcast::<HubError>() {
+    match e.downcast::<ProviderError>() {
         Ok(hub) => hub_error(hub),
         Err(e) => internal(format!("{e:#}")),
     }
@@ -68,10 +68,10 @@ pub(crate) fn body<T: DeserializeOwned>(call: &Call) -> Result<T, Refused> {
 }
 
 /// What the provider's failure means for someone who asked the daemon.
-pub(crate) fn hub_error(e: HubError) -> Response {
+pub(crate) fn hub_error(e: ProviderError) -> Response {
     let status = match &e {
-        HubError::NotAvailable { .. } => StatusCode::NOT_FOUND,
-        HubError::Busy { .. } => StatusCode::TOO_MANY_REQUESTS,
+        ProviderError::NotAvailable { .. } => StatusCode::NOT_FOUND,
+        ProviderError::Busy { .. } => StatusCode::TOO_MANY_REQUESTS,
         _ => StatusCode::BAD_GATEWAY,
     };
     error(status, e)

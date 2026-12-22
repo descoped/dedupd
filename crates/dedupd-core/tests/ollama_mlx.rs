@@ -338,7 +338,7 @@ async fn an_mlx_model_is_placed_into_ollama_as_clones_with_a_rewritten_index() {
     // The background pass leaves the clones alone: they are not adopted as
     // new content, their manifest is not archived, and reclaim skips them.
     let stored = e.db().all_blobs().unwrap().len();
-    let found = adopt::scan_apps(&e.db, &e.dirs, &[App::Ollama]).unwrap();
+    let found = adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &[App::Ollama]).unwrap();
     for repo in &found {
         for file in &repo.files {
             let sha = file.rel_path.trim_start_matches("blobs/sha256-");

@@ -6,7 +6,6 @@ use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::library::LibraryModel;
 use dedupd_core::library;
-use dedupd_core::profile::Installed;
 use std::collections::BTreeMap;
 
 /// Where an edition is, in a few words.
@@ -23,7 +22,7 @@ fn place(model: &LibraryModel) -> String {
 }
 
 pub fn cmd_models(o: &Opened, as_json: bool) -> Result<()> {
-    let installed = Installed::detect(&o.engine.dirs).on(&o.engine.machines());
+    let installed = o.engine.installed();
     let models = library::models(&o.engine.db(), &installed)?;
     if as_json {
         println!("{}", serde_json::to_string_pretty(&models)?);

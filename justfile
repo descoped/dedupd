@@ -33,8 +33,8 @@ check:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
-    cargo clippy --workspace --all-targets --no-default-features -- -D warnings
-    cargo test -p dedupd-api -p dedupd-core --no-default-features
+    cargo clippy -p dedupd --all-targets --no-default-features -- -D warnings
+    cargo test -p dedupd --no-default-features
 
 # Re-record the control API answers the app's contract tests read, and the
 # app profiles' answers the canned daemon gives

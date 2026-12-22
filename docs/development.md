@@ -61,11 +61,13 @@ A Cargo workspace and a SwiftUI app.
 
 | Path | Contents |
 |---|---|
-| `crates/dedupd-core` | The library: the store, the database, the Hugging Face client, downloads and the queue, the three placers, app profiles, the model sources (`provider`), the archive disk, maintenance. No HTTP server. |
+| `crates/dedupd-provider` | The interface of a model source (`Provider`) and the types it answers in, with the checks on names and the pacing of requests. |
+| `crates/dedupd-provider-modelscope` | ModelScope behind that interface. |
+| `crates/dedupd-core` | The library: the store, the database, the Hugging Face client, downloads and the queue, the three placers, app profiles, the archive disk, maintenance. No HTTP server. |
 | `crates/dedupd-server` | The daemon's HTTP side: the Hugging Face Hub API, the Ollama registry API, the control API under `/dedupd/v1`, and the background pass. |
 | `crates/dedupd-api` | The control API's types: what each request sends and each answer holds, shared by the daemon, the command and the client. |
 | `crates/dedupd-client` | A small blocking client for the control API, exported to Swift through UniFFI with the types of `dedupd-api`. |
-| `crates/dedupd` | The `dedupd` command. |
+| `crates/dedupd` | The `dedupd` command. It picks the model sources that are built in (`src/providers.rs`). |
 | `macos-app` | The menu bar app. `project.yml` (XcodeGen) is the source of truth; the Xcode project is generated. |
 | `spikes` | Standalone Python scripts that proved the protocol behaviour before the Rust code existed. Evidence, not product code. |
 
@@ -157,10 +159,22 @@ xcrun stapler staple <disk image>
 Signing with another team's certificate has not been tested.
 
 The command alone is built with `cargo build --release -p dedupd --no-default-features`. Each optional source is a
-cargo feature of the same name; `DEDUPD_SOURCES` selects them for the app's build scripts
-(`macos-app/scripts/sources.sh`). To add a source, add its entry to `crates/dedupd-api/src/source.rs`, its client to
-`crates/dedupd-core/src/provider/` and its feature to the crates `dedupd-api`, `dedupd-core`, `dedupd-server` and
-`dedupd`. The app needs no change: the daemon gives it the list of sources with the list of apps (`GET apps`).
+cargo feature of the crate `dedupd`; `DEDUPD_SOURCES` selects them for the app's build scripts
+(`macos-app/scripts/sources.sh`).
+
+## Adding a model source
+
+A model source is a crate that implements `Provider` of `crates/dedupd-provider`: it resolves a branch to a commit, lists
+the files with their hashes, gives the address of each file, describes a model and searches. The core and the daemon
+depend on the interface and not on a source's crate; Hugging Face's client is still in the core and is to move to a
+crate of its own.
+
+1. Write the crate `dedupd-provider-<name>`. Its `Source` states the name, the host, the addresses of its pages and the
+   orders a search can have. `crates/dedupd-provider-modelscope` is an example.
+2. Add it to `crates/dedupd` as an optional dependency with a cargo feature, and to the list in `src/providers.rs`.
+
+The app needs no change: the daemon gives it the list of sources with the list of apps (`GET apps`). A model from the
+source is named `host/org/name`.
 
 ## Continuous integration
 

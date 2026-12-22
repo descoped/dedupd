@@ -6,7 +6,6 @@ use crate::db::library::RepoRow;
 use crate::db::{Db, provider_of};
 use crate::engine::Engine;
 use crate::fit;
-use crate::hub::{HubError, TreeEntry, model_meta};
 use crate::kind::Kind;
 use crate::place::AppDirs;
 use crate::profile::{self, Installed};
@@ -20,6 +19,7 @@ use dedupd_api::library::{
     Fit, FitState, LibraryModel, Location, LocationKind, Locations, ModelDetail, ModelMeta,
     Revision, RevisionFile, StoreCopy, UpstreamCheck, UpstreamState, Variant, VariantKind,
 };
+use dedupd_provider::{ProviderError, RepoFile, description, names::without_host};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -32,8 +32,7 @@ fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel
     let mut meta = facts
         .newest
         .as_ref()
-        .and_then(|(info, _)| serde_json::from_str::<serde_json::Value>(info).ok())
-        .map(|info| model_meta(&info))
+        .map(|(info, _)| description::meta(info))
         .unwrap_or_default();
     if meta.formats.is_empty() {
         // Nothing from the provider says; the files do.
@@ -47,7 +46,7 @@ fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel
         }
     }
     if meta.author.is_none() && row.provider == provider_of(&row.name) {
-        meta.author = crate::names::without_host(&row.name)
+        meta.author = without_host(&row.name)
             .split_once('/')
             .map(|(org, _)| org.to_string());
     }
@@ -60,7 +59,7 @@ fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel
         installed,
     )?;
     Ok(LibraryModel {
-        family: dedupd_api::family::of(crate::names::without_host(&row.name), &meta),
+        family: dedupd_api::family::of(without_host(&row.name), &meta),
         fit,
         provider: row.provider,
         repo: row.name,
@@ -163,7 +162,7 @@ struct VariantRows {
     content: BTreeMap<String, Option<String>>,
 }
 
-fn variant_rows(db: &Db, repo: &str, entries: &[TreeEntry]) -> Result<VariantRows> {
+fn variant_rows(db: &Db, repo: &str, entries: &[RepoFile]) -> Result<VariantRows> {
     let mut content = BTreeMap::new();
     for e in entries {
         content.insert(e.path.clone(), db.blob_for_entry(e)?.map(|b| b.sha256));
@@ -183,7 +182,7 @@ pub fn local_variants(
     store: &Store,
     dirs: &AppDirs,
     repo: &str,
-    entries: &[TreeEntry],
+    entries: &[RepoFile],
     meta: &ModelMeta,
     installed: &Installed,
 ) -> Result<Vec<Variant>> {
@@ -207,7 +206,7 @@ fn variants_of(
     store: &Store,
     dirs: &AppDirs,
     repo: &str,
-    entries: &[TreeEntry],
+    entries: &[RepoFile],
     meta: &ModelMeta,
     installed: &Installed,
 ) -> Vec<Variant> {
@@ -328,7 +327,7 @@ fn short_of_disk<'a>(
     store: &Store,
     dirs: &AppDirs,
     apps: &[App],
-    files: &[TreeEntry],
+    files: &[RepoFile],
     sha_of: &impl Fn(&str) -> Option<&'a str>,
 ) -> u64 {
     let target = pull::download_store(store, dirs, apps);
@@ -377,7 +376,7 @@ pub fn model(
     installed: &Installed,
 ) -> Result<Option<ModelDetail>> {
     /// One file of a revision with the stored file it is, when known.
-    type Listed = (TreeEntry, Option<String>);
+    type Listed = (RepoFile, Option<String>);
     let (name, model, placements, refs, rows, listed, variant_rows, blobs) = {
         let db = crate::db::lock(db);
         let Some(row) = db.repo_rows(Some(repo))?.into_iter().next() else {
@@ -397,7 +396,7 @@ pub fn model(
             }
             listed.push(files);
         }
-        let newest: Vec<TreeEntry> = listed
+        let newest: Vec<RepoFile> = listed
             .first()
             .map(|files| files.iter().map(|(e, _)| e.clone()).collect())
             .unwrap_or_default();
@@ -462,7 +461,7 @@ pub fn model(
         });
     }
 
-    let newest: Vec<TreeEntry> = listed
+    let newest: Vec<RepoFile> = listed
         .into_iter()
         .next()
         .map(|files| files.into_iter().map(|(e, _)| e).collect())
@@ -631,7 +630,7 @@ pub fn locations(db: &Mutex<Db>, store: &Store, dirs: &AppDirs) -> Result<Locati
 /// Ask the provider whether it still has the repository and where `main`
 /// is now, and note the answer. Nothing is downloaded. Fails with
 /// [`crate::db::NotInLibrary`] for a model the database does not know, with
-/// the provider's [`HubError`] when it could not be asked or would not
+/// the provider's [`ProviderError`] when it could not be asked or would not
 /// show the model to this caller (what is known about the model then
 /// stays as it was), and when the answer cannot be noted, so a check that
 /// says it is done was kept.
@@ -665,7 +664,7 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
                 latest,
             })
         }
-        Err(HubError::NotAvailable { status, .. }) if provider.says_gone(status) => {
+        Err(ProviderError::NotAvailable { status, .. }) if provider.says_gone(status) => {
             note(true).await?;
             Ok(UpstreamCheck {
                 upstream: UpstreamState::Gone,

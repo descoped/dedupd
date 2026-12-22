@@ -12,7 +12,7 @@ use crate::refusals::Refusals;
 use crate::store::Store;
 use dedupd_api::app::{App, AppInfo, Machine, Taken};
 use dedupd_api::library::{Cost, Decision, DecisionState, Format, VersionState};
-use dedupd_api::source::HUGGING_FACE;
+use dedupd_provider::{Sources, names};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -400,6 +400,9 @@ pub struct Installed {
     bundles: BTreeSet<&'static str>,
     /// The Macs a model can be run on, which its fit is judged against.
     pub machines: Vec<Machine>,
+    /// Where files can be downloaded from. A model with the host of no such
+    /// site in its name is given to no app.
+    pub sources: Sources,
 }
 
 /// The value of `CFBundleShortVersionString` in an XML property list.
@@ -419,6 +422,12 @@ impl Installed {
     /// The same apps, on these Macs.
     pub fn on(mut self, machines: &[Machine]) -> Self {
         self.machines = machines.to_vec();
+        self
+    }
+
+    /// The same apps, for models from these sources.
+    pub fn for_sources(mut self, sources: Sources) -> Self {
+        self.sources = sources;
         self
     }
 
@@ -458,6 +467,7 @@ impl Installed {
             commands,
             bundles,
             machines: Vec::new(),
+            sources: Sources::default(),
         }
     }
 
@@ -533,40 +543,43 @@ pub fn decide_for(
         decisions: decisions(&traits, installed)
             .into_iter()
             .map(|d| unless_refused(d, refusals, asked.config))
-            .map(|d| match not_from_there(asked.repo, d.app) {
-                Some(reason) => Decision {
-                    state: DecisionState::No,
-                    method: None,
-                    reason,
-                    ..d
+            .map(
+                |d| match not_from_there(&installed.sources, asked.repo, d.app) {
+                    Some(reason) => Decision {
+                        state: DecisionState::No,
+                        method: None,
+                        reason,
+                        ..d
+                    },
+                    None => d,
                 },
-                None => d,
-            })
+            )
             .collect(),
     }
 }
 
 /// Why a model is given to `app` by no method because of where it is from,
 /// if so.
-fn not_from_there(repo: &str, app: App) -> Option<String> {
-    let name = dedupd_api::source::of(repo).1;
+fn not_from_there(sources: &Sources, repo: &str, app: App) -> Option<String> {
     // From Ollama's own library, or kept by a build with another source:
     // nobody can be asked for its files, so an activation would fail.
-    if !crate::names::is_model_name(name) {
+    let foreign = names::host(repo).is_some() && sources.of(repo).is_none();
+    if foreign || !names::is_model_name(names::without_host(repo)) {
         return Some("the model is from a source this dedupd does not download from".into());
     }
-    (app == App::Hf).then(|| not_in_hf_cache(repo)).flatten()
+    (app == App::Hf)
+        .then(|| not_in_hf_cache(sources, repo))
+        .flatten()
 }
 
 /// Why a model from another source is not put into the Hugging Face cache,
 /// which names a model by its commit at Hugging Face; `None` for one from
 /// there.
-pub fn not_in_hf_cache(repo: &str) -> Option<String> {
-    let source = dedupd_api::source::of(repo).0;
-    (source != &HUGGING_FACE).then(|| {
+pub fn not_in_hf_cache(sources: &Sources, repo: &str) -> Option<String> {
+    names::host(repo).map(|_| {
         format!(
             "the Hugging Face cache holds only models from Hugging Face, and this one is from {}",
-            source.title
+            sources.title(repo)
         )
     })
 }

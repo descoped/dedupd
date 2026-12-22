@@ -14,9 +14,9 @@ use super::{Plan, PullRequest, into_ollama};
 use crate::audit::gguf::{self, Judged};
 use crate::audit::{Finding, Kind, Level, listing, safetensors, template, worst};
 use crate::engine::{Engine, blocking};
-use crate::hub::TreeEntry;
 use anyhow::{Context, Result};
 use dedupd_api::audit::SafetyCheck;
+use dedupd_provider::RepoFile;
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
@@ -85,14 +85,14 @@ pub async fn check_with(
 ) -> Result<Checked> {
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
     let signals = if req.offline {
-        crate::hub::security::Signals::not_asked()
+        dedupd_provider::Signals::not_asked()
     } else {
         let names: Vec<&str> = plan.entries.iter().map(|e| e.path.as_str()).collect();
         let (provider, name) = engine.provider(&req.repo)?;
         provider
             .signals(name, &plan.snap.commit, &names)
             .await
-            .unwrap_or_else(|_| crate::hub::security::Signals::unavailable())
+            .unwrap_or_else(|_| dedupd_provider::Signals::unavailable())
     };
     let hub = signals.scan;
     findings.extend(signals.findings);
@@ -348,7 +348,7 @@ async fn header_findings(
 /// Where the file is kept on this Mac, if it is.
 async fn stored_copy(
     engine: &Arc<Engine>,
-    entry: &TreeEntry,
+    entry: &RepoFile,
 ) -> Result<Option<(std::path::PathBuf, String)>> {
     let entry = entry.clone();
     // The database and the disks are read off the async runtime. A copy

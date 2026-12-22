@@ -12,9 +12,8 @@ use axum::response::Response;
 use dedupd_api::url::{decode_path, decode_query};
 use dedupd_core::db::PROVIDER_HF;
 use dedupd_core::fetch::Unwatched;
-use dedupd_core::hub::is_commit;
-use dedupd_core::hub::{HubError, Snapshot, TreeEntry};
 use dedupd_core::pull::preflight::Source;
+use dedupd_provider::{ProviderError, RepoFile, Snapshot, is_commit};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -178,7 +177,7 @@ impl Server {
             }
             // Gone or hidden upstream: an open repository is answered from
             // the archive; a restricted one is the Hub's decision to make.
-            Err(HubError::NotAvailable { status, .. }) => match archived {
+            Err(ProviderError::NotAvailable { status, .. }) => match archived {
                 Some(snap) if open => {
                     eprintln!(
                         "dedupd: {repo}@{rev}: Hugging Face answered {status}; using the archived copy"
@@ -460,7 +459,7 @@ fn entry_not_found(repo: &str, rev: &Rev, path: &str) -> Response {
 }
 
 /// The answer to a `HEAD`: what the file is, without its bytes.
-fn head_response(entry: &TreeEntry, extra: &[(&str, String)]) -> Response {
+fn head_response(entry: &RepoFile, extra: &[(&str, String)]) -> Response {
     let mut out = Response::builder()
         .status(StatusCode::OK)
         .header(header::ACCEPT_RANGES, "bytes")
@@ -476,7 +475,7 @@ fn head_response(entry: &TreeEntry, extra: &[(&str, String)]) -> Response {
 async fn fetch_small(
     server: &Server,
     call: &Call,
-    entry: &TreeEntry,
+    entry: &RepoFile,
     url: &str,
     extra: &[(&str, String)],
 ) -> Response {

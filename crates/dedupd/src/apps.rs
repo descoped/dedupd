@@ -28,7 +28,7 @@ fn tried(state: VersionState) -> &'static str {
 }
 
 pub fn cmd_apps(o: &Opened, repo: Option<String>, as_json: bool) -> Result<()> {
-    let installed = Installed::detect(&o.engine.dirs).on(&o.engine.machines());
+    let installed = o.engine.installed();
     let Some(repo) = repo else {
         return overview(o, &installed, as_json);
     };

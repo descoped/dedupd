@@ -96,7 +96,7 @@ impl PullWatch for JobWatch {
                 let text = {
                     let mut r = self.job.record();
                     r.wait_until = Some(now() + seconds as i64);
-                    wait_text(crate::names::source_name(&r.repo), seconds)
+                    wait_text(self.queue.engine.sources().title(&r.repo), seconds)
                 };
                 self.queue
                     .set(&self.job, JobState::WaitingServer, Some(text));

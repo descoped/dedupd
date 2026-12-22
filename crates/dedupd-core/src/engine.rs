@@ -3,15 +3,15 @@
 
 use crate::db::{self, Db};
 use crate::fetch::Fetcher;
-use crate::governor::Governor;
-use crate::hub::{HubClient, HubError, Snapshot};
+use crate::hub::HubClient;
 use crate::machine::FitLimits;
 use crate::place::AppDirs;
-use crate::provider::Provider;
+use crate::profile::Installed;
 use crate::store::Store;
 use anyhow::Result;
 use dedupd_api::app::Machine;
-use dedupd_api::source::Source;
+use dedupd_provider::governor::Governor;
+use dedupd_provider::{Provider, ProviderError, Snapshot, Sources};
 use std::sync::{Arc, Mutex};
 
 /// Everything an operation needs.
@@ -19,7 +19,8 @@ pub struct Engine {
     pub db: Mutex<Db>,
     pub store: Store,
     pub hub: HubClient,
-    /// The clients of the other sources (`provider::others`).
+    /// The providers of the other sources that are built in; the program
+    /// picks them.
     pub others: Vec<Box<dyn Provider>>,
     pub fetcher: Fetcher,
     pub dirs: AppDirs,
@@ -60,37 +61,59 @@ impl Engine {
 
     /// Who to ask about `repo`, and the model's name there. Fails for a name
     /// of no source this build has.
-    pub fn provider<'a>(&self, repo: &'a str) -> Result<(&dyn Provider, &'a str), HubError> {
-        let (source, name) = dedupd_api::source::of(repo);
-        if !crate::names::is_model_name(name) {
-            return Err(HubError::Malformed(format!(
-                "{repo} is not from a source this dedupd downloads from"
-            )));
-        }
-        Ok((self.at(source), name))
+    pub fn provider<'a>(&self, repo: &'a str) -> Result<(&dyn Provider, &'a str), ProviderError> {
+        let (host, name) = crate::names::split_host(repo);
+        self.providers()
+            .find(|p| p.source().host == host.unwrap_or_default())
+            .filter(|_| crate::names::is_model_name(name))
+            .map(|p| (p, name))
+            .ok_or_else(|| {
+                ProviderError::Malformed(format!(
+                    "{repo} is not from a source this dedupd downloads from"
+                ))
+            })
     }
 
-    /// The client of a source.
-    pub fn at(&self, source: &Source) -> &dyn Provider {
-        let other = self.others.iter().find(|p| p.source() == source);
-        // Every other source has its client (a test of `provider`).
-        other.map_or(&self.hub, |p| p.as_ref())
+    /// Every provider there is, Hugging Face first.
+    fn providers(&self) -> impl Iterator<Item = &dyn Provider> {
+        let others = self.others.iter().map(|p| p.as_ref() as &dyn Provider);
+        std::iter::once(&self.hub as &dyn Provider).chain(others)
+    }
+
+    /// The provider a request's word names (`Source::id`); an empty word is
+    /// the first one.
+    pub fn at(&self, id: &str) -> Option<&dyn Provider> {
+        self.providers()
+            .find(|p| id.is_empty() || p.source().id == id)
+    }
+
+    /// The sites models can be downloaded from.
+    pub fn sources(&self) -> Sources {
+        self.providers().map(|p| p.source()).collect()
+    }
+
+    /// The apps that are installed, on the Macs models are judged against
+    /// and for models from these sources.
+    pub fn installed(&self) -> Installed {
+        Installed::detect(&self.dirs)
+            .on(&self.machines())
+            .for_sources(self.sources())
     }
 
     /// What the source of `repo` says of a revision of it.
-    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, HubError> {
+    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, ProviderError> {
         let (provider, name) = self.provider(repo)?;
         provider.snapshot(name, revision).await
     }
 
     /// The address of a file of `repo` at a commit, at its source.
-    pub fn file_url(&self, repo: &str, commit: &str, path: &str) -> Result<String, HubError> {
+    pub fn file_url(&self, repo: &str, commit: &str, path: &str) -> Result<String, ProviderError> {
         let (provider, name) = self.provider(repo)?;
         Ok(provider.file_url(name, commit, path))
     }
 
     /// The address of `repo` in its source's Ollama registry.
-    pub fn registry_url(&self, repo: &str) -> Result<String, HubError> {
+    pub fn registry_url(&self, repo: &str) -> Result<String, ProviderError> {
         let (provider, name) = self.provider(repo)?;
         Ok(provider.registry_url(name))
     }

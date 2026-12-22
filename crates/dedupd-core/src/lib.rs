@@ -15,7 +15,6 @@ pub mod family;
 pub mod favorites;
 pub mod fetch;
 pub mod fit;
-pub mod governor;
 pub mod hash;
 pub mod hub;
 pub mod kind;
@@ -28,7 +27,6 @@ pub mod ollama_mlx;
 pub mod paths;
 pub mod place;
 pub mod profile;
-pub mod provider;
 pub mod pull;
 pub mod queue;
 pub mod refusals;
@@ -41,9 +39,6 @@ pub mod store;
 pub mod token;
 
 pub use paths::Home;
-
-/// What dedupd calls itself when it asks the provider for something.
-pub(crate) const USER_AGENT: &str = concat!("dedupd/", env!("CARGO_PKG_VERSION"));
 
 /// A size as people read it: `6.86 GB`, in powers of 1000. The app's
 /// `ByteFormat` writes the same, so every place shows one figure.

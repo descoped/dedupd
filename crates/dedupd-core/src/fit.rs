@@ -10,7 +10,7 @@ use crate::profile::Installed;
 use crate::{human, profile, select};
 use dedupd_api::app::{App, Machine};
 use dedupd_api::library::{Fit, FitState, ModelMeta};
-use serde_json::Value;
+use dedupd_provider::{Counted, Found};
 
 /// The machine that lets its GPU use the most memory.
 fn largest(machines: &[Machine]) -> Option<&Machine> {
@@ -147,38 +147,21 @@ fn named_bits<'a>(tags: impl IntoIterator<Item = &'a str>, name: &str) -> Option
     })
 }
 
-/// [`named_bits`] of the provider's description of a repository.
-fn tagged_bits(info: &Value) -> Option<u32> {
-    let tags = info.get("tags").and_then(Value::as_array);
-    let tags = tags.into_iter().flatten().filter_map(Value::as_str);
-    let name = info.get("id").and_then(Value::as_str).unwrap_or_default();
-    named_bits(tags, name)
-}
-
 /// The bytes an MLX repository of `bits` bits takes, from the provider's
 /// count of its parameters. A quantized layer's parameters are counted as
 /// `U32`, one for each, and take `bits` bits each, with a tenth more for
 /// their scales.
-fn mlx_bytes(info: &Value, parameters: u64, bits: u32) -> u64 {
+fn mlx_bytes(counted: &Counted, parameters: u64, bits: u32) -> u64 {
     let packed = |count: u64| count as f64 * f64::from(bits) / 8.0 * 1.1;
-    let counted = info
-        .get("safetensors")
-        .and_then(|s| s.get("parameters"))
-        .and_then(Value::as_object);
-    let bytes = match counted {
-        Some(counted) => counted
-            .iter()
-            .filter_map(|(kind, count)| {
-                let count = count.as_u64()?;
-                Some(match kind.as_str() {
-                    "U32" => packed(count),
-                    other => count as f64 * width(other)?,
-                })
-            })
-            .sum(),
-        None => packed(parameters),
-    };
-    bytes as u64
+    if counted.by_type.is_empty() {
+        return packed(parameters) as u64;
+    }
+    let by_type = counted.by_type.iter();
+    let bytes = by_type.filter_map(|(kind, count)| match kind.as_str() {
+        "U32" => Some(packed(*count)),
+        other => Some(*count as f64 * width(other)?),
+    });
+    bytes.sum::<f64>() as u64
 }
 
 /// The billions of parameters a repository's name states: the 35 of
@@ -191,29 +174,27 @@ fn named_billions(repo: &str) -> Option<f64> {
 }
 
 /// The verdict for a repository whose files are not listed yet (a search
-/// result), from the provider's count of its parameters. `info` is the
-/// provider's description of it and `formats` the formats it lists.
-pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
+/// result), from the provider's count of its parameters.
+pub fn estimate(model: &Found, machines: &[Machine]) -> Fit {
     let Some(mac) = largest(machines) else {
         return Fit::default();
     };
-    let lists = |format: &str| formats.iter().any(|f| f == format);
-    let counted = |part: &str| {
-        info.get(part)
-            .and_then(|p| p.get("total"))
-            .and_then(Value::as_u64)
+    let lists = |format: &str| model.meta.formats.iter().any(|f| f == format);
+    let believed = |count: Option<u64>| {
+        count
             .filter(|n| *n > 0)
             // The provider counts one file of the repository, which can be
             // a small helper beside the model: a count under a tenth of
             // what the name states is not the model's.
             .filter(|n| {
-                let name = info.get("id").and_then(Value::as_str);
-                let stated = name.and_then(named_billions);
+                let stated = named_billions(&model.name);
                 stated.is_none_or(|billions| *n as f64 >= billions * 1e8)
             })
     };
     if lists("gguf") {
-        let Some(parameters) = counted("gguf").or_else(|| counted("safetensors")) else {
+        let Some(parameters) =
+            believed(model.counted.gguf).or_else(|| believed(model.counted.safetensors))
+        else {
             return Fit::default();
         };
         // About 2.4 bits a parameter in the smallest quantizations in use,
@@ -249,15 +230,12 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
             )
         };
     }
-    let parameters = counted("safetensors");
+    let parameters = believed(model.counted.safetensors);
     // Another source states the size of all the files, which are the weights but
     // for a few small ones. More than 4 bytes a parameter (32 bits each) is
     // the weights more than once, in several formats: then the count says
     // more, at the usual 16 bits.
-    let stated = info
-        .pointer("/source/file_size")
-        .and_then(Value::as_u64)
-        .filter(|bytes| *bytes > 0);
+    let stated = model.counted.files_bytes.filter(|bytes| *bytes > 0);
     if let Some(bytes) = stated {
         match parameters {
             Some(n) if bytes > n.saturating_mul(9) / 2 => {
@@ -272,20 +250,15 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
         return Fit::default();
     };
     if lists("mlx") {
-        let bytes = mlx_bytes(info, parameters, tagged_bits(info).unwrap_or(4));
+        let tags = model.meta.tags.iter().map(String::as_str);
+        let bits = named_bits(tags, &model.name).unwrap_or(4);
+        let bytes = mlx_bytes(&model.counted, parameters, bits);
         return verdict(bytes, machines, "About ");
     }
-    let bytes: f64 = info
-        .get("safetensors")
-        .and_then(|s| s.get("parameters"))
-        .and_then(Value::as_object)
-        .map(|counted| {
-            counted
-                .iter()
-                .filter_map(|(kind, count)| Some(count.as_u64()? as f64 * width(kind)?))
-                .sum()
-        })
-        .unwrap_or(0.0);
+    let by_type = model.counted.by_type.iter();
+    let bytes: f64 = by_type
+        .filter_map(|(kind, count)| Some(*count as f64 * width(kind)?))
+        .sum();
     if bytes == 0.0 {
         return Fit::default();
     }
@@ -329,7 +302,6 @@ pub fn balance_rank(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     const GB: u64 = 1_000_000_000;
 
@@ -341,6 +313,17 @@ mod tests {
             fits_up_to: gpu / 5 * 4,
             tight_up_to: gpu,
         }]
+    }
+
+    /// A search result in these formats, of which nothing was counted.
+    fn found(formats: &[&str]) -> Found {
+        let mut found = Found::default();
+        found.meta.formats = formats.iter().map(|f| f.to_string()).collect();
+        found
+    }
+
+    fn by_type(counts: &[(&str, u64)]) -> std::collections::BTreeMap<String, u64> {
+        counts.iter().map(|(k, n)| (k.to_string(), *n)).collect()
     }
 
     #[test]
@@ -381,8 +364,10 @@ mod tests {
     fn a_count_of_another_file_is_not_believed() {
         let machines = mac(100 * GB);
         let of = |name: &str, parameters: u64| {
-            let info = json!({"id": name, "gguf": {"total": parameters}});
-            estimate(&info, &["gguf".into()], &machines).state
+            let mut model = found(&["gguf"]);
+            model.name = name.into();
+            model.counted.gguf = Some(parameters);
+            estimate(&model, &machines).state
         };
         let named = "org/Model-35B-A3B-GGUF";
         assert_eq!(of(named, 27_000_000), FitState::Unknown);
@@ -427,37 +412,34 @@ mod tests {
     fn a_search_result_is_estimated_by_its_parameters() {
         let machines = mac(100 * GB);
         let gguf = |parameters: u64| {
-            estimate(
-                &json!({"gguf": {"total": parameters}}),
-                &["gguf".into()],
-                &machines,
-            )
-            .state
+            let mut model = found(&["gguf"]);
+            model.counted.gguf = Some(parameters);
+            estimate(&model, &machines).state
         };
         assert_eq!(gguf(27 * GB), FitState::Fits);
         assert_eq!(gguf(200 * GB), FitState::Tight);
         assert_eq!(gguf(400 * GB), FitState::TooLarge);
         // A 4-bit MLX model: its quantized parameters are counted as U32.
-        let info = json!({
-            "tags": ["mlx", "4-bit"],
-            "safetensors": {"total": 27_356_728_560u64,
-                            "parameters": {"U32": 26_893_352_960u64, "BF16": 463_375_600}},
-        });
-        let judged = estimate(&info, &["mlx".into()], &machines);
+        let mut mlx = found(&["mlx"]);
+        mlx.meta.tags = vec!["mlx".into(), "4-bit".into()];
+        mlx.counted.safetensors = Some(27_356_728_560);
+        mlx.counted.by_type = by_type(&[("U32", 26_893_352_960), ("BF16", 463_375_600)]);
+        let judged = estimate(&mlx, &machines);
         assert!((15 * GB..17 * GB).contains(&judged.need), "{}", judged.need);
         // The width can be in the name alone.
-        let named = json!({"id": "org/Model-8bit", "tags": ["mlx"],
-                           "safetensors": {"total": 27 * GB, "parameters": {"U32": 27 * GB}}});
-        let judged = estimate(&named, &["mlx".into()], &machines);
+        mlx.name = "org/Model-8bit".into();
+        mlx.meta.tags = vec!["mlx".into()];
+        mlx.counted.safetensors = Some(27 * GB);
+        mlx.counted.by_type = by_type(&[("U32", 27 * GB)]);
+        let judged = estimate(&mlx, &machines);
         assert!((29 * GB..30 * GB).contains(&judged.need), "{}", judged.need);
         // Weights that are not quantized take their full width.
-        let full = json!({"safetensors": {"total": GB, "parameters": {"BF16": 60 * GB}}});
+        let mut full = found(&["safetensors"]);
+        full.counted.safetensors = Some(GB);
+        full.counted.by_type = by_type(&[("BF16", 60 * GB)]);
+        assert_eq!(estimate(&full, &machines).state, FitState::TooLarge);
         assert_eq!(
-            estimate(&full, &["safetensors".into()], &machines).state,
-            FitState::TooLarge
-        );
-        assert_eq!(
-            estimate(&json!({}), &["gguf".into()], &machines).state,
+            estimate(&found(&["gguf"]), &machines).state,
             FitState::Unknown
         );
     }

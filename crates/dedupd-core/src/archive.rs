@@ -18,6 +18,7 @@ use anyhow::{Context, Result, bail};
 use dedupd_api::activity::ActivityAction;
 use dedupd_api::app::App;
 use dedupd_api::moves::KeptStored;
+use dedupd_provider::Sources;
 use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -332,6 +333,7 @@ impl ArchivePlan {
 /// nothing.
 pub fn archive_plan(
     db: &Mutex<Db>,
+    sources: &Sources,
     store: &Store,
     dirs: &AppDirs,
     repo: &str,
@@ -340,7 +342,7 @@ pub fn archive_plan(
     let chosen = archive_to(store, to)?;
     let archive = &chosen.home;
     maintain::prune_placements(db)?;
-    let id = lock(db).known_source_repo(repo)?;
+    let id = lock(db).known_source_repo(sources, repo)?;
     let mut plan = ArchivePlan {
         repo: repo.to_string(),
         archive: archive.root().to_string_lossy().into_owned(),
@@ -473,13 +475,14 @@ pub fn busy(repo: &str) -> String {
 /// `on_file` is told the size of each file as its copy has been checked.
 pub fn archive_apply(
     db: &Mutex<Db>,
+    sources: &Sources,
     store: &Store,
     dirs: &AppDirs,
     repo: &str,
     to: Option<&str>,
     on_file: &mut dyn FnMut(u64),
 ) -> Result<ArchiveReport> {
-    let done = archive_quietly(db, store, dirs, repo, to, on_file);
+    let done = archive_quietly(db, sources, store, dirs, repo, to, on_file);
     activity::record_result(
         store.home(),
         ActivityAction::Archive,
@@ -500,6 +503,7 @@ pub fn archive_apply(
 
 fn archive_quietly(
     db: &Mutex<Db>,
+    sources: &Sources,
     store: &Store,
     dirs: &AppDirs,
     repo: &str,
@@ -509,10 +513,10 @@ fn archive_quietly(
     if lock(db).has_unfinished_job(repo)? {
         bail!("{}", busy(repo));
     }
-    let plan = archive_plan(db, store, dirs, repo, to)?;
+    let plan = archive_plan(db, sources, store, dirs, repo, to)?;
     let chosen = archive_to(store, Some(&plan.archive_name))?;
     let archive = &chosen.home;
-    let id = lock(db).known_source_repo(repo)?;
+    let id = lock(db).known_source_repo(sources, repo)?;
     let mut report = ArchiveReport {
         repo: plan.repo.clone(),
         archive: chosen.name.clone(),
@@ -623,6 +627,7 @@ impl RestorePlan {
 /// is set, or when none of them is attached.
 pub fn restore_plan(
     db: &Mutex<Db>,
+    sources: &Sources,
     store: &Store,
     repo: &str,
     into: Option<&str>,
@@ -634,13 +639,13 @@ pub fn restore_plan(
     // Where a file comes from: another store on this Mac first (a copy
     // between disks), then the attached archives.
     let here = store.root().home.root().to_path_buf();
-    let mut sources: Vec<(String, Home)> = store
+    let mut places: Vec<(String, Home)> = store
         .attached_stores()
         .into_iter()
         .filter(|s| s.home.root() != here)
         .map(|s| (s.name, s.home))
         .collect();
-    sources.extend(
+    places.extend(
         store
             .attached_archives()
             .into_iter()
@@ -648,7 +653,7 @@ pub fn restore_plan(
     );
     let blobs = {
         let db = lock(db);
-        db.repo_blobs(db.known_source_repo(repo)?)?
+        db.repo_blobs(db.known_source_repo(sources, repo)?)?
     };
     let mut plan = RestorePlan {
         repo: repo.to_string(),
@@ -661,7 +666,7 @@ pub fn restore_plan(
         if store.contains(&blob.sha256) {
             continue;
         }
-        match sources
+        match places
             .iter()
             .find(|(_, home)| home.blob_path(&blob.sha256).is_file())
         {
@@ -726,12 +731,13 @@ pub struct RestoreReport {
 /// archive keeps its copies. The model is not put into any app.
 pub fn restore(
     db: &Mutex<Db>,
+    sources: &Sources,
     store: &Store,
     repo: &str,
     into: Option<&str>,
     on_file: &mut dyn FnMut(u64),
 ) -> Result<RestoreReport> {
-    let done = restore_quietly(db, store, repo, into, on_file).and_then(|report| {
+    let done = restore_quietly(db, sources, store, repo, into, on_file).and_then(|report| {
         // Files that are nowhere are a failure of the restore, whoever asked.
         match report.missing.len() {
             0 => Ok(report),
@@ -760,6 +766,7 @@ pub struct Missing {
 
 fn restore_quietly(
     db: &Mutex<Db>,
+    sources: &Sources,
     store: &Store,
     repo: &str,
     into: Option<&str>,
@@ -768,7 +775,7 @@ fn restore_quietly(
     if lock(db).has_unfinished_job(repo)? {
         bail!("{}", busy(repo));
     }
-    let plan = restore_plan(db, store, repo, into)?;
+    let plan = restore_plan(db, sources, store, repo, into)?;
     let store = &store.named(&plan.store)?;
     if plan.bytes > plan.free {
         bail!(
@@ -795,7 +802,7 @@ fn restore_quietly(
         on_file(blob.size);
     }
     let db = lock(db);
-    db.set_archived(db.known_source_repo(repo)?, None)?;
+    db.set_archived(db.known_source_repo(sources, repo)?, None)?;
     Ok(report)
 }
 
