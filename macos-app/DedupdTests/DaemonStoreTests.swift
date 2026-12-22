@@ -347,13 +347,15 @@ struct StoppedJobTests {
         #expect(daemon.needsOwner)
 
         await daemon.fetchOnline(stopped)
+        // The daemon tells of the cancelled job before it tells that the job
+        // is gone, so the wait is for the last of the two.
         let settled = await eventually {
-            let quiet = await !daemon.needsOwner
+            let gone = await !daemon.jobs.contains { $0.id == stopped.id }
             let asked = await daemon.jobs.contains { !$0.offline }
-            return quiet && asked
+            return gone && asked
         }
         #expect(settled)
-        #expect(!daemon.jobs.contains { $0.id == stopped.id })
+        #expect(!daemon.needsOwner)
         let fresh = try #require(daemon.jobs.first)
         #expect(fresh.model == stopped.model)
         #expect(fresh.apps == stopped.apps)
