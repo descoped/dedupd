@@ -9,6 +9,7 @@ struct StorageView: View {
 
     var body: some View {
         content
+            .paneContent()
             .navigationTitle(Pane.storage.title)
             .navigationSubtitle(Pane.storage.subtitle)
             .toolbar {

@@ -16,6 +16,7 @@ struct ActivityView: View {
     var body: some View {
         // The sidebar keeps the list current; this screen only shows it.
         content
+            .paneContent()
             .navigationTitle(Pane.activity.title)
             .navigationSubtitle(Pane.activity.subtitle)
             // Seen once it is on the screen, also what arrives while it is.

@@ -17,6 +17,7 @@ struct LibraryView: View {
     var body: some View {
         @Bindable var library = library
         content
+            .paneContent()
             .navigationTitle(Pane.library.title)
             .navigationSubtitle(library.hasLoaded ? library.countText : Pane.library.subtitle)
             .searchable(text: $library.filterText, placement: .toolbar, prompt: "Filter by name")
@@ -37,7 +38,7 @@ struct LibraryView: View {
             }
             .inspector(isPresented: $showsInspector) {
                 LibraryInspector()
-                    .inspectorColumnWidth(min: 300, ideal: 350, max: 560)
+                    .paneInspector()
             }
             .sheet(isPresented: showsRemoval) {
                 if let plan = library.removal {

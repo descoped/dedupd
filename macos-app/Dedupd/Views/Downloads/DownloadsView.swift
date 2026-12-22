@@ -17,6 +17,7 @@ struct DownloadsView: View {
 
     var body: some View {
         content
+            .paneContent()
             .navigationTitle(Pane.downloads.title)
             .navigationSubtitle(daemon.downloadSummary ?? Pane.downloads.subtitle)
             .toolbar {
@@ -39,7 +40,7 @@ struct DownloadsView: View {
             }
             .inspector(isPresented: $showsInspector) {
                 DownloadInspector(job: daemon.downloadJobs.first { $0.id == selection })
-                    .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
+                    .paneInspector()
             }
     }
 
@@ -159,32 +160,12 @@ struct GovernorStrip: View {
     @State private var explains = false
 
     var body: some View {
-        let governor = downloads.governor
         HStack(alignment: .top, spacing: 24) {
-            figure(
-                "Connections",
-                "\(governor.connections) of \(governor.window)",
-                "at most \(governor.maxConnections)",
-                fraction: governor.window == 0 ? 0 : Double(governor.connections) / Double(governor.window)
-            )
-            figure(
-                "Speed",
-                ByteFormat.speed(downloads.speed),
-                governor.speedLimit == 0 ? "no limit" : "limit \(ByteFormat.speed(governor.speedLimit))",
-                fraction: governor.speedLimit == 0 ? nil : Double(downloads.speed) / Double(governor.speedLimit)
-            )
-            ForEach(governor.budgets, id: \.name) { budget in
-                figure(
-                    budget.title,
-                    "\(budget.remaining) of \(budget.quota) left",
-                    "more in \(ByteFormat.duration(seconds: budget.resetsIn))",
-                    fraction: budget.fraction
-                )
-            }
-            if governor.holdSeconds > 0 {
-                Label("The server asked for a pause: \(ByteFormat.duration(seconds: governor.holdSeconds))", systemImage: "hourglass")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
+            // In a narrow window the figures the server gives step aside.
+            ViewThatFits(in: .horizontal) {
+                figures(spacing: 24, budgets: true)
+                figures(spacing: 14, budgets: true)
+                figures(spacing: 24, budgets: false)
             }
             Spacer(minLength: 0)
             Button("How downloads are paced", systemImage: "questionmark.circle") {
@@ -208,6 +189,38 @@ struct GovernorStrip: View {
         .padding(.vertical, 10)
         .background(.bar)
         .accessibilityIdentifier("governor")
+    }
+
+    private func figures(spacing: CGFloat, budgets: Bool) -> some View {
+        let governor = downloads.governor
+        return HStack(alignment: .top, spacing: spacing) {
+            figure(
+                "Connections",
+                "\(governor.connections) of \(governor.window)",
+                "at most \(governor.maxConnections)",
+                fraction: governor.window == 0 ? 0 : Double(governor.connections) / Double(governor.window)
+            )
+            figure(
+                "Speed",
+                ByteFormat.speed(downloads.speed),
+                governor.speedLimit == 0 ? "no limit" : "limit \(ByteFormat.speed(governor.speedLimit))",
+                fraction: governor.speedLimit == 0 ? nil : Double(downloads.speed) / Double(governor.speedLimit)
+            )
+            ForEach(budgets ? governor.budgets : [], id: \.name) { budget in
+                figure(
+                    budget.title,
+                    "\(budget.remaining) of \(budget.quota) left",
+                    "more in \(ByteFormat.duration(seconds: budget.resetsIn))",
+                    fraction: budget.fraction
+                )
+            }
+            if governor.holdSeconds > 0 {
+                Label("The server asked for a pause: \(ByteFormat.duration(seconds: governor.holdSeconds))", systemImage: "hourglass")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .lineLimit(1)
     }
 
     private func figure(_ title: String, _ value: String, _ note: String, fraction: Double?) -> some View {

@@ -22,6 +22,7 @@ struct DaemonView: View {
             .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .paneContent()
         .navigationTitle(Pane.daemon.title)
         .navigationSubtitle(daemon.summary)
         .task(id: daemon.connection) {

@@ -19,6 +19,7 @@ struct FavoritesView: View {
 
     var body: some View {
         content
+            .paneContent()
             .navigationTitle(Pane.favorites.title)
             .navigationSubtitle(subtitle)
             .toolbar {
@@ -29,7 +30,7 @@ struct FavoritesView: View {
             }
             .inspector(isPresented: $showsInspector) {
                 DiscoverInspector()
-                    .inspectorColumnWidth(min: 340, ideal: 420, max: 580)
+                    .paneInspector()
             }
             // Which favorites are on this Mac, for their menus.
             .task(id: daemon.revision) {

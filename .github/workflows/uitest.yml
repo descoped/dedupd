@@ -64,6 +64,8 @@ jobs:
       # runtime would then refuse to load Sparkle, so it is off for this run.
       - name: Run the UI tests
         env:
+          # Canned daemons only: the small run leaves the real one out of the app.
+          DEDUPD_SKIP_DAEMON: ${{ inputs.small_screen && '1' || '' }}
           DEDUPD_UITESTS: >-
             ${{ inputs.small_screen
             && '-only-testing:DedupdUITests/DedupdScreenUITests
