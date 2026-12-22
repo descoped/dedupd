@@ -60,7 +60,7 @@ hf auth login
 
 ## Command line
 
-Turn on **Command line** under Settings, General. The basics:
+Open Settings, General and select **Install** under **Command line**. The basics:
 
 ```sh
 # Download a model and add it to two apps
