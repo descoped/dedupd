@@ -6,7 +6,7 @@ use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::audit::ScannerState;
 use dedupd_api::daemon::DaemonStatus;
-use dedupd_api::jobs::JobState;
+use dedupd_api::jobs::{Job, JobKind, JobState};
 use dedupd_core::status;
 use serde_json::json;
 
@@ -146,31 +146,49 @@ pub fn cmd_status(o: &Opened, as_json: bool) -> Result<()> {
             }
         },
     );
-    let waiting = daemon.map_or(Ok(0), |(d, _)| {
-        dedupd_client::downloads(d).map(|list| {
-            list.jobs
-                .iter()
-                .filter(|j| j.state == JobState::NeedsAttention)
-                .count()
-        })
-    });
+    let jobs = daemon
+        .and_then(|(d, _)| dedupd_client::downloads(d).ok())
+        .map_or_else(Vec::new, |list| list.jobs);
+    let waiting = waiting(&jobs);
     let differ: Vec<&str> = totals
         .repos
         .iter()
         .filter(|r| r.mismatch > 0)
         .map(|r| r.name.as_str())
         .collect();
-    let waiting = waiting.unwrap_or(0);
-    if waiting > 0 || !differ.is_empty() {
+    if !waiting.is_empty() || !differ.is_empty() {
         println!();
     }
-    if waiting > 0 {
-        println!("{waiting} downloads need your attention; the app's Downloads screen says why.");
+    for sentence in waiting {
+        println!("{sentence}");
     }
     for name in differ {
         println!("Files of {name} differ from its source; `dedupd show {name}` has the count.");
     }
     Ok(())
+}
+
+/// The jobs that stopped for the owner, by the screen that tells of them.
+fn waiting(jobs: &[Job]) -> Vec<String> {
+    [
+        (JobKind::Download, "Downloads"),
+        (JobKind::Activation, "Activity"),
+    ]
+    .into_iter()
+    .filter_map(|(kind, screen)| {
+        let models: Vec<&str> = jobs
+            .iter()
+            .filter(|j| j.kind == kind && j.state == JobState::NeedsAttention)
+            .map(|j| j.model.as_str())
+            .collect();
+        (!models.is_empty()).then(|| {
+            format!(
+                "Stopped, and waiting for you: {}. The app's {screen} screen says why.",
+                models.join(", ")
+            )
+        })
+    })
+    .collect()
 }
 
 fn daemon_words(o: &Opened, running: Option<&DaemonStatus>) -> String {
@@ -181,5 +199,33 @@ fn daemon_words(o: &Opened, running: Option<&DaemonStatus>) -> String {
             "stopped; `dedupd daemon start` starts it".to_string()
         }
         None => "not running; `dedupd daemon install` runs it at login".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_that_waits_for_the_owner_is_told_with_the_screen_that_shows_it() {
+        let recorded = include_str!("../../dedupd-server/tests/fixtures/control/downloads.json");
+        let recorded: dedupd_api::jobs::Downloads = serde_json::from_str(recorded).unwrap();
+        let job = |model: &str, kind, state| Job {
+            model: model.into(),
+            kind,
+            state,
+            ..recorded.jobs[0].clone()
+        };
+        let jobs = [
+            job("o/done", JobKind::Download, JobState::Done),
+            job("o/a", JobKind::Download, JobState::NeedsAttention),
+            job("o/b", JobKind::Activation, JobState::NeedsAttention),
+            job("o/c", JobKind::Download, JobState::NeedsAttention),
+        ];
+        let said = waiting(&jobs);
+        assert_eq!(said.len(), 2);
+        assert!(said[0].contains("o/a, o/c.") && said[0].contains("Downloads screen"));
+        assert!(said[1].contains("o/b.") && said[1].contains("Activity screen"));
+        assert!(waiting(&jobs[..1]).is_empty());
     }
 }

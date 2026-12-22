@@ -558,11 +558,13 @@ async fn run(o: &Opened, command: Command, endpoint_given: bool) -> Result<()> {
         Command::Daemon {
             action: launchd::Action::Install { env, label },
         } => launchd::cmd_install(o, env, &label),
-        Command::Daemon { .. } => {
+        Command::Daemon {
+            action: launchd::Action::Env,
+        } => {
             serve::cmd_env(o);
             Ok(())
         }
-        Command::Link { .. } | Command::Skill { .. } => {
+        Command::Daemon { .. } | Command::Link { .. } | Command::Skill { .. } => {
             unreachable!("handled before the store was opened")
         }
     }

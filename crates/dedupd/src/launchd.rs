@@ -472,7 +472,7 @@ fn cmd_status(home: &Path, label: &str, json: bool) -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&state)?);
         return Ok(());
     }
-    let in_a_terminal = !running
+    let served_by_hand = !running
         && Config::load(&home).is_ok_and(|config| crate::daemon_on(&home, &config).is_some());
     match (installed, running) {
         (true, true) => println!("The daemon is installed and running."),
@@ -480,7 +480,7 @@ fn cmd_status(home: &Path, label: &str, json: bool) -> Result<()> {
             println!("The daemon is installed and stopped; `dedupd daemon start` starts it.");
         }
         (false, true) => println!("The daemon is running, but its agent file is gone."),
-        (false, false) if in_a_terminal => {
+        (false, false) if served_by_hand => {
             println!("The daemon is running from `dedupd serve`; it is not installed.");
         }
         (false, false) => {
