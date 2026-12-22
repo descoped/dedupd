@@ -30,6 +30,24 @@ impl Layer {
     }
 }
 
+impl Layer {
+    /// Whether the layer is text the model is shown with every conversation:
+    /// the template or the system prompt.
+    pub fn is_shown_to_the_model(&self) -> bool {
+        matches!(
+            self.media_type.as_str(),
+            "application/vnd.ollama.image.template" | "application/vnd.ollama.image.system"
+        )
+    }
+
+    /// Whether the layer holds settings only: no weights, no template.
+    fn is_settings(&self) -> bool {
+        [".v1+json", ".params", ".license"]
+            .iter()
+            .any(|end| self.media_type.ends_with(end))
+    }
+}
+
 /// The hex part of a `sha256:<64 hex digits>` digest; `None` for anything
 /// else.
 pub fn digest_hex(digest: &str) -> Option<&str> {
@@ -52,6 +70,12 @@ impl Manifest {
             l.sha256()?;
         }
         Ok(m)
+    }
+
+    /// The layers the audit reads: what the model is shown, and every file
+    /// of weights or of a kind this version does not know.
+    pub fn to_be_judged(&self) -> impl Iterator<Item = &Layer> {
+        self.layers.iter().filter(|l| !l.is_settings())
     }
 
     /// The config and every layer: all the files Ollama needs for the model.

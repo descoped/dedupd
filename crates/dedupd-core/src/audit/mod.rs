@@ -16,5 +16,19 @@ pub mod words;
 
 pub use dedupd_api::audit::{Finding, Kind, Level, worst};
 
+/// What the tensors of a file cover, given where each one starts and ends:
+/// the end of the farthest, and the bytes between them that belong to none,
+/// beyond the padding that brings the next one to `alignment`.
+fn covered(mut spans: Vec<[u64; 2]>, alignment: u64) -> (u64, u64) {
+    spans.sort_unstable();
+    let (mut end, mut between) = (0u64, 0u64);
+    for [from, to] in spans {
+        let next = end.checked_next_multiple_of(alignment).unwrap_or(end);
+        between = between.saturating_add(from.saturating_sub(next));
+        end = end.max(to);
+    }
+    (end, between)
+}
+
 #[cfg(test)]
 mod robust;

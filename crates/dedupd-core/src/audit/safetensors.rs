@@ -13,7 +13,8 @@
 
 use super::gguf::Judged;
 use super::{Finding, Kind, Level};
-use serde_json::Value;
+use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
+use std::fmt;
 
 /// The official loader's limit on the header.
 const MAX_HEADER: u64 = 100_000_000;
@@ -35,6 +36,41 @@ fn not_understood(file: &str) -> Judged {
     )
 }
 
+/// What a tensor's entry says that matters here; the rest is stepped over.
+#[derive(serde::Deserialize)]
+struct Tensor {
+    data_offsets: [u64; 2],
+}
+
+/// Where each tensor's bytes stand. Read from the header without building
+/// it in memory: a header of the largest size, full of small values, would
+/// take a hundred times its size as a tree.
+struct Spans(Vec<[u64; 2]>);
+
+impl<'de> Deserialize<'de> for Spans {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Header;
+        impl<'de> Visitor<'de> for Header {
+            type Value = Spans;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("the header of a safetensors file")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Spans, A::Error> {
+                let mut spans = Vec::new();
+                while let Some(name) = map.next_key::<String>()? {
+                    if name == "__metadata__" {
+                        map.next_value::<IgnoredAny>()?;
+                    } else {
+                        spans.push(map.next_value::<Tensor>()?.data_offsets);
+                    }
+                }
+                Ok(Spans(spans))
+            }
+        }
+        d.deserialize_map(Header)
+    }
+}
+
 /// Judge a file from the start of it that has already been fetched. `size`
 /// is the whole file's. When the prefix ends inside the header and is not
 /// the whole file, more is needed: [`needed`] says how much.
@@ -53,30 +89,14 @@ pub fn judge_prefix(prefix: &[u8], size: u64, file: &str) -> Judged {
     if (prefix.len() as u64) < end {
         return Judged::NeedMore;
     }
-    let Ok(Value::Object(header)) = serde_json::from_slice::<Value>(&prefix[8..end as usize])
-    else {
+    let Ok(Spans(spans)) = serde_json::from_slice::<Spans>(&prefix[8..end as usize]) else {
         return not_understood(file);
     };
-    let mut data_end = 0u64;
-    for (name, tensor) in &header {
-        if name == "__metadata__" {
-            continue;
-        }
-        let Some([_, last]) = tensor
-            .get("data_offsets")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().map(Value::as_u64).collect::<Vec<_>>())
-            .and_then(|a| <[Option<u64>; 2]>::try_from(a).ok())
-            .and_then(|[a, b]| Some([a?, b?]))
-        else {
-            return not_understood(file);
-        };
-        data_end = data_end.max(last);
-    }
+    let (data_end, between) = super::covered(spans, 1);
     let Some(expected) = end.checked_add(data_end) else {
         return not_understood(file);
     };
-    let findings = match size.checked_sub(expected) {
+    let mut findings = match size.checked_sub(expected) {
         None => vec![found(
             Level::Caution,
             Kind::EndsInsideTheTensors,
@@ -91,6 +111,14 @@ pub fn judge_prefix(prefix: &[u8], size: u64, file: &str) -> Judged {
             extra,
         )],
     };
+    if between > 0 {
+        findings.push(found(
+            Level::Forbidden,
+            Kind::BytesBetweenTensors,
+            file,
+            between,
+        ));
+    }
     Judged::Findings(findings, None)
 }
 
@@ -138,6 +166,22 @@ mod tests {
         assert_eq!(found[0].kind, Kind::BytesAfterTensors);
         assert_eq!(found[0].level, Level::Forbidden);
         assert_eq!(found[0].amount, 1);
+    }
+
+    #[test]
+    fn a_gap_between_tensors_is_forbidden() {
+        let h = r#"{"b":{"data_offsets":[5008,5012]},"a":{"data_offsets":[0,8]}}"#;
+        let found = judged(&file(h, 5012, 0));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, Kind::BytesBetweenTensors);
+        assert_eq!(found[0].level, Level::Forbidden);
+        assert_eq!(found[0].amount, 5000);
+    }
+
+    #[test]
+    fn a_header_of_small_values_is_refused_at_its_first() {
+        let h = format!(r#"{{"a":[{}0]}}"#, r#"{"":0},"#.repeat(200_000));
+        assert_eq!(judged(&file(&h, 0, 0))[0].kind, Kind::HeaderNotUnderstood);
     }
 
     #[test]

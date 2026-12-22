@@ -32,21 +32,22 @@ a download shows, for each stage, the number of files inspected, the findings an
 
 ### File names
 
-- **Forbidden**: executables, libraries and installers, such as `.exe`, `.dll`, `.dylib`, `.so`, `.msi` and `.pkg`, and
-  Windows scripts.
+- **Forbidden**: executables, libraries and installers, such as `.exe`, `.dll`, `.dylib`, `.so`, `.msi` and `.pkg`,
+  Windows scripts, and scripts that macOS runs with a double click (`.command`, `.scpt`, `.terminal`, `.workflow`).
 - **Caution**: other scripts and code (`.py`, `.sh`), archives, and pickle formats (`.bin`, `.pt`, `.pth`, `.ckpt`,
   `.pkl`), which can execute code when loaded.
 
 ### GGUF and safetensors headers
 
-- **Forbidden**: data after the last tensor (in GGUF, beyond the padding the format allows; in safetensors, any byte),
-  and a `.gguf` file that is not in GGUF format.
-- **Caution**: a truncated file, an unknown tensor type, and a header that cannot be parsed.
+- **Forbidden**: data after the last tensor or between two tensors (in GGUF, beyond the padding the format allows; in
+  safetensors, any byte), and a `.gguf` file that is not in GGUF format.
+- **Caution**: a truncated file, GGUF padding of 4 KB or more, an unknown tensor type, and a header that cannot be parsed.
 
 ### Chat templates
 
-dedupd searches the templates in GGUF metadata, `tokenizer_config.json`, `chat_template.json`, `chat_template.jinja`
-and the template layer of an Ollama model.
+dedupd searches the templates in GGUF metadata, `tokenizer_config.json`, `processor_config.json`,
+`chat_template.json` and every `.jinja` file, and the template and system prompt that Hugging Face gives Ollama for a
+GGUF model. Those two are checked before the download and again before the model is placed into Ollama.
 
 - **Forbidden**: calls such as `eval` or `os.popen`, or shell commands, inside template expressions (`{{ }}` and
   `{% %}`).
@@ -54,7 +55,8 @@ and the template layer of an Ollama model.
   in the template.
 - **Forbidden**: payloads in the text outside template expressions, such as an encoded PowerShell command, a download
   piped to a shell, or an instruction to ignore earlier instructions.
-- **Caution**: command names and web addresses in the text outside template expressions, and long encoded data.
+- **Caution**: command names and web addresses in the text outside template expressions, long encoded data, a sentence
+  that warns of such an instruction, and a template that could not be read or is longer than 1 MB.
 
 ### Hugging Face scan status
 

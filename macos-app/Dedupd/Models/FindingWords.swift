@@ -22,6 +22,8 @@ extension Finding {
         switch kind {
         case .bytesAfterTensors:
             "\(file) has \(ByteFormat.string(amount)) after its last tensor, which no loader reads."
+        case .bytesBetweenTensors:
+            "\(file) has \(ByteFormat.string(amount)) between its tensors that belong to none of them."
         case .notTheFormatItIsNamedAs:
             "\(file) is not in the format its name says."
         case .unknownTensorType:
@@ -48,6 +50,8 @@ extension Finding {
             "The chat template in \(file) holds a web address."
         case .templateEncoded:
             "The chat template in \(file) holds a long run of encoded data."
+        case .templateNotRead:
+            "The chat template in \(file) could not be read, so it was not checked."
         case .knownMalware:
             "The virus scanner on this Mac knows \(file) as malware (\(name))."
         case .scanSkipped:
@@ -102,7 +106,11 @@ extension Finding {
             "A template that gives the model orders can steer what it answers, to the people using it."
         case .templateUrl, .templateEncoded:
             "A template can send the model, and so you, to an address or hide an instruction in encoded data."
-        case .bytesAfterTensors, .endsInsideTheTensors, .notTheFormatItIsNamedAs, .headerNotUnderstood, .unknownTensorType:
+        case .templateNotRead:
+            "A template can hold an order to the model, or an attack on the program that reads it. "
+                + "This one was not looked at."
+        case .bytesAfterTensors, .bytesBetweenTensors, .endsInsideTheTensors, .notTheFormatItIsNamedAs,
+             .headerNotUnderstood, .unknownTensorType:
             "A model file that is not what its layout says may hide data after the weights, or may not load as a model."
         case .scanSkipped:
             "A file this large was not scanned, so nothing has looked inside it."

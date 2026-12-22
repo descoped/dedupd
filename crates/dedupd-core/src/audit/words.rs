@@ -12,6 +12,9 @@ pub fn sentence(f: &Finding) -> String {
         Kind::BytesAfterTensors => {
             format!("{file} has {n} bytes after its last tensor, which no loader reads")
         }
+        Kind::BytesBetweenTensors => {
+            format!("{file} has {n} bytes between its tensors that belong to none of them")
+        }
         Kind::NotTheFormatItIsNamedAs => format!("{file} is not in the format its name says"),
         Kind::UnknownTensorType => format!(
             "{file} uses a tensor type (number {n}) this version does not know, so its layout was not checked"
@@ -40,6 +43,9 @@ pub fn sentence(f: &Finding) -> String {
         Kind::TemplateUrl => format!("The chat template in {file} holds a web address"),
         Kind::TemplateEncoded => {
             format!("The chat template in {file} holds a long run of encoded data")
+        }
+        Kind::TemplateNotRead => {
+            format!("The chat template in {file} could not be read, so it was not checked")
         }
         Kind::KnownMalware => {
             let name = &f.name;
@@ -148,6 +154,7 @@ mod tests {
     fn every_kind_has_a_sentence_that_names_its_file() {
         for kind in [
             Kind::BytesAfterTensors,
+            Kind::BytesBetweenTensors,
             Kind::NotTheFormatItIsNamedAs,
             Kind::UnknownTensorType,
             Kind::EndsInsideTheTensors,

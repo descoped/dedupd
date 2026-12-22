@@ -127,6 +127,10 @@ pub struct Plan {
     /// The files of the revision the request selects.
     pub entries: Vec<TreeEntry>,
     pub bytes: u64,
+    /// The layers of Ollama's manifest (their sha256) with a finding that
+    /// stops a model and that the owner agreed to for this pull, as its
+    /// last look found them. Another pull of the same model has its own.
+    pub agreed_layers: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 /// The revision a pull works on.
@@ -324,6 +328,7 @@ pub async fn plan(engine: &Engine, req: &PullRequest, pinned: Option<&str>) -> R
         note,
         entries,
         bytes,
+        agreed_layers: Default::default(),
     })
 }
 
@@ -391,9 +396,7 @@ pub async fn place(
                 .await
                 .map(Ok)
             }
-            App::Ollama => {
-                place_into_ollama(engine, req, repo_id, snap, &plan.entries, &items).await
-            }
+            App::Ollama => place_into_ollama(engine, req, plan, &items).await,
         };
         let result = match result {
             Ok(Ok(result)) => result,

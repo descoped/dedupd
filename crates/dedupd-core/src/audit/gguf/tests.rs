@@ -103,7 +103,7 @@ fn the_farthest_tensor_ends_the_data_not_the_last_listed() {
     let far = Tensor {
         ty: 0,
         dims: vec![8],
-        offset: 4096,
+        offset: 32,
     };
     let near = Tensor {
         ty: 0,
@@ -263,7 +263,60 @@ fn the_chat_template_is_kept_when_it_is_of_a_size_to_look_at() {
     let pairs = [("tokenizer.chat_template", 8, value)];
     let bytes = file(32, &pairs, &[q4k()], 0);
     let layout = read_layout(&bytes[..], bytes.len() as u64).unwrap();
-    assert_eq!(layout.template.as_deref(), Some("{{ messages }}"));
+    assert_eq!(layout.templates, ["{{ messages }}"]);
+    assert!(!layout.template_not_read);
+}
+
+#[test]
+fn every_template_of_the_file_is_kept_and_one_too_long_is_said() {
+    let text = |t: &str| {
+        let mut value = Vec::new();
+        string(&mut value, t);
+        value
+    };
+    let pairs = [
+        ("tokenizer.chat_template", 8, text("a")),
+        ("tokenizer.chat_template.tool_use", 8, text("b")),
+        (
+            "tokenizer.chat_template.long",
+            8,
+            text(&"c".repeat((1 << 20) + 1)),
+        ),
+    ];
+    let bytes = file(32, &pairs, &[q4k()], 0);
+    let layout = read_layout(&bytes[..], bytes.len() as u64).unwrap();
+    assert_eq!(layout.templates, ["a", "b"]);
+    assert!(layout.template_not_read);
+}
+
+#[test]
+fn room_between_tensors_or_under_a_large_alignment_is_found() {
+    let at = |offset| Tensor {
+        ty: 0,
+        dims: vec![32],
+        offset,
+    };
+    let kinds = |bytes: &[u8]| {
+        judged(bytes)
+            .into_iter()
+            .map(|f| (f.level, f.kind))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(&file(32, &[], &[at(0), at(128)], 0)), vec![]);
+    assert_eq!(
+        kinds(&file(32, &[], &[at(0), at(5120)], 0)),
+        [(Level::Forbidden, Kind::BytesBetweenTensors)]
+    );
+    let big = 1 << 20;
+    assert_eq!(
+        kinds(&file(
+            big,
+            &[alignment_pair(big as u32)],
+            &[at(0)],
+            1_000_000
+        )),
+        [(Level::Caution, Kind::BytesAfterTensors)]
+    );
 }
 
 #[test]

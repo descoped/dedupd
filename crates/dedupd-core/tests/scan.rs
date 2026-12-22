@@ -433,7 +433,7 @@ async fn the_front_ends_do_not_hand_out_a_file_the_scanner_found() {
         "run.py",
         Some(marked().len() as u64),
         Some(&sha),
-        "",
+        dedupd_core::pull::preflight::Source::url(""),
         false,
     )
     .await

@@ -30,6 +30,10 @@ pub enum Kind {
     /// the format allows: room for something that is not the model. The
     /// number of bytes is the finding's `amount`.
     BytesAfterTensors,
+    /// A GGUF or safetensors file has bytes between two tensors, more than
+    /// the padding the format allows: room for something that is not the
+    /// model. The number of bytes is the finding's `amount`.
+    BytesBetweenTensors,
     /// A file named as a GGUF does not start as one.
     NotTheFormatItIsNamedAs,
     /// A GGUF names a tensor type this version of dedupd does not know, so
@@ -65,6 +69,9 @@ pub enum Kind {
     TemplateUrl,
     /// A chat template that holds a long run of encoded data.
     TemplateEncoded,
+    /// A chat template that could not be read (too long, or in a file that
+    /// is not valid), so it was not checked.
+    TemplateNotRead,
     /// The virus scanner on this Mac found a file it knows as malware; the
     /// finding's `name` is the signature's.
     KnownMalware,

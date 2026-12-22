@@ -10,7 +10,7 @@
 //! Nothing here executes, unpickles or renders a file, and no weights are
 //! read: only a header, which is bounded where it is read.
 
-use super::{Plan, PullRequest};
+use super::{Plan, PullRequest, into_ollama};
 use crate::audit::gguf::{self, Judged};
 use crate::audit::{Finding, Kind, Level, listing, safetensors, template, worst};
 use crate::engine::{Engine, blocking};
@@ -23,6 +23,25 @@ use std::sync::Arc;
 
 /// What a first look reads of a file at most, then more as the header needs.
 const FIRST_LOOK: u64 = 1 << 20;
+
+/// What is read at most of a JSON file that can hold a chat template: a
+/// tokenizer's settings list every added token, and run to megabytes.
+const MAX_JSON: u64 = 32 << 20;
+
+/// Where a file can be read from when it is not kept: its address, and the
+/// `Authorization` of the client the look is made for (`None`: dedupd's own
+/// token). An empty address is one that cannot be asked.
+#[derive(Clone, Copy)]
+pub struct Source<'a> {
+    pub url: &'a str,
+    pub auth: Option<&'a str>,
+}
+
+impl<'a> Source<'a> {
+    pub fn url(url: &'a str) -> Self {
+        Self { url, auth: None }
+    }
+}
 
 /// The model has findings that stop it: it is not downloaded unless the
 /// owner overrides, in the app.
@@ -96,10 +115,11 @@ pub async fn check_with(
         let (path, size) = (&entry.path, Some(entry.size));
         let stored = copy.as_ref().map(|(p, _)| p.clone());
         if format.is_some() {
-            let looked = header_findings(engine, format, path, size, stored, &url).await;
+            let looked =
+                header_findings(engine, format, path, size, stored, Source::url(&url)).await;
             findings.extend(looked.with_context(|| format!("looking at {path}"))?);
         } else if template {
-            let looked = template_findings(engine, path, size, stored, &url).await;
+            let looked = template_findings(engine, path, size, stored, Source::url(&url)).await;
             findings.extend(looked.with_context(|| format!("looking at {path}"))?);
         }
         if scanned && let Some((stored, sha)) = copy {
@@ -130,7 +150,12 @@ pub async fn check_with(
             );
         }
     }
-    let scanner = engine.scanner.info();
+    // The template and the other layers Ollama would be given, which are not
+    // files of the plan. The same for every app the model is for, so that an
+    // agreement of the owner stands for the same findings afterwards.
+    let (layers, all_seen) = into_ollama::look_at_layers(engine, req, plan).await;
+    findings.extend(layers.iter().flat_map(|(_, found)| found.iter().cloned()));
+    let scanner = blocking(engine, |e| Ok(e.scanner.info())).await?;
     let check = SafetyCheck {
         at: crate::now(),
         files: u32::try_from(plan.entries.len()).unwrap_or(u32::MAX),
@@ -143,8 +168,24 @@ pub async fn check_with(
     if worst(&findings) == Some(Level::Forbidden)
         && !consent.is_some_and(|agreed| agreed == crate::consent::digest(&findings))
     {
+        // The owner agreed to what an earlier look found. When this one could
+        // not see Ollama's layers, it cannot tell whether that has changed:
+        // worth another try, and no reason to ask the owner again.
+        if consent.is_some() && !all_seen {
+            anyhow::bail!(
+                "the settings Hugging Face gives Ollama could not be read, so the findings you agreed to could not be compared; try again later"
+            );
+        }
         return Err(Forbidden { findings, check }.into());
     }
+    *plan
+        .agreed_layers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = layers
+        .into_iter()
+        .filter(|(_, found)| worst(found) == Some(Level::Forbidden))
+        .map(|(sha, _)| sha)
+        .collect();
     Ok(Checked { findings, check })
 }
 
@@ -180,7 +221,7 @@ impl Format {
 
 /// Judge one file for a front end that is about to hand it out: its name,
 /// then its header, from the store when `sha` is kept, otherwise by asking
-/// `url` for the first bytes. The format is the name's when `format` is
+/// for the first bytes. The format is the name's when `format` is
 /// given (a file named `.gguf` that is not one is a finding), and the
 /// bytes' otherwise. A file that is neither is not judged further. `size`
 /// is the file's, when it is known; the server's answer says it if not.
@@ -191,7 +232,7 @@ pub async fn judge_file(
     file: &str,
     size: Option<u64>,
     sha: Option<&str>,
-    url: &str,
+    from: Source<'_>,
     sniff: bool,
 ) -> Result<Vec<Finding>> {
     let mut findings = listing::judge([file]);
@@ -218,9 +259,9 @@ pub async fn judge_file(
     };
     let format = Format::of(file);
     if format.is_some() || sniff {
-        findings.extend(header_findings(engine, format, file, size, stored, url).await?);
+        findings.extend(header_findings(engine, format, file, size, stored, from).await?);
     } else if is_template_file(file) {
-        findings.extend(template_findings(engine, file, size, stored, url).await?);
+        findings.extend(template_findings(engine, file, size, stored, from).await?);
     }
     Ok(findings)
 }
@@ -231,7 +272,7 @@ async fn header_findings(
     file: &str,
     mut size: Option<u64>,
     stored: Option<std::path::PathBuf>,
-    url: &str,
+    from: Source<'_>,
 ) -> Result<Vec<Finding>> {
     if size.is_none()
         && let Some(path) = &stored
@@ -248,23 +289,40 @@ async fn header_findings(
                 let bytes = tokio::task::spawn_blocking(move || read_start(&path, asked)).await??;
                 (bytes, size)
             }
-            None => engine.fetcher.prefix_sized(url, asked).await?,
+            None => {
+                engine
+                    .fetcher
+                    .prefix_sized(from.url, asked, from.auth)
+                    .await?
+            }
         };
         let size_now = size.or(total).unwrap_or(prefix.len() as u64);
         let Some(format) = format.or_else(|| Format::sniff(&prefix)) else {
             return Ok(Vec::new());
         };
-        let judged = match format {
-            Format::Gguf => gguf::judge_prefix(&prefix, size_now, file),
-            Format::Safetensors => safetensors::judge_prefix(&prefix, size_now, file),
-        };
-        match judged {
-            Judged::Findings(mut findings, layout) => {
-                if let Some(text) = layout.and_then(|l| l.template) {
-                    findings.extend(template::judge(&text, file));
+        // A header can be a hundred megabytes, so it is read off the async
+        // runtime.
+        let name = file.to_string();
+        let (judged, prefix) = tokio::task::spawn_blocking(move || {
+            let judged = match format {
+                Format::Gguf => gguf::judge_prefix(&prefix, size_now, &name),
+                Format::Safetensors => safetensors::judge_prefix(&prefix, size_now, &name),
+            };
+            let judged = match judged {
+                Judged::Findings(mut findings, Some(layout)) => {
+                    findings.extend(judge_templates(&layout.templates, &name));
+                    if layout.template_not_read {
+                        findings.push(template::not_read(&name));
+                    }
+                    Judged::Findings(findings, None)
                 }
-                return Ok(findings);
-            }
+                other => other,
+            };
+            (judged, prefix)
+        })
+        .await?;
+        match judged {
+            Judged::Findings(findings, _) => return Ok(findings),
             Judged::NeedMore => {
                 let next = match format {
                     Format::Gguf => asked.saturating_mul(4).min(gguf::MAX_HEADER),
@@ -316,68 +374,101 @@ fn read_start(path: &Path, n: u64) -> std::io::Result<Vec<u8>> {
     Ok(out)
 }
 
-/// The files that hold a chat template.
+/// The files that hold a chat template, or that Hugging Face makes Ollama's
+/// template and system prompt from.
 fn is_template_file(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    matches!(
-        name,
-        "tokenizer_config.json" | "chat_template.json" | "chat_template.jinja"
-    )
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.ends_with(".jinja")
+        || matches!(
+            name.as_str(),
+            "tokenizer_config.json" | "chat_template.json" | "processor_config.json"
+        )
+        || matches!(path, "template" | "system")
 }
 
-/// What the chat templates in a file say. A file longer than a template can
-/// be is not read.
+/// What a file's templates say, each thing once.
+fn judge_templates(templates: &[String], file: &str) -> Vec<Finding> {
+    let mut found: Vec<Finding> = Vec::new();
+    for finding in templates.iter().flat_map(|t| template::judge(t, file)) {
+        if !found.contains(&finding) {
+            found.push(finding);
+        }
+    }
+    found
+}
+
+/// A file of text up to `cap` bytes, from where it is kept or from the
+/// provider. `None` for a longer one.
+async fn text_up_to(
+    engine: &Arc<Engine>,
+    cap: u64,
+    stored: Option<std::path::PathBuf>,
+    from: Source<'_>,
+) -> Result<Option<String>> {
+    let bytes = match stored {
+        Some(path) => tokio::task::spawn_blocking(move || read_start(&path, cap + 1)).await??,
+        None => engine.fetcher.prefix(from.url, cap + 1, from.auth).await?,
+    };
+    Ok((bytes.len() as u64 <= cap).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// What the chat templates in a file say. One that is too long to be read,
+/// or that cannot be read, is said to be so.
 async fn template_findings(
     engine: &Arc<Engine>,
     file: &str,
     size: Option<u64>,
     stored: Option<std::path::PathBuf>,
-    url: &str,
+    from: Source<'_>,
 ) -> Result<Vec<Finding>> {
-    let cap = template::MAX_LEN as u64;
-    if size.is_some_and(|n| n > cap) {
-        return Ok(Vec::new());
-    }
-    let bytes = match stored {
-        Some(path) => tokio::task::spawn_blocking(move || read_start(&path, cap + 1)).await??,
-        None => engine.fetcher.prefix(url, cap + 1).await?,
-    };
-    if bytes.len() as u64 > cap {
-        return Ok(Vec::new());
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    let templates = if file.ends_with(".jinja") {
-        vec![text.into_owned()]
+    let json = file.to_ascii_lowercase().ends_with(".json");
+    let cap = if json {
+        MAX_JSON
     } else {
-        template::templates_in_json(&text)
+        template::MAX_LEN as u64
     };
-    Ok(templates
-        .iter()
-        .flat_map(|t| template::judge(t, file))
-        .collect())
+    let text = if size.is_some_and(|n| n > cap) {
+        None
+    } else {
+        text_up_to(engine, cap, stored, from).await?
+    };
+    let Some(text) = text else {
+        return Ok(vec![template::not_read(file)]);
+    };
+    let file = file.to_string();
+    Ok(tokio::task::spawn_blocking(move || {
+        let templates = if json {
+            template::templates_in_json(&text)
+        } else {
+            Some(vec![text])
+        };
+        templates.map_or_else(
+            || vec![template::not_read(&file)],
+            |templates| judge_templates(&templates, &file),
+        )
+    })
+    .await?)
 }
 
-/// Judge the template layer of an Ollama manifest: the text Ollama shows
-/// the model with every conversation, which Hugging Face makes from the
-/// repository's own template. Read from the store when `sha` is kept,
-/// otherwise from `url`. A layer too long to be a template is not read.
+/// Judge the template or the system prompt of an Ollama manifest: the text
+/// Ollama shows the model with every conversation, which Hugging Face makes
+/// from the repository's own. Read from the store when `sha` is kept,
+/// otherwise from the provider.
 pub async fn judge_template_layer(
     engine: &Arc<Engine>,
     label: &str,
     sha: &str,
-    url: &str,
+    from: Source<'_>,
 ) -> Result<Vec<Finding>> {
-    let cap = template::MAX_LEN as u64;
     let kept = {
         let sha = sha.to_string();
         blocking(engine, move |engine| Ok(engine.store.find(&sha))).await?
     };
-    let bytes = match kept {
-        Some(path) => tokio::task::spawn_blocking(move || read_start(&path, cap + 1)).await??,
-        None => engine.fetcher.prefix(url, cap + 1).await?,
-    };
-    if bytes.len() as u64 > cap {
-        return Ok(Vec::new());
-    }
-    Ok(template::judge(&String::from_utf8_lossy(&bytes), label))
+    let text = text_up_to(engine, template::MAX_LEN as u64, kept, from).await?;
+    let label = label.to_string();
+    Ok(tokio::task::spawn_blocking(move || match text {
+        Some(text) => template::judge(&text, &label),
+        None => vec![template::not_read(&label)],
+    })
+    .await?)
 }

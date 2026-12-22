@@ -26,6 +26,10 @@ const DEFAULT_ALIGNMENT: u64 = 32;
 const MAX_STRING: u64 = 16 << 20;
 /// A chat template is kept to be looked at; one past this is not.
 const MAX_TEMPLATE: u64 = 1 << 20;
+/// All of a file's templates together.
+const MAX_TEMPLATES: usize = 8 << 20;
+/// Slack this small is padding, whatever alignment the file states.
+const PADDING: u64 = 4096;
 const MAX_KEY: u64 = 4096;
 const MAX_ARRAY: u64 = 1 << 26;
 const MAX_COUNT: u64 = 1 << 20;
@@ -48,8 +52,13 @@ pub struct Layout {
     /// The types of tensors this version does not know, so `tensors_end`
     /// is not complete when there are any.
     pub unknown_types: Vec<u32>,
-    /// The file's own chat template, when it has one of a size to look at.
-    pub template: Option<String>,
+    /// The bytes between tensors that are more than padding.
+    pub between: u64,
+    /// The file's own chat templates (it can have one for tool calls beside
+    /// the ordinary one), those of a size to look at.
+    pub templates: Vec<String>,
+    /// It has a template that is longer than is looked at.
+    pub template_not_read: bool,
 }
 
 /// Why a header could not be read to the end.
@@ -283,7 +292,8 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
         return Err(Unread::Odd("more tensors or keys than any real file"));
     }
     let mut alignment = DEFAULT_ALIGNMENT;
-    let mut template = None;
+    let mut templates: Vec<String> = Vec::new();
+    let mut template_not_read = false;
     for _ in 0..pairs {
         let key = string_length(&mut r, MAX_KEY)?;
         let mut name = vec![0u8; usize::try_from(key).unwrap_or(0)];
@@ -295,14 +305,16 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
                     alignment = a;
                 }
             }
-            b"tokenizer.chat_template" if ty == 8 => {
+            key if ty == 8 && key.starts_with(b"tokenizer.chat_template") => {
                 let n = string_length(&mut r, MAX_STRING)?;
-                if n <= MAX_TEMPLATE {
+                let held: usize = templates.iter().map(String::len).sum();
+                if n <= MAX_TEMPLATE && held < MAX_TEMPLATES {
                     let mut text = vec![0u8; usize::try_from(n).unwrap_or(0)];
                     r.read_exact(&mut text).map_err(short)?;
-                    template = Some(String::from_utf8_lossy(&text).into_owned());
+                    templates.push(String::from_utf8_lossy(&text).into_owned());
                 } else {
                     skip(&mut r, n)?;
+                    template_not_read = true;
                 }
             }
             _ => skip_value(&mut r, ty, false)?,
@@ -311,7 +323,7 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
     if alignment < 8 || !alignment.is_multiple_of(8) || alignment > (1 << 20) {
         return Err(Unread::Odd("an alignment no real file has"));
     }
-    let mut tensors_end = 0u64;
+    let mut spans = Vec::new();
     let mut unknown_types = Vec::new();
     for _ in 0..tensors {
         let name = string_length(&mut r, MAX_KEY)?;
@@ -343,12 +355,13 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
             .ok()
             .and_then(|n| n.checked_add(offset))
             .ok_or(Unread::Odd("a tensor larger than any file"))?;
-        tensors_end = tensors_end.max(end);
+        spans.push([offset, end]);
     }
     let data_start = r
         .read
         .checked_next_multiple_of(alignment)
         .ok_or(Unread::Odd("a header longer than any real one"))?;
+    let (tensors_end, between) = super::covered(spans, alignment);
     unknown_types.sort_unstable();
     unknown_types.dedup();
     Ok(Layout {
@@ -358,7 +371,9 @@ pub fn read_layout(r: impl Read, size: u64) -> Result<Layout, Unread> {
         alignment,
         tensors,
         unknown_types,
-        template,
+        between,
+        templates,
+        template_not_read,
     })
 }
 
@@ -381,7 +396,7 @@ pub fn findings(layout: &Layout, file: &str) -> Vec<Finding> {
     let Some(expected) = layout.data_start.checked_add(layout.tensors_end) else {
         return vec![found(Level::Caution, Kind::HeaderNotUnderstood, 0)];
     };
-    match layout.size.checked_sub(expected) {
+    let mut all = match layout.size.checked_sub(expected) {
         None => vec![found(
             Level::Caution,
             Kind::EndsInsideTheTensors,
@@ -390,8 +405,20 @@ pub fn findings(layout: &Layout, file: &str) -> Vec<Finding> {
         Some(extra) if extra >= layout.alignment => {
             vec![found(Level::Forbidden, Kind::BytesAfterTensors, extra)]
         }
+        // The file states its own alignment, so a large one is room too.
+        Some(extra) if extra >= PADDING => {
+            vec![found(Level::Caution, Kind::BytesAfterTensors, extra)]
+        }
         Some(_) => Vec::new(),
+    };
+    if layout.between > 0 {
+        all.push(found(
+            Level::Forbidden,
+            Kind::BytesBetweenTensors,
+            layout.between,
+        ));
     }
+    all
 }
 
 /// What not being able to read a header means for the file.

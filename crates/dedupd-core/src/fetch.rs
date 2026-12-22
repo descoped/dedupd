@@ -335,11 +335,20 @@ impl Fetcher {
     /// the server is busy or the request breaks off. The errors are the
     /// download's own: [`Unavailable`] is found by downcast. A dropped
     /// future leaves nothing behind.
-    pub async fn prefix_sized(&self, url: &str, n: u64) -> Result<(Vec<u8>, Option<u64>)> {
+    ///
+    /// `auth` is the `Authorization` of the client the look is made for, if
+    /// it sent one; it goes to the provider only, in place of dedupd's own
+    /// token, so the look sees what the client would get.
+    pub async fn prefix_sized(
+        &self,
+        url: &str,
+        n: u64,
+        auth: Option<&str>,
+    ) -> Result<(Vec<u8>, Option<u64>)> {
         let range = format!("bytes=0-{}", n.saturating_sub(1));
         let mut failures = 0u32;
         loop {
-            let tried = match self.open(url, Some(&range)).await {
+            let tried = match self.open_as(url, Some(&range), auth).await {
                 Ok(resp) => {
                     let total = total_size(&resp);
                     self.read_up_to(resp, n).await.map(|bytes| (bytes, total))
@@ -368,8 +377,8 @@ impl Fetcher {
     }
 
     /// The first `n` bytes of the file at `url` (see [`Self::prefix_sized`]).
-    pub async fn prefix(&self, url: &str, n: u64) -> Result<Vec<u8>> {
-        Ok(self.prefix_sized(url, n).await?.0)
+    pub async fn prefix(&self, url: &str, n: u64, auth: Option<&str>) -> Result<Vec<u8>> {
+        Ok(self.prefix_sized(url, n, auth).await?.0)
     }
 
     async fn read_up_to(&self, mut resp: reqwest::Response, n: u64) -> Result<Vec<u8>, Failure> {
@@ -739,6 +748,15 @@ impl Fetcher {
     /// answer carries its rate limits, and the token must not travel on to
     /// the download server it points at.
     async fn open(&self, url: &str, range: Option<&str>) -> Result<reqwest::Response, Failure> {
+        self.open_as(url, range, None).await
+    }
+
+    async fn open_as(
+        &self,
+        url: &str,
+        range: Option<&str>,
+        auth: Option<&str>,
+    ) -> Result<reqwest::Response, Failure> {
         // What was asked for, for the error: a redirect leads to the
         // download server's signed address, which is a credential for the
         // file and not what anyone asked for.
@@ -747,10 +765,12 @@ impl Fetcher {
         for _ in 0..8 {
             let ours = crate::token::goes_to(&self.endpoint, url.as_str());
             let mut req = self.http_no_redirect.get(url.clone());
-            if let Some(t) = self.token.get()
-                && ours
-            {
-                req = req.bearer_auth(t);
+            if ours {
+                if let Some(auth) = auth {
+                    req = req.header(reqwest::header::AUTHORIZATION, auth);
+                } else if let Some(t) = self.token.get() {
+                    req = req.bearer_auth(t);
+                }
             }
             if let Some(range) = range {
                 req = req.header(reqwest::header::RANGE, range);
