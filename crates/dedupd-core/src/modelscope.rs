@@ -12,6 +12,7 @@
 use crate::governor::{self, Class, Governor};
 use crate::hub::{HubError, Snapshot, TreeEntry, is_commit};
 use crate::names::MODELSCOPE_HOST;
+use dedupd_api::hub::{SearchQuery, SearchSort};
 use dedupd_api::url::{encode_component, encode_path};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -122,6 +123,54 @@ impl ModelScope {
         }
     }
 
+    /// Search for models: one page, each described as the Hub describes a
+    /// search result, and the cursor of the next page. A model whose name is
+    /// not one dedupd can use is left out.
+    pub async fn search(
+        &self,
+        query: &SearchQuery,
+        page_size: usize,
+    ) -> Result<(Vec<Value>, Option<String>), HubError> {
+        let size = page_size.clamp(1, MAX_PAGE);
+        let cursor = query.cursor.as_deref().unwrap_or_default();
+        let page = page_of(cursor, size).ok_or_else(|| malformed("page", format!("{cursor:?}")))?;
+        let mut path = format!("/openapi/v1/models?page_size={size}&page_number={page}");
+        let sort = match query.sort {
+            SearchSort::Downloads => "downloads",
+            SearchSort::Likes => "likes",
+            SearchSort::Modified => "last_modified",
+            // It has no order by age; the menu does not offer it.
+            SearchSort::Trending | SearchSort::Created => "default",
+        };
+        let task = query.task.trim();
+        let task = TASKS
+            .iter()
+            .find(|(hub, _)| *hub == task)
+            .map_or(task, |t| t.1);
+        for (name, value) in [
+            ("search", query.text.trim()),
+            ("author", query.author.trim()),
+            ("filter.library", query.format.trim()),
+            ("filter.task", task),
+            ("filter.license", query.license.trim()),
+            ("sort", sort),
+        ] {
+            if !value.is_empty() {
+                path.push_str(&format!("&{name}={}", encode_component(value)));
+            }
+        }
+        let answer = self.get(&path, "the search").await?;
+        let data = &answer["data"];
+        let Some(models) = data["models"].as_array() else {
+            return Err(malformed("search", "it lists no models"));
+        };
+        let total = data["total_count"].as_u64().unwrap_or(0);
+        let more =
+            !models.is_empty() && ((page * size) as u64) < total && (page + 1) * size <= MAX_LISTED;
+        let found = models.iter().filter_map(found).collect();
+        Ok((found, more.then(|| (page + 1).to_string())))
+    }
+
     /// Resolve `revision` and list its files. `name` is the bare name.
     pub async fn snapshot(&self, name: &str, revision: &str) -> Result<Snapshot, HubError> {
         let commit = self.commit(name, revision).await?;
@@ -175,6 +224,57 @@ impl ModelScope {
     }
 }
 
+/// Tasks that have another name on ModelScope: Hugging Face's, and its own.
+const TASKS: [(&str, &str); 2] = [
+    ("automatic-speech-recognition", "auto-speech-recognition"),
+    ("text-to-image", "text-to-image-synthesis"),
+];
+
+/// The most bytes a repository holds for each parameter of its model, with
+/// two dozen quantizations and the full weights in it (about 20 in those
+/// seen). ModelScope counts one file, which for one in fifteen of the most
+/// downloaded GGUF models is a small helper (2026-12-22): 14 parameters for
+/// a model of 120 billion. A count this far under the size is not used.
+const BYTES_PER_PARAMETER: u64 = 40;
+
+/// The most models ModelScope lists on one page.
+const MAX_PAGE: usize = 50;
+/// The most it lists of one search, over all its pages.
+const MAX_LISTED: usize = 3000;
+
+/// The page a search's cursor names, 1 for an empty one. `None` when it is
+/// no page ModelScope would list with `page_size` models on each.
+pub fn page_of(cursor: &str, page_size: usize) -> Option<usize> {
+    if cursor.is_empty() {
+        return Some(1);
+    }
+    let last = MAX_LISTED / page_size.clamp(1, MAX_PAGE);
+    let page = cursor.parse::<usize>().ok()?;
+    (1..=last).contains(&page).then_some(page)
+}
+
+/// One model of a search answer, as the Hub describes one. Its formats are
+/// the ones ModelScope says it has; its files are not known yet.
+fn found(about: &Value) -> Option<Value> {
+    let name = about["id"]
+        .as_str()
+        .filter(|n| crate::names::is_repo_name(n))?;
+    let mut info = info(about, None, "", &[]);
+    let tags = info["tags"].as_array_mut()?;
+    for format in ["gguf", "safetensors"] {
+        let stated = about["tags"].as_array().is_some_and(|t| {
+            t.iter()
+                .any(|t| t.as_str().and_then(|t| t.strip_prefix("library:")) == Some(format))
+        });
+        if stated {
+            tags.push(format.into());
+        }
+    }
+    info["id"] = format!("{MODELSCOPE_HOST}/{name}").into();
+    info["author"] = name.split_once('/')?.0.into();
+    Some(info)
+}
+
 /// What ModelScope says of a model, under the names Hugging Face uses, so
 /// that `hub::model_meta` reads both. ModelScope's own answer is kept beside
 /// them, without the README, which is one of the files.
@@ -212,6 +312,8 @@ fn info(about: &Value, more: Option<&Value>, commit: &str, entries: &[TreeEntry]
             tags.push(format!("base_model:{relation}:{base}"));
         }
     }
+    let task = about["tasks"].as_array().and_then(|t| t.first()?.as_str());
+    let task = task.map(|own| TASKS.iter().find(|t| t.1 == own).map_or(own, |t| t.0));
     let mut own = about.clone();
     if let Some(own) = own.as_object_mut() {
         own.remove("readme");
@@ -219,7 +321,7 @@ fn info(about: &Value, more: Option<&Value>, commit: &str, entries: &[TreeEntry]
     let mut info = json!({
         "id": about["id"],
         "sha": commit,
-        "pipeline_tag": about["tasks"].as_array().and_then(|t| t.first()),
+        "pipeline_tag": task,
         "tags": tags,
         "cardData": {"license": about["license"], "base_model": base},
         "gated": about["gated"],
@@ -230,8 +332,10 @@ fn info(about: &Value, more: Option<&Value>, commit: &str, entries: &[TreeEntry]
         "createdAt": about["created_at"],
         "modelscope": own,
     });
-    if about["params"].as_u64().is_some_and(|p| p > 0) {
-        info["safetensors"] = json!({"total": about["params"]});
+    let size = about["file_size"].as_u64().unwrap_or(0);
+    let counted = about["params"].as_u64().unwrap_or(0);
+    if counted > size / BYTES_PER_PARAMETER {
+        info["safetensors"] = json!({"total": counted});
     }
     if let Some(kind) = said.iter().find_map(|t| t.strip_prefix("model_type:")) {
         info["config"] = json!({"model_type": kind});

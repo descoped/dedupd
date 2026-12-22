@@ -346,3 +346,102 @@ async fn a_model_an_older_build_took_for_ollamas_goes_on_under_its_source() {
     let now = e.db().repo_id(PROVIDER_MODELSCOPE, REPO).unwrap();
     assert_eq!(now, Some(id));
 }
+
+#[tokio::test]
+async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
+    use dedupd_api::hub::{ModelSource, SearchQuery, SearchSort};
+    use dedupd_api::library::FitState;
+    let f = fixture().await;
+    let model = |id: &str, tags: &[&str], task: &str, size: u64| {
+        json!({"id": id, "tasks": [task], "tags": tags, "params": 1_000_000_000u64,
+               "file_size": size, "license": "mit", "downloads": 7, "likes": 1,
+               "private": false, "gated": false})
+    };
+    let mlx = ["library:mlx", "library:safetensors", "custom_tag:gguf"];
+    Mock::given(method("GET"))
+        .and(path("/openapi/v1/models"))
+        .and(query_param("search", "qwen 3"))
+        .and(query_param("filter.library", "mlx"))
+        .and(query_param("filter.task", "auto-speech-recognition"))
+        .and(query_param("sort", "last_modified"))
+        .and(query_param("page_size", "50"))
+        .respond_with(|r: &wiremock::Request| {
+            let page = r.url.query_pairs().find(|(n, _)| n == "page_number");
+            let page: usize = page.unwrap().1.parse().unwrap();
+            assert!(page <= 60, "beyond what ModelScope lists");
+            ResponseTemplate::new(200).set_body_json(json!({"success": true, "data": {
+                "total_count": 9000, "models": [
+                    {"id": format!("org/page-{page}"), "tasks": [], "tags": []}]}}))
+        })
+        .with_priority(2)
+        .mount(&f.source.server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/openapi/v1/models"))
+        .and(query_param("search", "one"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {
+            "total_count": 2, "models": [
+                model("org/one", &mlx, "auto-speech-recognition", 3_000_000_000),
+                model("org/\u{6a21}\u{578b}", &[], "text-generation", 1)]}})))
+        .mount(&f.source.server)
+        .await;
+    let mut query = SearchQuery {
+        source: ModelSource::ModelScope,
+        text: " qwen 3 ".into(),
+        format: "mlx".into(),
+        task: "automatic-speech-recognition".into(),
+        sort: SearchSort::Modified,
+        ..Default::default()
+    };
+    let search = &f.e.modelscope;
+    let (found, next) = search.search(&query, 100).await.unwrap();
+    assert_eq!(found[0]["id"], "modelscope.cn/org/page-1");
+    assert_eq!(next.as_deref(), Some("2"));
+    // It lists 3000 at the most, whatever it counts.
+    query.cursor = Some("60".into());
+    assert_eq!(search.search(&query, 100).await.unwrap().1, None);
+    for bad in ["61", "0", "-1", "x&page_size=9"] {
+        query.cursor = Some(bad.into());
+        let refused = search.search(&query, 100).await;
+        assert!(matches!(refused, Err(HubError::Malformed(_))), "{bad}");
+    }
+
+    let one = SearchQuery {
+        text: "one".into(),
+        ..Default::default()
+    };
+    let (found, next) = search.search(&one, 40).await.unwrap();
+    assert_eq!((found.len(), next), (1, None), "a name that is none is out");
+    let meta = dedupd_core::hub::model_meta(&found[0]);
+    assert_eq!(meta.formats, ["mlx", "safetensors"]);
+    assert_eq!(meta.author.as_deref(), Some("org"));
+    let task = meta.pipeline_tag.as_deref();
+    assert_eq!(task, Some("automatic-speech-recognition"));
+    // Judged by the size of its files, not by its count of parameters.
+    let fit = dedupd_core::fit::estimate(&found[0], &meta.formats, &[common::test_machine()]);
+    assert_eq!((fit.state, fit.need), (FitState::Fits, 3_000_000_000));
+
+    // The weights in two formats are counted once.
+    let mut twice = found[0].clone();
+    twice["modelscope"]["file_size"] = 9_000_000_000u64.into();
+    let plain = vec!["safetensors".to_string()];
+    let fit = dedupd_core::fit::estimate(&twice, &plain, &[common::test_machine()]);
+    assert_eq!(fit.need, 2_000_000_000);
+
+    // A count of a helper file, as ModelScope gives for some, says nothing.
+    let judged = |params: u64| {
+        let helper = json!({"total_count": 1, "models": [
+            {"id": "org/big-GGUF", "tasks": [], "tags": ["library:gguf"],
+             "params": params, "file_size": 5_888_000_000_000u64}]});
+        async move {
+            let server = MockServer::start().await;
+            answer(&server, "/openapi/v1/models", json!({"data": helper})).await;
+            let there = dedupd_core::modelscope::ModelScope::new(server.uri()).unwrap();
+            let (found, _) = there.search(&SearchQuery::default(), 9).await.unwrap();
+            let meta = dedupd_core::hub::model_meta(&found[0]);
+            dedupd_core::fit::estimate(&found[0], &meta.formats, &[common::test_machine()]).state
+        }
+    };
+    assert_eq!(judged(485_268_480).await, FitState::Unknown);
+    assert_eq!(judged(284_000_000_000).await, FitState::TooLarge);
+}

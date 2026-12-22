@@ -2,17 +2,14 @@ import DedupdClient
 import Foundation
 import Observation
 
-/// The orders Hugging Face can list models in, as the daemon knows them.
+/// The orders a source can list models in; which ones is the daemon's rule
+/// (`searchSorts`).
 extension SearchSort: @retroactive Identifiable {
-    /// In the order the menu lists them. (`allCases` is the generated enum's
-    /// own order, which is the daemon's.)
-    static let menuOrder: [SearchSort] = [.trending, .downloads, .likes, .modified, .created]
-
     public var id: Self { self }
 
-    var title: String {
+    func title(at source: ModelSource) -> String {
         switch self {
-        case .trending: "Trending"
+        case .trending: source == .modelScope ? "Default order" : "Trending"
         case .downloads: "Most downloaded"
         case .likes: "Most liked"
         case .modified: "Recently updated"
@@ -21,7 +18,7 @@ extension SearchSort: @retroactive Identifiable {
     }
 }
 
-/// Searching Hugging Face through the daemon, and looking at one model
+/// Searching Hugging Face or ModelScope through the daemon, and looking at one model
 /// before downloading it.
 @MainActor
 @Observable
@@ -34,6 +31,18 @@ final class DiscoverStore {
     ]
 
     var text = ""
+    /// Where to search. An order the new source does not have is given up.
+    var source = ModelSource.huggingFace {
+        didSet {
+            if !searchSorts(source: source).contains(sort) {
+                sort = .trending
+            }
+            if source != oldValue {
+                // The next page was one of the other source's.
+                next = nil
+            }
+        }
+    }
     var format = ""
     var task = ""
     var sort = SearchSort.trending
@@ -115,6 +124,7 @@ final class DiscoverStore {
 
     private var query: SearchQuery {
         SearchQuery(
+            source: source,
             text: words,
             format: format,
             task: task,
@@ -223,7 +233,7 @@ final class DiscoverStore {
         hasSearched = true
     }
 
-    /// Read the selected model from Hugging Face. Quietly keeps what is on
+    /// Read the selected model from its source. Quietly keeps what is on
     /// screen until the new answer is there.
     func loadDetail(quietly: Bool = false) async {
         guard let repo = selection else {

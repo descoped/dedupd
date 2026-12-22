@@ -253,6 +253,11 @@ actor FixtureDaemonClient: DaemonClient {
 
     func search(_ query: SearchQuery, at address: String) async throws -> SearchPage {
         try await answering(address)
+        if query.source == .modelScope {
+            let words = query.text.lowercased()
+            let hits = FixtureData.modelScopeHits.filter { words.isEmpty || $0.id.lowercased().contains(words) }
+            return SearchPage(models: hits, next: nil)
+        }
         if query.cursor != nil {
             return SearchPage(models: FixtureData.moreHits, next: nil)
         }
@@ -268,7 +273,7 @@ actor FixtureDaemonClient: DaemonClient {
         try await answering(address)
         // The provider has no such repository: the real daemon says so.
         guard FixtureData.isKnown(repo) else {
-            throw ClientError.Failed(message: "\(repo) was not found on Hugging Face")
+            throw ClientError.Failed(message: "\(repo) was not found on \(ModelSource(repo: repo).title)")
         }
         return FixtureData.hubModel(
             repo, downloading: jobs.contains { $0.repo == repo && $0.state.isActive }, library: models,

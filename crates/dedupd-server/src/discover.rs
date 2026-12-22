@@ -11,7 +11,9 @@ use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
 use dedupd_api::app::App;
 use dedupd_api::family;
-use dedupd_api::hub::{HubFile, HubModel, SearchHit, SearchPage, SearchSort};
+use dedupd_api::hub::{
+    HubFile, HubModel, ModelSource, SearchHit, SearchPage, SearchQuery, SearchSort,
+};
 use dedupd_api::library::ModelMeta;
 use dedupd_api::url::{decode_path, decode_query, encode_component, encode_path};
 use dedupd_core::db::provider_of;
@@ -19,6 +21,7 @@ use dedupd_core::fit;
 use dedupd_core::hub::{HubError, TreeEntry, model_meta, next_link};
 use dedupd_core::kind::Kind;
 use dedupd_core::library;
+use dedupd_core::modelscope::page_of;
 use dedupd_core::profile::Installed;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -137,8 +140,68 @@ fn downloading(server: &Server) -> Vec<String> {
         .collect()
 }
 
+/// One page of the search from ModelScope.
+async fn search_modelscope(server: &Server, call: &Call) -> Result<Found, HubError> {
+    let param = |name: &str| call.param(name).unwrap_or_default();
+    let query = SearchQuery {
+        source: ModelSource::ModelScope,
+        text: param("q"),
+        format: Some(param("format"))
+            .filter(|f| f != "any")
+            .unwrap_or_default(),
+        task: param("task"),
+        license: param("license"),
+        author: param("author"),
+        sort: SearchSort::from_word(&param("sort")).unwrap_or_default(),
+        cursor: call.param("cursor"),
+    };
+    let size = param("limit").parse().unwrap_or(PAGE);
+    let (models, next) = server.engine.modelscope.search(&query, size).await?;
+    Ok(Found { models, next })
+}
+
+/// One page of the search from Hugging Face.
+async fn search_hub(server: &Server, query: &str) -> Result<Found, HubError> {
+    let path = format!("/api/models?{query}");
+    let resp = server.engine.hub.api(&path, "the search").await?;
+    // The next page is named by a cursor; hand that on, not the provider's
+    // own address.
+    let next = resp
+        .headers()
+        .get(header::LINK)
+        .and_then(|v| v.to_str().ok())
+        .and_then(next_link)
+        .and_then(|url| {
+            let query = url.split_once('?')?.1.to_string();
+            let cursor = query.split('&').find_map(|p| p.strip_prefix("cursor="))?;
+            Some(decode_query(cursor))
+        });
+    let models = resp.json::<Vec<Value>>().await?;
+    Ok(Found { models, next })
+}
+
 async fn search(server: &Arc<Server>, call: &Call) -> Response {
-    let query = search_query(call);
+    let word = call.param("source").unwrap_or_default();
+    let source = match word.as_str() {
+        "" => ModelSource::default(),
+        word => match ModelSource::from_word(word) {
+            Some(source) => source,
+            None => return error(StatusCode::BAD_REQUEST, "that source is not known"),
+        },
+    };
+    if source == ModelSource::ModelScope {
+        let cursor = call.param("cursor").unwrap_or_default();
+        let size = call.param("limit").and_then(|n| n.parse().ok());
+        if page_of(&cursor, size.unwrap_or(PAGE)).is_none() {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "that page is not one of the search's",
+            );
+        }
+    }
+    // The answer is kept by what was asked, and of whom.
+    let asked = search_query(call);
+    let query = format!("{} {asked}", source.word());
     let cached = {
         let mut kept = held(&server.searches);
         kept.retain(|_, (at, _)| at.elapsed() < SEARCH_TTL);
@@ -147,32 +210,14 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
     let answer = match cached {
         Some(answer) => answer,
         None => {
-            let resp = match server
-                .engine
-                .hub
-                .api(&format!("/api/models?{query}"), "the search")
-                .await
-            {
-                Ok(resp) => resp,
+            let found = match source {
+                ModelSource::HuggingFace => search_hub(server, &asked).await,
+                ModelSource::ModelScope => search_modelscope(server, call).await,
+            };
+            let answer = match found {
+                Ok(answer) => answer,
                 Err(e) => return hub_error(e),
             };
-            // The next page is named by a cursor; hand that on, not the
-            // provider's own address.
-            let next = resp
-                .headers()
-                .get(header::LINK)
-                .and_then(|v| v.to_str().ok())
-                .and_then(next_link)
-                .and_then(|url| {
-                    let query = url.split_once('?')?.1.to_string();
-                    let cursor = query.split('&').find_map(|p| p.strip_prefix("cursor="))?;
-                    Some(decode_query(cursor))
-                });
-            let models = match resp.json::<Vec<Value>>().await {
-                Ok(models) => models,
-                Err(e) => return hub_error(HubError::from(e)),
-            };
-            let answer = Found { models, next };
             let mut kept = held(&server.searches);
             if kept.len() >= SEARCH_KEPT {
                 kept.clear();

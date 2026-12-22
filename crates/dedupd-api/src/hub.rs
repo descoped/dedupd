@@ -69,10 +69,53 @@ impl SearchSort {
     }
 }
 
-/// What to search the provider for. Empty fields are not asked about.
+/// Where a model comes from. Its name says so: `org/name` is on Hugging
+/// Face, `modelscope.cn/org/name` on ModelScope.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum ModelSource {
+    #[default]
+    HuggingFace,
+    ModelScope,
+}
+
+crate::all_variants!(ModelSource: HuggingFace, ModelScope);
+
+impl ModelSource {
+    /// The word for this source in a `hub/search` request.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::HuggingFace => "huggingface",
+            Self::ModelScope => "modelscope",
+        }
+    }
+
+    /// The source a request's word names. `None` for a word that names none.
+    pub fn from_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|source| source.word() == word)
+    }
+
+    /// The orders the source can list a search in, as a menu shows them.
+    /// `Trending` is the source's own order when none is asked for.
+    pub fn sorts(self) -> Vec<SearchSort> {
+        SearchSort::ALL
+            .into_iter()
+            .filter(|sort| self == Self::HuggingFace || *sort != SearchSort::Created)
+            .collect()
+    }
+}
+
+/// [`ModelSource::sorts`] for callers across the FFI.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn search_sorts(source: ModelSource) -> Vec<SearchSort> {
+    source.sorts()
+}
+
+/// What to search a source for. Empty fields are not asked about.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct SearchQuery {
+    pub source: ModelSource,
     pub text: String,
     /// `gguf`, `mlx`, `safetensors`, or empty for any.
     pub format: String,
@@ -132,5 +175,14 @@ mod tests {
             assert_eq!(SearchSort::from_word(sort.word()), Some(sort));
         }
         assert_eq!(SearchSort::from_word("trendingScore"), None);
+        for source in ModelSource::ALL {
+            assert_eq!(ModelSource::from_word(source.word()), Some(source));
+        }
+        assert_eq!(ModelSource::HuggingFace.sorts(), SearchSort::ALL);
+        assert!(
+            !ModelSource::ModelScope
+                .sorts()
+                .contains(&SearchSort::Created)
+        );
     }
 }

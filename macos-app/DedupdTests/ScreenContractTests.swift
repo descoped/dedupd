@@ -74,7 +74,7 @@ struct ScreenContractTests {
         defer { server.stop() }
 
         let query = SearchQuery(
-            text: "smol lm", format: "gguf", task: "text-generation", license: "", author: "",
+            source: .modelScope, text: "smol lm", format: "gguf", task: "text-generation", license: "", author: "",
             sort: .trending, cursor: nil
         )
         let page = try await client.search(query, at: server.address)
@@ -84,6 +84,7 @@ struct ScreenContractTests {
 
         let asked = try #require(server.requests.first?.path)
         #expect(asked.contains("q=smol%20lm") || asked.contains("q=smol+lm"))
+        #expect(asked.contains("source=modelscope"))
         #expect(asked.contains("format=gguf"))
         #expect(asked.contains("task=text-generation"))
         #expect(asked.contains("sort=trending"))

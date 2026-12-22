@@ -249,7 +249,26 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
             )
         };
     }
-    let Some(parameters) = counted("safetensors") else {
+    let parameters = counted("safetensors");
+    // ModelScope states the size of all the files, which are the weights but
+    // for a few small ones. More than 4 bytes a parameter (32 bits each) is
+    // the weights more than once, in several formats: then the count says
+    // more, at the usual 16 bits.
+    let stated = info
+        .pointer("/modelscope/file_size")
+        .and_then(Value::as_u64)
+        .filter(|bytes| *bytes > 0);
+    if let Some(bytes) = stated {
+        match parameters {
+            Some(n) if bytes > n.saturating_mul(9) / 2 => {
+                if !lists("mlx") {
+                    return verdict(n.saturating_mul(2), machines, "About ");
+                }
+            }
+            _ => return verdict(bytes, machines, "About "),
+        }
+    }
+    let Some(parameters) = parameters else {
         return Fit::default();
     };
     if lists("mlx") {
@@ -267,6 +286,9 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
                 .sum()
         })
         .unwrap_or(0.0);
+    if bytes == 0.0 {
+        return Fit::default();
+    }
     verdict(bytes as u64, machines, "About ")
 }
 

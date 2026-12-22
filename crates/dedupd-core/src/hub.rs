@@ -16,16 +16,19 @@ pub enum HubError {
     /// The Hub says the repository or revision does not exist, or will not
     /// show it to this caller. The Hub answers 401 for both a missing and a
     /// private repository, so the two cannot be told apart.
-    #[error("{repo} is not available on the Hub (HTTP {status})")]
+    #[error(
+        "{repo} is not available on {} (HTTP {status})",
+        crate::names::source_name(repo)
+    )]
     NotAvailable { repo: String, status: u16 },
-    #[error("the Hub answered HTTP {status} for {url}")]
+    #[error("the model source answered HTTP {status} for {url}")]
     Status { status: u16, url: String },
     /// The Hub is busy or this caller has used up its requests for now.
-    #[error("the Hub asks to wait {seconds} seconds before the next request")]
+    #[error("the model source asks to wait {seconds} seconds before the next request")]
     Busy { seconds: u64 },
-    #[error("could not reach the Hub: {0}")]
+    #[error("could not reach the model source: {0}")]
     Transport(#[from] reqwest::Error),
-    #[error("unexpected answer from the Hub: {0}")]
+    #[error("unexpected answer from the model source: {0}")]
     Malformed(String),
 }
 
