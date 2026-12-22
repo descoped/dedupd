@@ -375,7 +375,7 @@ pub fn cmd_agent(home: &Path, label: &str, json: bool) -> Result<()> {
             program: text(&program),
             installed_version,
             same_build,
-            version: env!("CARGO_PKG_VERSION").to_string(),
+            version: dedupd_api::VERSION.to_string(),
             log: text(&home.log_path()),
         };
         println!("{}", serde_json::to_string_pretty(&state)?);

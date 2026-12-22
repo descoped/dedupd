@@ -46,6 +46,12 @@ pub(crate) fn same_words<T: serde::Serialize + Copy>(all: &[T], word: impl Fn(T)
     }
 }
 
+/// The version of this build: a release's number (`0.8.0`), or for any other
+/// build that number, `-dev` and the commit (`0.8.0-dev+0ec5b24`). It is what
+/// the daemon, the command and the app say they are; what is sent to other
+/// servers names the number alone.
+pub const VERSION: &str = env!("DEDUPD_VERSION");
+
 pub mod access;
 pub mod activity;
 pub mod app;

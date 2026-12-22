@@ -13,13 +13,20 @@ struct VersionTests {
         #expect(!AppVersion.isOlder("1.2", than: "1.2.0"))
         #expect(!AppVersion.isOlder("0.3.0", than: "0.3.0"))
         #expect(!AppVersion.isOlder("0.10.0", than: "0.9.0"))
+        // A development build comes before the release of its number.
+        #expect(AppVersion.isOlder("0.8.0-dev+0ec5b24", than: "0.8.0"))
+        #expect(AppVersion.isOlder("0.7.2", than: "0.8.0-dev+0ec5b24"))
+        #expect(!AppVersion.isOlder("0.8.0", than: "0.8.0-dev"))
+        #expect(!AppVersion.isOlder("0.8.0-dev+0ec5b24", than: "0.8.0-dev+98799c7"))
+        #expect(!AppVersion.isOlder("0.8.1-dev", than: "0.8.0"))
     }
 
     @Test("The app's version and build number are the one version")
     func oneVersion() {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String
-        #expect(version == AppVersion.current)
+        #expect(version == AppVersion.number)
+        #expect(AppVersion.current.hasPrefix("\(AppVersion.number)-dev"), "the tests never run in a release")
         #expect(info["CFBundleVersion"] as? String == version, "the build number is the version, so each release is greater")
         #expect(AppVersion.title == "dedupd \(AppVersion.current)")
     }

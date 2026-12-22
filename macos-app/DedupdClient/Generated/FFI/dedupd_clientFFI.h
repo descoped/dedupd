@@ -358,6 +358,12 @@ void uniffi_dedupd_client_fn_func_archive_model(RustBuffer daemon, RustBuffer re
 RustBuffer uniffi_dedupd_client_fn_func_archive_plan(RustBuffer daemon, RustBuffer repo, RustBuffer to, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_BUILD_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_BUILD_VERSION
+RustBuffer uniffi_dedupd_client_fn_func_build_version(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CHECK_UPSTREAM
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_FN_FUNC_CHECK_UPSTREAM
 RustBuffer uniffi_dedupd_client_fn_func_check_upstream(RustBuffer daemon, RustBuffer repo, RustCallStatus *_Nonnull out_status
@@ -866,6 +872,12 @@ uint16_t uniffi_dedupd_client_checksum_func_archive_model(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ARCHIVE_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_ARCHIVE_PLAN
 uint16_t uniffi_dedupd_client_checksum_func_archive_plan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_BUILD_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_CLIENT_CHECKSUM_FUNC_BUILD_VERSION
+uint16_t uniffi_dedupd_client_checksum_func_build_version(void
     
 );
 #endif

@@ -23,8 +23,8 @@ struct DaemonStoreTests {
         await daemon.receive(.connected)
         #expect(daemon.connection == .running)
         // The canned daemon is the one this app carries: one version.
-        #expect(daemon.status?.version == AppVersion.current)
-        #expect(daemon.summary == "Running, version \(AppVersion.current)")
+        #expect(daemon.status?.version == AppVersion.number)
+        #expect(daemon.summary == "Running, version \(AppVersion.number)")
         #expect(daemon.revision == 1)
         #expect(daemon.menuBarSymbol == "square.stack.3d.up.fill")
     }

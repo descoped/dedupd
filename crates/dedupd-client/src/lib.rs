@@ -41,6 +41,13 @@ const QUICK: Duration = Duration::from_secs(20);
 const PATIENT: Duration = Duration::from_secs(90);
 
 /// The address to try when the user has not chosen one.
+/// The version of the build this client is part of, which is the app's: a
+/// release's number, or `0.8.0-dev+0ec5b24` for any other build.
+#[uniffi::export]
+pub fn build_version() -> String {
+    dedupd_api::VERSION.to_string()
+}
+
 #[uniffi::export]
 pub fn default_address() -> String {
     DEFAULT_ADDRESS.to_string()

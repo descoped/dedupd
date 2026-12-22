@@ -966,7 +966,7 @@ async fn control_api_is_closed_to_web_pages() {
         .unwrap()
         .unwrap();
     assert_eq!(seen.store_files, 0);
-    assert_eq!(seen.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(seen.version, dedupd_api::VERSION);
     let pulled = tokio::task::spawn_blocking(move || {
         dedupd_client::pull(
             b,

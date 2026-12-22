@@ -267,6 +267,8 @@ notarise() {
 }
 
 step "Archive a Release build"
+# Without this a build calls itself <version>-dev (crates/dedupd-api/build.rs).
+export DEDUPD_RELEASE=1
 built_from=$(git rev-parse HEAD)
 rm -rf "$out"
 mkdir -p "$out"

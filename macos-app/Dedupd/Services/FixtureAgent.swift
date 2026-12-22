@@ -12,8 +12,8 @@ struct FixtureAgent: AgentControl {
             running: installed,
             home: "/Users/example/.dedupd",
             program: "/Users/example/.dedupd/bin/dedupd",
-            installedVersion: installed ? AppVersion.current : nil,
-            version: AppVersion.current,
+            installedVersion: installed ? AppVersion.number : nil,
+            version: AppVersion.number,
             log: "/Users/example/.dedupd/daemon.log"
         )
     }

@@ -213,7 +213,7 @@ fn the_agents_state_is_printed_as_the_type_the_app_reads() {
     let state: dedupd_api::daemon::AgentState = serde_json::from_str(&said).unwrap();
     assert!(!state.installed && !state.running && !state.same_build);
     assert_eq!(state.installed_version, None);
-    assert_eq!(state.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(state.version, dedupd_api::VERSION);
     assert!(
         state.program.ends_with("home/bin/dedupd"),
         "{}",
@@ -258,7 +258,7 @@ fn the_shell_command_is_a_link_to_the_program_inside_the_app() {
     );
     let version = Command::new(&link).arg("--version").output().unwrap();
     assert!(version.status.success());
-    assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+    assert!(String::from_utf8_lossy(&version.stdout).contains(dedupd_api::VERSION));
 
     let (_, said) = run(&["shell-command", "status", "--json", "--dir", &dir]);
     let state: dedupd_api::daemon::ShellCommandState = serde_json::from_str(&said).unwrap();

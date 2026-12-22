@@ -268,7 +268,7 @@ fn shared(tree: &Command) -> String {
 pub fn reference(tree: &Command) -> String {
     let mut out = format!(
         "# dedupd {}: every command and option\n\n{MARKER}\n\nMade from the program's own command definitions by `dedupd docs --all`, so it matches this version.\n\n",
-        env!("CARGO_PKG_VERSION")
+        dedupd_api::VERSION
     );
     out.push_str(&shared(tree));
     for (path, cmd) in walk(tree) {
@@ -351,7 +351,7 @@ Every option that all commands take: {globals}.
 
 For the full text of a command, run `dedupd docs <command>`. The same reference is in `references/commands.md` when this skill was installed with `dedupd docs --install`.
 "#,
-        version = env!("CARGO_PKG_VERSION"),
+        version = dedupd_api::VERSION,
         marker = MARKER,
         globals = globals(tree)
             .iter()
@@ -468,7 +468,7 @@ mod tests {
         let tree = tree();
         let text = skill(&tree);
         assert!(text.starts_with("---\nname: dedupd\ndescription: "));
-        assert!(text.contains(env!("CARGO_PKG_VERSION")));
+        assert!(text.contains(dedupd_api::VERSION));
         for (path, _) in walk(&tree) {
             assert!(
                 text.contains(&format!("`dedupd {}`", path.join(" "))),

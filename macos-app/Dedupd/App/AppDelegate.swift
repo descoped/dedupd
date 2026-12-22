@@ -13,6 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(windowAppeared), name: NSWindow.didBecomeKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(windowClosing), name: NSWindow.willCloseNotification, object: nil)
+        if !environment.options.mayRunBesideAnother {
+            DistributedNotificationCenter.default().addObserver(
+                self, selector: #selector(openedAgain), name: SingleInstance.showWindow, object: nil,
+                suspensionBehavior: .deliverImmediately
+            )
+        }
         environment.daemon.start()
         if environment.followsDaemon {
             Task { await environment.service.followAppVersion() }
@@ -33,6 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppEnvironment.shared.showMainWindow()
         }
         return true
+    }
+
+    /// Another copy of the app was opened, and left it to this one.
+    @objc
+    private func openedAgain(_: Notification) {
+        AppEnvironment.shared.showMainWindow()
     }
 
     // MARK: - Dock icon
