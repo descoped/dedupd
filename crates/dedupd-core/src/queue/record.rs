@@ -334,5 +334,11 @@ mod tests {
         assert_eq!(job.shown_as(), JobKind::Activation);
         job.fetches = true;
         assert_eq!(job.shown_as(), JobKind::Download);
+        // What the owner would sign for is told beside it.
+        let told = job.summary();
+        assert_eq!(
+            (told.kind, told.asked),
+            (JobKind::Download, JobKind::Activation)
+        );
     }
 }

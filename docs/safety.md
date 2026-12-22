@@ -133,8 +133,8 @@ the file in its `tmp` folder during the scan.
 | Result | Effect |
 |---|---|
 | Malware detected | Forbidden finding. The file stays in the store and the model is not activated |
-| Scan failed | No result is recorded as clean. The scan is retried after 15 minutes |
-| File larger than about 4 GB | Caution: the file was not scanned |
+| Scan failed | Caution: the file was not scanned. The scan is retried after 15 minutes |
+| File beyond a limit of ClamAV: larger than about 2 GB, or packed too deep in archives | Caution: the file was not scanned in full |
 
 ### Process and signatures
 

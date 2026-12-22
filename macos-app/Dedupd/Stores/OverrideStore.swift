@@ -78,11 +78,20 @@ final class OverrideStore {
     /// The second sheet is done: sign, which asks for Touch ID or the
     /// password, and hand the signature to the daemon.
     func confirm() async {
-        guard let current = flow, current.stage == .typeName, let request = current.request else {
+        guard let current = flow, current.stage == .typeName, let shown = current.request else {
             return
         }
         flow?.stage = .signing
         do {
+            // A request is good for two minutes, which reading the sheets can
+            // take: a new one is signed, when it is for what they showed.
+            let request = try await daemon.client.consentRequest(current.job.id, at: daemon.address)
+            guard current.job.isWhat(request), request.findings == shown.findings else {
+                throw ConsentProblem.changed
+            }
+            guard flow?.id == current.id else {
+                return
+            }
             let signature = try await signer.sign(request.message, reason: consentReason(for: current.job))
             guard flow?.id == current.id else {
                 return
@@ -116,6 +125,9 @@ final class OverrideStore {
             guard flow?.id == job.id else {
                 return
             }
+            guard job.isWhat(request) else {
+                throw ConsentProblem.changed
+            }
             flow?.request = request
             flow?.stage = .review
         } catch {
@@ -134,6 +146,8 @@ final class OverrideStore {
 enum ConsentProblem: Error {
     /// The daemon holds a key that is not this app's.
     case otherKey
+    /// What the daemon asks to have signed is not what the sheets show.
+    case changed
 }
 
 /// What to tell the owner when agreeing did not work.
@@ -145,6 +159,9 @@ func consentMessage(_ error: any Error) -> String {
         return "The daemon holds another key for this, and it is not this app's. Nothing was agreed to. "
             + "The daemon's record is the file override-key.json in its home folder; remove it there and ask again "
             + "to enroll this app's key."
+    }
+    if case ConsentProblem.changed = error {
+        return "The download has changed since you opened this, so nothing was agreed to. Close this and look at it again."
     }
     return describe(error)
 }

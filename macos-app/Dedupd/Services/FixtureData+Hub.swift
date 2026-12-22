@@ -216,6 +216,7 @@ extension FixtureData {
             apps: request.apps,
             offline: request.offline,
             kind: request.kind,
+            asked: request.kind,
             state: state,
             detail: detail,
             waitUntil: nil,
@@ -248,7 +249,7 @@ extension FixtureData {
     /// when the request is offline). No virus scanner is there.
     static func check(_ request: PullRequest, _ findings: [Finding]) -> SafetyCheck {
         SafetyCheck(
-            at: 1_794_003_000, files: 4, findings: UInt32(findings.count), scanFiles: 0, scanner: .absent,
+            at: 1_794_003_000, files: 4, findings: UInt32(findings.count), scanFiles: 0, scanMissed: 0, scanner: .absent,
             signaturesAt: nil, hub: request.offline ? .notAsked : .clean
         )
     }

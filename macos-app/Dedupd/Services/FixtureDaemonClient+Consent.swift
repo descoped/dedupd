@@ -33,7 +33,7 @@ extension FixtureDaemonClient {
         }
         let nonce = UUID().uuidString
         let forbidden = job.findings.filter(\.isForbidden)
-        let action = job.isActivation ? "activation" : "download"
+        let action = job.asked == .activation ? "activation" : "download"
         let request = ConsentRequest(
             id: nonce,
             message: "dedupd-override-v1\n\(action)\n\(job.id)\n\(job.repo)\n\(job.commit ?? "")\n\(forbidden.count)\n\(nonce)",
@@ -72,7 +72,7 @@ extension FixtureDaemonClient {
         jobs[index].overridable = false
         jobs[index].overridden = true
         jobs[index].state = .done
-        if !jobs[index].isActivation {
+        if jobs[index].asked != .activation {
             jobs[index].apps = []
         }
         jobs[index].detail = nil

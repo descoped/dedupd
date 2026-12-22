@@ -55,7 +55,9 @@ extension Finding {
         case .knownMalware:
             "The virus scanner on this Mac knows \(file) as malware (\(name))."
         case .scanSkipped:
-            "\(file) was not scanned: it is larger than the virus scanner takes."
+            "\(file) was not scanned in full: it goes past a limit of the virus scanner."
+        case .scanFailed:
+            "\(file) was not scanned: the virus scanner gave no answer."
         case .hubMalware:
             "Hugging Face's own scan lists \(file) as holding a virus."
         case .hubUnsafe:
@@ -113,7 +115,9 @@ extension Finding {
              .headerNotUnderstood, .unknownTensorType:
             "A model file that is not what its layout says may hide data after the weights, or may not load as a model."
         case .scanSkipped:
-            "A file this large was not scanned, so nothing has looked inside it."
+            "The virus scanner did not look at all of this file, because of its size or of what is packed in it."
+        case .scanFailed:
+            "The virus scanner has not looked at this file. dedupd tries again later."
         }
     }
 }
@@ -165,10 +169,16 @@ extension SafetyCheck {
             if scanFiles > 0 {
                 let count = scanFiles == 1 ? "1 file that can hold code" : "\(scanFiles) files that can hold code"
                 lines.append("The virus scanner on this Mac scanned \(count)\(signatures).")
+            } else if scanMissed > 0 {
+                // Said by the line below.
             } else if stage == .before {
                 lines.append("Nothing was stored yet for the virus scanner on this Mac to look at.")
             } else {
                 lines.append("No file of this download can hold code, so none went to the virus scanner on this Mac.")
+            }
+            if scanMissed > 0 {
+                let count = scanMissed == 1 ? "1 file that can hold code was" : "\(scanMissed) files that can hold code were"
+                lines.append("\(count) not scanned, or not in full.")
             }
             if scanner == .stale {
                 lines.append("Its signatures are more than a week old.")

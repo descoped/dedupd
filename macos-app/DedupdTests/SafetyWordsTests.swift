@@ -7,11 +7,13 @@ import Testing
 @Suite("What a look at the files says")
 struct SafetyWordsTests {
     private func check(
-        files: UInt32 = 4, findings: UInt32 = 0, scanFiles: UInt32 = 0, scanner: ScannerState = .absent,
+        files: UInt32 = 4, findings: UInt32 = 0, scanFiles: UInt32 = 0, scanMissed: UInt32 = 0,
+        scanner: ScannerState = .absent,
         hub: HubScan = .notAsked
     ) -> SafetyCheck {
         SafetyCheck(
-            at: 1, files: files, findings: findings, scanFiles: scanFiles, scanner: scanner, signaturesAt: nil, hub: hub
+            at: 1, files: files, findings: findings, scanFiles: scanFiles, scanMissed: scanMissed,
+            scanner: scanner, signaturesAt: nil, hub: hub
         )
     }
 
@@ -20,6 +22,14 @@ struct SafetyWordsTests {
         #expect(check().headline(.before) == "Before the download: 4 files judged by name and header, no findings.")
         #expect(check(files: 1, findings: 1).headline(.after) == "After the download: 1 file judged by name and header, 1 finding.")
         #expect(check(findings: 3).headline(.after).hasSuffix("3 findings."))
+    }
+
+    @Test("A file the scanner did not look at is said, and never that there was none to look at")
+    func missed() {
+        let none = check(scanMissed: 1, scanner: .ready).asked(.after)
+        #expect(none == ["1 file that can hold code was not scanned, or not in full."])
+        let some = check(scanFiles: 2, scanMissed: 3, scanner: .ready).asked(.after)
+        #expect(some.count == 2 && some[1].hasPrefix("3 files that can hold code were not scanned"))
     }
 
     @Test("Nothing is said about a scanner that is not there, or about a Hub that was not asked")

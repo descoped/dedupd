@@ -104,4 +104,34 @@ struct OverrideTests {
             try await client.consentGive(9, ConsentGiven(id: again.id, signature: right), at: "a")
         }
     }
+
+    @Test("An activation that has to download first is worded as the activation that is signed")
+    func activationListedAsDownload() async throws {
+        var job = FixtureData.refusedDownload
+        job.kind = .download
+        job.asked = .activation
+        #expect(!job.isActivation)
+        #expect(job.anywayTitle == "Activate Anyway…")
+        #expect(job.consentEffect == "If you go on, dedupd downloads the files it does not have and puts this model into Ollama.")
+        #expect(consentReason(for: job).hasPrefix("activate "))
+    }
+
+    @Test("Only a request for what the sheets show is signed")
+    func requestForAnotherThing() async throws {
+        let client = FixtureDaemonClient(scenario: .refusedDownload)
+        let owner = FixtureSigner()
+        _ = try await client.enrollOverrideKey(EnrollKey(publicKey: try await owner.publicKey(), signature: nil), at: "a")
+        let job = FixtureData.refusedDownload
+        let request = try await client.consentRequest(job.id, at: "a")
+        #expect(job.isWhat(request))
+        var asked = job
+        asked.asked = .activation
+        #expect(!asked.isWhat(request))
+        var action = request
+        action.message = request.message.replacingOccurrences(of: "\ndownload\n", with: "\nactivation\n")
+        #expect(!job.isWhat(action))
+        var repo = request
+        repo.repo = "example/Other"
+        #expect(!job.isWhat(repo))
+    }
 }

@@ -3617,6 +3617,12 @@ public struct Job: Equatable, Hashable {
      * files is a download, also when it was asked as an activation.
      */
     public var kind: JobKind
+    /**
+     * What the job was asked as, and so what the owner's agreement to its
+     * findings stands for: a download is stored and put into no app, an
+     * activation goes on into its apps, also when it has to download first.
+     */
+    public var asked: JobKind
     public var state: JobState
     /**
      * Why the job is waiting or needs attention.
@@ -3691,7 +3697,12 @@ public struct Job: Equatable, Hashable {
         /**
          * A download, or an activation of a stored model. A job that downloads
          * files is a download, also when it was asked as an activation.
-         */kind: JobKind, state: JobState, 
+         */kind: JobKind, 
+        /**
+         * What the job was asked as, and so what the owner's agreement to its
+         * findings stands for: a download is stored and put into no app, an
+         * activation goes on into its apps, also when it has to download first.
+         */asked: JobKind, state: JobState, 
         /**
          * Why the job is waiting or needs attention.
          */detail: String?, 
@@ -3744,6 +3755,7 @@ public struct Job: Equatable, Hashable {
         self.apps = apps
         self.offline = offline
         self.kind = kind
+        self.asked = asked
         self.state = state
         self.detail = detail
         self.waitUntil = waitUntil
@@ -3792,6 +3804,7 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
                 apps: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 offline: FfiConverterBool.read(from: &buf), 
                 kind: FfiConverterTypeJobKind.read(from: &buf), 
+                asked: FfiConverterTypeJobKind.read(from: &buf), 
                 state: FfiConverterTypeJobState.read(from: &buf), 
                 detail: FfiConverterOptionString.read(from: &buf), 
                 waitUntil: FfiConverterOptionInt64.read(from: &buf), 
@@ -3826,6 +3839,7 @@ public struct FfiConverterTypeJob: FfiConverterRustBuffer {
         FfiConverterSequenceTypeModelApp.write(value.apps, into: &buf)
         FfiConverterBool.write(value.offline, into: &buf)
         FfiConverterTypeJobKind.write(value.kind, into: &buf)
+        FfiConverterTypeJobKind.write(value.asked, into: &buf)
         FfiConverterTypeJobState.write(value.state, into: &buf)
         FfiConverterOptionString.write(value.detail, into: &buf)
         FfiConverterOptionInt64.write(value.waitUntil, into: &buf)
@@ -6221,10 +6235,14 @@ public struct SafetyCheck: Equatable, Hashable {
      */
     public var findings: UInt32
     /**
-     * Files sent to the virus scanner (stored code, scripts, pickle,
-     * archives, programs). Never GGUF or safetensors weights.
+     * Files the virus scanner has looked at in full (stored code, scripts,
+     * pickle, archives, programs). Never GGUF or safetensors weights.
      */
     public var scanFiles: UInt32
+    /**
+     * Such files it was asked about and did not scan, or not in full.
+     */
+    public var scanMissed: UInt32
     /**
      * The virus scanner as it was then.
      */
@@ -6251,9 +6269,12 @@ public struct SafetyCheck: Equatable, Hashable {
          * How many findings the look came to, of any level.
          */findings: UInt32, 
         /**
-         * Files sent to the virus scanner (stored code, scripts, pickle,
-         * archives, programs). Never GGUF or safetensors weights.
+         * Files the virus scanner has looked at in full (stored code, scripts,
+         * pickle, archives, programs). Never GGUF or safetensors weights.
          */scanFiles: UInt32, 
+        /**
+         * Such files it was asked about and did not scan, or not in full.
+         */scanMissed: UInt32, 
         /**
          * The virus scanner as it was then.
          */scanner: ScannerState, 
@@ -6267,6 +6288,7 @@ public struct SafetyCheck: Equatable, Hashable {
         self.files = files
         self.findings = findings
         self.scanFiles = scanFiles
+        self.scanMissed = scanMissed
         self.scanner = scanner
         self.signaturesAt = signaturesAt
         self.hub = hub
@@ -6292,6 +6314,7 @@ public struct FfiConverterTypeSafetyCheck: FfiConverterRustBuffer {
                 files: FfiConverterUInt32.read(from: &buf), 
                 findings: FfiConverterUInt32.read(from: &buf), 
                 scanFiles: FfiConverterUInt32.read(from: &buf), 
+                scanMissed: FfiConverterUInt32.read(from: &buf), 
                 scanner: FfiConverterTypeScannerState.read(from: &buf), 
                 signaturesAt: FfiConverterOptionInt64.read(from: &buf), 
                 hub: FfiConverterTypeHubScan.read(from: &buf)
@@ -6303,6 +6326,7 @@ public struct FfiConverterTypeSafetyCheck: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.files, into: &buf)
         FfiConverterUInt32.write(value.findings, into: &buf)
         FfiConverterUInt32.write(value.scanFiles, into: &buf)
+        FfiConverterUInt32.write(value.scanMissed, into: &buf)
         FfiConverterTypeScannerState.write(value.scanner, into: &buf)
         FfiConverterOptionInt64.write(value.signaturesAt, into: &buf)
         FfiConverterTypeHubScan.write(value.hub, into: &buf)
@@ -8965,11 +8989,17 @@ public enum Kind: Equatable, Hashable, CaseIterable {
      */
     case knownMalware
     /**
-     * A file that can hold code was not scanned, though a scanner is
-     * there, because it is larger than the scanner takes. The finding's
-     * `amount` is the file's size. A scan that failed says nothing.
+     * A file that can hold code was not scanned, or not all of it, though
+     * a scanner is there, because it goes past a limit of the scanner (its
+     * size, or what is packed in it). The finding's `amount` is the file's
+     * size.
      */
     case scanSkipped
+    /**
+     * A scanner is there and gave no answer about the file: it did not
+     * start, or the scan failed. It is tried again later.
+     */
+    case scanFailed
     /**
      * Hugging Face's own scanners list the file as holding a virus. The
      * finding's `name` is empty: the Hub's answer is not parsed further.
@@ -9042,11 +9072,13 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         
         case 18: return .scanSkipped
         
-        case 19: return .hubMalware
+        case 19: return .scanFailed
         
-        case 20: return .hubUnsafe
+        case 20: return .hubMalware
         
-        case 21: return .hubFlagged
+        case 21: return .hubUnsafe
+        
+        case 22: return .hubFlagged
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -9128,16 +9160,20 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(18))
         
         
-        case .hubMalware:
+        case .scanFailed:
             writeInt(&buf, Int32(19))
         
         
-        case .hubUnsafe:
+        case .hubMalware:
             writeInt(&buf, Int32(20))
         
         
-        case .hubFlagged:
+        case .hubUnsafe:
             writeInt(&buf, Int32(21))
+        
+        
+        case .hubFlagged:
+            writeInt(&buf, Int32(22))
         
         }
     }
