@@ -60,7 +60,7 @@ Tools that sum file sizes, such as `du`, count a clone at its full size. The fre
 
 | Application | What dedupd writes |
 |---|---|
-| Ollama | One blob per file under `blobs/`, and a manifest under `manifests/hf.co/…` |
+| Ollama | One blob per file under `blobs/`, and a manifest under `manifests/hf.co/…`, or `manifests/modelscope.cn/…` for a model from ModelScope |
 | Bionic and LM Studio | The files under `models/{org}/{repo}/` |
 | Hugging Face cache | `models--org--repo/` with `blobs/`, `snapshots/{commit}/` and `refs/main` |
 | ModelScope cache | The files under `models/{org}--{name}/snapshots/master/` |

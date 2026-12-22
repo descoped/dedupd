@@ -54,11 +54,13 @@ The apps are named `bionic`, `ollama`, `hf` (the Hugging Face cache; `mlx` and `
 | Command | What it does |
 |---|---|
 | `dedupd status` | The daemon, the stores, the archives, the space the apps' files share with the store, the virus scanner, and what needs your attention. |
-| `dedupd adopt` | Add the models the apps already hold to the store, without changing the apps' files. `--from` names the apps to read. |
+| `dedupd adopt` | Add the models the apps already hold to the store, without changing the apps' files. `--from` names the apps to read, `--models-dir` another folder in the layout of Bionic's. `--offline` does not ask the source for its list of files, and `--rehash` hashes every file again. |
 | `dedupd dedupe` | Replace app files that duplicate stored content with clones, which frees their space. |
 | `dedupd cleanup` | Remove stored files that no model uses, here and in every archive. While the disk of a store or an archive is away, or a copy cannot be removed, their records stay so a later `cleanup` removes the copies there. `--offload` also removes local copies of files that are in the backup archive and in no app. |
 | `dedupd backup [dir]` | Copy the store and the database to the backup archive. |
 | `dedupd verify` | Hash every stored file and compare it with its name. `--archive` checks the copies in the backup archive. A file that is not on this Mac while its archive's disk is away is reported as not checked, not as missing. |
+
+`--jobs` sets how many files `pull` downloads, and `adopt` and `verify` hash, at once (4 unless you say otherwise).
 
 ## Confirmation and scripts
 
@@ -101,7 +103,7 @@ folder is not on the path it was run with.
 | `dedupd daemon restart` | Restart the running daemon, which makes it read `config.toml` again. Refused while a model is being archived, restored or deleted. |
 | `dedupd daemon status` | Whether the daemon is installed and running. |
 | `dedupd daemon env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
-| `dedupd serve` | Run the daemon in this terminal. One daemon runs on a home; a second one is refused. |
+| `dedupd serve` | Run the daemon in this terminal. `--listen` names another address of this Mac. One daemon runs on a home; a second one is refused. |
 
 The command line works on the store directly, also while the daemon runs. The commands that download or remove
 (`pull`, `activate`, `deactivate`, `archive`, `restore`, `delete`, `cleanup`) are sent to the daemon when it runs, so

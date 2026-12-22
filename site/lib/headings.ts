@@ -12,7 +12,7 @@ export function withHeadingIds(html: string): string {
   const slugger = new GithubSlugger()
   return html.replace(/<h([1-6])>([\s\S]*?)<\/h\1>/g, (_, level: string, inner: string) => {
     const text = inner
-      .replace(/<[^>]+>/g, '')
+      .replace(/<[^>]*>?/g, '')
       .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
         if (code.startsWith('#x')) return String.fromCodePoint(Number.parseInt(code.slice(2), 16))
         if (code.startsWith('#')) return String.fromCodePoint(Number(code.slice(1)))
