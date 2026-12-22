@@ -815,7 +815,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             answer(blocking(move || Ok(favorites::current(&server))).await)
         }
         (&Method::POST, ["favorites"]) => match body::<FavoriteBody>(call) {
-            Ok(b) if !dedupd_core::names::is_library_name(&b.repo) => error(
+            Ok(b) if b.favorite && !dedupd_core::names::is_library_name(&b.repo) => error(
                 StatusCode::BAD_REQUEST,
                 format!("{:?} is not a model's name", b.repo),
             ),

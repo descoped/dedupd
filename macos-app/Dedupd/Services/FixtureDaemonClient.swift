@@ -253,9 +253,11 @@ actor FixtureDaemonClient: DaemonClient {
 
     func search(_ query: SearchQuery, at address: String) async throws -> SearchPage {
         try await answering(address)
-        if query.source == .modelScope {
+        if let source = ModelSource.all.first(where: { $0.id == query.source }), !source.host.isEmpty {
             let words = query.text.lowercased()
-            let hits = FixtureData.modelScopeHits.filter { words.isEmpty || $0.id.lowercased().contains(words) }
+            let hits = FixtureData.otherHits.filter {
+                ModelSource(repo: $0.id) == source && (words.isEmpty || $0.id.lowercased().contains(words))
+            }
             return SearchPage(models: hits, next: nil)
         }
         if query.cursor != nil {

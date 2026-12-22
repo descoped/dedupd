@@ -330,12 +330,12 @@ pub fn place_hf(
 }
 
 /// Where Ollama keeps the manifest for `hf.co/<repo>:<tag>`; a model from
-/// ModelScope has its host in its name already.
+/// another source has its host in its name already.
 pub fn ollama_manifest_path(dirs: &AppDirs, repo: &str, tag: &str) -> PathBuf {
     let manifests = dirs.ollama.join("manifests");
-    match crate::names::at_modelscope(repo) {
-        Some(_) => manifests.join(repo),
-        None => manifests.join(ollama::HOST).join(repo),
+    match dedupd_api::source::of(repo).0.host {
+        "" => manifests.join(ollama::HOST).join(repo),
+        _ => manifests.join(repo),
     }
     .join(tag)
 }

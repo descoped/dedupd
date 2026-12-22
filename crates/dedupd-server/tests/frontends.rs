@@ -3289,6 +3289,7 @@ async fn of_several_keys_enrolled_at_once_one_is_taken() {
     assert_eq!((status, &again), (200, &held));
 }
 
+#[cfg(feature = "modelscope")]
 #[tokio::test]
 async fn discover_searches_the_source_it_is_asked_for() {
     let fx = fixture().await;

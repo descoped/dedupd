@@ -145,7 +145,9 @@ impl Kept {
 
 /// Mark `repo` as a favorite, or no longer, at `now`.
 pub fn set(home: &Home, repo: &str, favorite: bool, now: i64) -> Result<Kept> {
-    if !crate::names::is_library_name(repo) {
+    // A star can always be taken away, also from a name kept by a build
+    // with another source.
+    if favorite && !crate::names::is_library_name(repo) {
         bail!("{repo:?} is not a model's name");
     }
     let mut kept = Kept::load_to_change(home)?;

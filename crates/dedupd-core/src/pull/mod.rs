@@ -273,7 +273,7 @@ pub async fn fetch(
     let mut running: JoinSet<Result<Item>> = JoinSet::new();
     for (index, e) in missing {
         let (engine, limit, target) = (engine.clone(), limit.clone(), target.clone());
-        let url = engine.file_url(&req.repo, commit, &e.path);
+        let url = engine.file_url(&req.repo, commit, &e.path)?;
         let file = FileWatch {
             watch: watch.clone(),
             index,
@@ -335,14 +335,14 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
     }
 }
 
-/// Why a model from ModelScope is not put into `app`, if so. Bionic's folder
+/// Why a model is not put into `app` because of the source it is from, if so. Bionic's folder
 /// for a model carries no source, so the same name from Hugging Face has the
 /// same one, and its files would be recorded as this model's; the Hugging
 /// Face cache is for models Hugging Face has at a commit of its own.
-async fn not_from_modelscope(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Option<String>> {
+async fn not_from_there(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Option<String>> {
     let name = crate::names::without_host(repo).to_string();
     if app == App::Hf {
-        return Ok((name != repo).then(|| crate::profile::NOT_IN_HF_CACHE.to_string()));
+        return Ok(crate::profile::not_in_hf_cache(repo));
     }
     if app != App::Bionic {
         return Ok(None);
@@ -439,7 +439,7 @@ pub async fn place(
             done.skipped.push(NotActivated::lasting(*app, reason));
             continue;
         }
-        if let Some(reason) = not_from_modelscope(engine, *app, &repo).await? {
+        if let Some(reason) = not_from_there(engine, *app, &repo).await? {
             done.skipped.push(NotActivated::lasting(*app, reason));
             continue;
         }

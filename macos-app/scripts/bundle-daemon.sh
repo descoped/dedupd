@@ -29,7 +29,10 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 
 cd "$root"
-cargo build --quiet --release -p dedupd
+# DEDUPD_SOURCES can leave a model source out, as in the client (sources.sh).
+sources=$(sh "$app/scripts/sources.sh" cargo)
+# shellcheck disable=SC2086 # separate arguments, or none
+cargo build --quiet --release -p dedupd $sources
 
 target=${CARGO_TARGET_DIR:-$root/target}
 helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"

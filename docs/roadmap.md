@@ -17,7 +17,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 |---|---|
 | Platform | macOS 26 on Apple silicon. Requires APFS, with a store on each volume that holds the apps' model directories |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache, which serves `hf`, `huggingface_hub`, `mlx_lm` and llama.cpp |
-| Model source | Hugging Face |
+| Model sources | Hugging Face; open models from ModelScope. A build can be [packaged without ModelScope](development.md#packaging-without-modelscope) |
 | Store | One file per content, named by its sha256, shared with the apps as clones. Existing models are adopted; duplicate copies are replaced by clones |
 | Downloads | A durable queue with pause, resume and retry, paced by what the source allows. Every file is verified against its sha256 |
 | Catalogue | One entry for each model, with its editions: GGUF, MLX and other formats, from any publisher. The app states when one edition serves every app that runs the model |
@@ -42,9 +42,10 @@ Each item is usable on its own.
 
 ## ModelScope
 
-A model source is a plug-in. It lists a repository's files with their sha256, resolves a branch to a fixed
-revision, downloads with resume and provides the model's metadata. Hugging Face is the first source; ModelScope is
-the second.
+Every model source implements one interface in the daemon: it resolves a branch to a fixed revision, lists the files
+with their sha256, gives the address of each file, describes a model and searches. Hugging Face is the first source;
+ModelScope is the second. ModelScope is an option at build time, and a build without it contains neither its client
+nor its addresses. See [Packaging without ModelScope](development.md#packaging-without-modelscope).
 
 Available: open models from modelscope.cn can be found in Discover, downloaded, activated in Bionic and Ollama, archived, restored and
 deleted. A file has the same sha256 there as on Hugging Face, so a file available from both is stored once. See
@@ -52,7 +53,7 @@ deleted. A file has the same sha256 there as on Hugging Face, so a file availabl
 
 Planned: models that require a login or accepted terms.
 
-Further sources, such as the Ollama library, follow the same plug-in interface.
+Further sources, such as the Ollama library, are planned behind the same interface.
 
 ## Linux
 

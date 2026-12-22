@@ -46,9 +46,9 @@ with a command line and a macOS app.
 | Version | 0.8.2 |
 | Platform | macOS 26 on Apple silicon |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
-| Model sources | Hugging Face; ModelScope (open models) |
+| Model sources | Hugging Face; ModelScope (open models), which can be [left out of a build](docs/development.md#packaging-without-modelscope) |
 | Distribution | A notarised disk image of the app on the [releases page](https://github.com/descoped/dedupd/releases); the command and the daemon are inside it. Or built from source |
-| Planned | ModelScope and the Ollama library as further sources, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
+| Planned | ModelScope models with access terms, the Ollama library as a further source, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
 
 ## Requirements
 

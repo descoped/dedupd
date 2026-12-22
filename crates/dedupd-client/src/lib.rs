@@ -320,7 +320,7 @@ pub fn locations(daemon: Daemon) -> Result<Locations, ClientError> {
 pub fn search(daemon: Daemon, query: SearchQuery) -> Result<SearchPage, ClientError> {
     let mut parts = Vec::new();
     for (name, value) in [
-        ("source", query.source.word()),
+        ("source", query.source.as_str()),
         ("q", query.text.as_str()),
         ("format", query.format.as_str()),
         ("task", query.task.as_str()),

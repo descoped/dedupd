@@ -1,7 +1,7 @@
 import DedupdClient
 import SwiftUI
 
-/// Search Hugging Face or ModelScope through the daemon, and look at a model before
+/// Search a source through the daemon, and look at a model before
 /// downloading it.
 struct DiscoverView: View {
     @Environment(DiscoverStore.self) private var discover
@@ -87,13 +87,16 @@ struct DiscoverView: View {
 
     @ViewBuilder private var filters: some View {
         @Bindable var discover = discover
-        FilterMenu(
-            title: "Source",
-            selection: $discover.source,
-            options: ModelSource.allCases.map { FilterOption(value: $0, title: $0.title) }
-        )
-        .help("Where to search for models")
-        .accessibilityIdentifier("discover-source")
+        // Nothing to choose in a build with one source.
+        if ModelSource.all.count > 1 {
+            FilterMenu(
+                title: "Source",
+                selection: $discover.source,
+                options: ModelSource.all.map { FilterOption(value: $0, title: $0.title) }
+            )
+            .help("Where to search for models")
+            .accessibilityIdentifier("discover-source")
+        }
         FilterMenu(
             title: "Format",
             selection: $discover.format,
@@ -112,7 +115,7 @@ struct DiscoverView: View {
         FilterMenu(
             title: "Order",
             selection: $discover.sort,
-            options: searchSorts(source: discover.source).map { FilterOption(value: $0, title: $0.title(at: discover.source)) }
+            options: discover.source.sorts.map { FilterOption(value: $0, title: $0.title(at: discover.source)) }
         )
         .help("The order \(discover.source.title) lists the models in")
     }

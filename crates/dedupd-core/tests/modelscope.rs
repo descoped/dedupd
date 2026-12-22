@@ -1,13 +1,18 @@
 //! ModelScope as a source: its own API in, the same store and apps out.
 
+#![cfg(feature = "modelscope")]
+
 mod common;
 
 use common::{COMMIT, Ranged, engine, sha256};
 use dedupd_api::app::App;
 use dedupd_api::library::UpstreamState;
+use dedupd_api::source::MODELSCOPE;
 use dedupd_core::engine::Engine;
 use dedupd_core::hub::HubError;
 use dedupd_core::profile::Installed;
+use dedupd_core::provider::Provider;
+use dedupd_core::provider::modelscope::ModelScope;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::{Home, adopt, archive, delete, library};
 use serde_json::{Value, json};
@@ -271,8 +276,8 @@ async fn the_hugging_face_token_is_never_sent_to_modelscope() {
         None,
         Some("secret"),
     );
-    Arc::get_mut(&mut e).unwrap().modelscope =
-        dedupd_core::modelscope::ModelScope::new(f.source.server.uri()).unwrap();
+    Arc::get_mut(&mut e).unwrap().others =
+        vec![Box::new(ModelScope::new(f.source.server.uri()).unwrap())];
     Mock::given(header_exists("authorization"))
         .respond_with(ResponseTemplate::new(500))
         .with_priority(1)
@@ -324,7 +329,7 @@ async fn modelscopes_answers_are_checked() {
         json!({"data": {"id": "Org/Bad"}}),
     )
     .await;
-    let client = dedupd_core::modelscope::ModelScope::new(bad.uri()).unwrap();
+    let client = ModelScope::new(bad.uri()).unwrap();
     let refused = client.snapshot("Org/Bad", COMMIT).await;
     assert!(
         matches!(refused, Err(HubError::Malformed(_))),
@@ -334,7 +339,7 @@ async fn modelscopes_answers_are_checked() {
 
 #[tokio::test]
 async fn a_model_an_older_build_took_for_ollamas_goes_on_under_its_source() {
-    use dedupd_core::db::{PROVIDER_MODELSCOPE, PROVIDER_OLLAMA};
+    use dedupd_core::db::PROVIDER_OLLAMA;
     let f = fixture().await;
     let e = &f.e;
     let id = e
@@ -343,13 +348,13 @@ async fn a_model_an_older_build_took_for_ollamas_goes_on_under_its_source() {
         .unwrap();
     pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Ollama]).await;
     assert_eq!(names(e), [REPO]);
-    let now = e.db().repo_id(PROVIDER_MODELSCOPE, REPO).unwrap();
+    let now = e.db().repo_id("modelscope", REPO).unwrap();
     assert_eq!(now, Some(id));
 }
 
 #[tokio::test]
 async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
-    use dedupd_api::hub::{ModelSource, SearchQuery, SearchSort};
+    use dedupd_api::hub::{SearchQuery, SearchSort};
     use dedupd_api::library::FitState;
     let f = fixture().await;
     let model = |id: &str, tags: &[&str], task: &str, size: u64| {
@@ -386,14 +391,14 @@ async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
         .mount(&f.source.server)
         .await;
     let mut query = SearchQuery {
-        source: ModelSource::ModelScope,
+        source: MODELSCOPE.id.into(),
         text: " qwen 3 ".into(),
         format: "mlx".into(),
         task: "automatic-speech-recognition".into(),
         sort: SearchSort::Modified,
         ..Default::default()
     };
-    let search = &f.e.modelscope;
+    let search = f.e.at(&MODELSCOPE);
     let (found, next) = search.search(&query, 100).await.unwrap();
     assert_eq!(found[0]["id"], "modelscope.cn/org/page-1");
     assert_eq!(next.as_deref(), Some("2"));
@@ -423,7 +428,7 @@ async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
 
     // The weights in two formats are counted once.
     let mut twice = found[0].clone();
-    twice["modelscope"]["file_size"] = 9_000_000_000u64.into();
+    twice["source"]["file_size"] = 9_000_000_000u64.into();
     let plain = vec!["safetensors".to_string()];
     let fit = dedupd_core::fit::estimate(&twice, &plain, &[common::test_machine()]);
     assert_eq!(fit.need, 2_000_000_000);
@@ -436,7 +441,7 @@ async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
         async move {
             let server = MockServer::start().await;
             answer(&server, "/openapi/v1/models", json!({"data": helper})).await;
-            let there = dedupd_core::modelscope::ModelScope::new(server.uri()).unwrap();
+            let there = ModelScope::new(server.uri()).unwrap();
             let (found, _) = there.search(&SearchQuery::default(), 9).await.unwrap();
             let meta = dedupd_core::hub::model_meta(&found[0]);
             dedupd_core::fit::estimate(&found[0], &meta.formats, &[common::test_machine()]).state

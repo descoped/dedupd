@@ -78,6 +78,13 @@ case "${1:-}" in
   "") ;;
   *) echo "usage: release.sh [--skip-notary | --check]" >&2; exit 2 ;;
 esac
+# The model sources this build does without (DEDUPD_SOURCES, sources.sh). The
+# public release has them all.
+left_out=$(sh "$app_dir/scripts/sources.sh" left-out)
+if [ -n "$left_out" ] && [ "$notarise" = yes ]; then
+  echo "error: DEDUPD_SOURCES leaves a source out, and the release has them all; use just app-package" >&2
+  exit 2
+fi
 repo=descoped/dedupd
 sparkle=$app_dir/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
 
@@ -275,8 +282,14 @@ mkdir -p "$out"
 # publish.sh tags this commit, and refuses when HEAD has moved since.
 echo "$built_from" >"$out/commit"
 cd "$app_dir"
+set --
+if [ -n "$left_out" ]; then
+  # The public feed holds the build with every source, and an update from it
+  # would bring them back: this one does not look for updates.
+  set -- SPARKLE_PUBLIC_KEY=
+fi
 xcodebuild -scheme Dedupd -destination 'generic/platform=macOS' -configuration Release \
-  -derivedDataPath build/DerivedData -archivePath "$archive" -quiet archive
+  -derivedDataPath build/DerivedData -archivePath "$archive" -quiet archive "$@"
 ditto "$archive/Products/Applications/Dedupd.app" "$app"
 built=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 build_number=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")
@@ -284,6 +297,13 @@ inside=$("$app/Contents/Helpers/dedupd" --version | awk '{print $2}')
 [ "$built" = "$version" ] && [ "$build_number" = "$version" ] && [ "$inside" = "$version" ] ||
   fail "the build is not one version: the app says $built (build $build_number), the dedupd inside it $inside, Cargo.toml $version."
 echo "The app, its build number and the dedupd inside it are all $version."
+for source in $left_out; do
+  # Not its name, its addresses nor a word of its client, in any file.
+  if found=$(LC_ALL=C grep -rlai -- "$source" "$app"); then
+    fail "$source was to be left out, and is in: $found"
+  fi
+  echo "Nothing of $source is in the app or the dedupd inside it."
+done
 
 step "Sign the updater's helpers for release"
 # Xcode signs Sparkle.framework when it copies it in, but not the programs
@@ -321,7 +341,7 @@ if [ "$notarise" = yes ]; then
   rm "$out/Dedupd.zip"
   dmg=$out/dedupd-$version.dmg
 else
-  dmg=$out/dedupd-$version-not-notarised.dmg
+  dmg=$out/dedupd-$version${left_out:+-without-$(printf %s "$left_out" | tr '\n' '-')}-not-notarised.dmg
 fi
 
 step "Make the disk image"

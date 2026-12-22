@@ -61,7 +61,7 @@ A Cargo workspace and a SwiftUI app.
 
 | Path | Contents |
 |---|---|
-| `crates/dedupd-core` | The library: the store, the database, the Hugging Face client, downloads and the queue, the three placers, app profiles, the archive disk, maintenance. No HTTP server. |
+| `crates/dedupd-core` | The library: the store, the database, the Hugging Face client, downloads and the queue, the three placers, app profiles, the model sources (`provider`), the archive disk, maintenance. No HTTP server. |
 | `crates/dedupd-server` | The daemon's HTTP side: the Hugging Face Hub API, the Ollama registry API, the control API under `/dedupd/v1`, and the background pass. |
 | `crates/dedupd-api` | The control API's types: what each request sends and each answer holds, shared by the daemon, the command and the client. |
 | `crates/dedupd-client` | A small blocking client for the control API, exported to Swift through UniFFI with the types of `dedupd-api`. |
@@ -126,6 +126,40 @@ gh attestation verify <file> -R descoped/dedupd --signer-workflow descoped/dedup
 The same release can be made on a Mac that holds the certificate, the notary credential and the update key:
 `just app-release` builds and notarises, `just app-publish` tags and makes the GitHub release.
 `just app-package` does everything short of sending it to Apple, for checking.
+
+## Packaging without ModelScope
+
+An organisation that does not allow ModelScope can package the app with Hugging Face as its only model source:
+
+```sh
+just app-package huggingface
+```
+
+This makes `macos-app/build/release/dedupd-<version>-without-modelscope-not-notarised.dmg`. Notarise the image before
+anyone uses it (below): macOS blocks an app that is not notarised on other Macs. The app, the `dedupd`
+command and the daemon in it are compiled without ModelScope's client, addresses and name. The script searches every
+file of the app for the name and fails if it finds one.
+
+- Discover has no Source menu, and `modelscope.cn` is an unknown host in the app, the command and the control API.
+- The app does not check for updates. The public update feed holds the build with every source, so an update from it
+  would add ModelScope. New versions are packaged the same way.
+- Models that another build of dedupd downloaded from ModelScope stay in the library and in the apps. This build
+  cannot download or activate them.
+
+To sign with another team's Developer ID, set `DEVELOPMENT_TEAM` in `macos-app/Local.xcconfig` (copy
+`Local.xcconfig.example`). Notarise the disk image with that team's account:
+
+```sh
+xcrun notarytool submit <disk image> --keychain-profile <profile> --wait
+xcrun stapler staple <disk image>
+```
+
+Signing with another team's certificate has not been tested.
+
+The command alone is built with `cargo build --release -p dedupd --no-default-features`. Each optional source is a
+cargo feature of the same name; `DEDUPD_SOURCES` selects them for the app's build scripts
+(`macos-app/scripts/sources.sh`). To add a source, add its entry to `crates/dedupd-api/src/source.rs`, its client to
+`crates/dedupd-core/src/provider/` and its feature to the five crates.
 
 ## Continuous integration
 

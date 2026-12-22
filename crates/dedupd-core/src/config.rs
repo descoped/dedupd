@@ -4,6 +4,7 @@ use crate::machine::FitLimits;
 use crate::paths::{Archive, Home, PRIMARY_STORE, StoreRoot, default_archive_name};
 use anyhow::{Context, Result};
 use dedupd_api::daemon::Setting;
+use dedupd_api::source::{self, Source};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -29,8 +30,9 @@ pub struct Config {
     pub listen: Option<String>,
     /// Hugging Face endpoint to fetch from.
     pub hf_endpoint: Option<String>,
-    /// ModelScope's address, for a trial against another one.
-    pub modelscope_endpoint: Option<String>,
+    /// The addresses of the other sources by their word (`source::Source`),
+    /// for a trial against another one.
+    pub endpoints: Option<BTreeMap<String, String>>,
     /// App folders, when they are not in the default place.
     pub bionic_models: Option<PathBuf>,
     pub ollama_models: Option<PathBuf>,
@@ -117,9 +119,7 @@ impl Config {
     pub fn load(home: &Home) -> Result<Self> {
         let path = Self::path(home);
         match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                toml::from_str(&text).with_context(|| format!("reading {}", path.display()))
-            }
+            Ok(text) => Self::parse(&text).with_context(|| format!("reading {}", path.display())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
         }
@@ -184,7 +184,7 @@ impl Config {
             .with_context(|| format!("reading {}", path.display()))?;
         change(&mut doc)?;
         let text = doc.to_string();
-        let config: Self = toml::from_str(&text).context("the settings are not valid")?;
+        let config = Self::parse(&text).context("the settings are not valid")?;
         if !is_loopback(config.listen()) {
             anyhow::bail!("{}", not_loopback(config.listen()));
         }
@@ -210,10 +210,19 @@ impl Config {
         self.listen.as_deref().unwrap_or(DEFAULT_LISTEN)
     }
 
-    pub fn modelscope_endpoint(&self) -> &str {
-        self.modelscope_endpoint
-            .as_deref()
-            .unwrap_or(crate::modelscope::DEFAULT_ENDPOINT)
+    /// The address set for a source other than Hugging Face, if any.
+    pub fn endpoint(&self, source: &Source) -> Option<String> {
+        self.endpoints.as_ref()?.get(source.id).cloned()
+    }
+
+    /// Read settings out of a config file's text.
+    fn parse(text: &str) -> Result<Self> {
+        let config: Self = toml::from_str(text)?;
+        for id in config.endpoints.iter().flat_map(BTreeMap::keys) {
+            let known = source::from_id(id).is_some_and(|s| !s.host.is_empty());
+            anyhow::ensure!(known, "[endpoints] names {id}, which is no source to set");
+        }
+        Ok(config)
     }
 
     pub fn hf_endpoint(&self) -> &str {
@@ -822,6 +831,19 @@ mod tests {
                 written.matches("set_env = true").count(),
                 if text.is_empty() { 1 } else { 2 }
             );
+        }
+    }
+
+    #[test]
+    fn an_endpoint_is_for_a_source_this_build_has() {
+        let refused = Config::parse("[endpoints]\nelsewhere = \"http://127.0.0.1:1\"");
+        assert!(format!("{:#}", refused.unwrap_err()).contains("elsewhere"));
+        // Hugging Face has a setting of its own.
+        assert!(Config::parse("[endpoints]\nhuggingface = \"x\"").is_err());
+        for source in source::ALL.iter().filter(|s| !s.host.is_empty()) {
+            let text = format!("[endpoints]\n{} = \"http://127.0.0.1:1\"", source.id);
+            let config = Config::parse(&text).unwrap();
+            assert_eq!(config.endpoint(source).unwrap(), "http://127.0.0.1:1");
         }
     }
 }

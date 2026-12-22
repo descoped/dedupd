@@ -12,6 +12,7 @@ use crate::refusals::Refusals;
 use crate::store::Store;
 use dedupd_api::app::{App, AppInfo, Machine, Taken};
 use dedupd_api::library::{Cost, Decision, DecisionState, Format, VersionState};
+use dedupd_api::source::HUGGING_FACE;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -532,23 +533,43 @@ pub fn decide_for(
         decisions: decisions(&traits, installed)
             .into_iter()
             .map(|d| unless_refused(d, refusals, asked.config))
-            .map(|d| match crate::names::at_modelscope(asked.repo) {
-                Some(_) if d.app == App::Hf => Decision {
+            .map(|d| match not_from_there(asked.repo, d.app) {
+                Some(reason) => Decision {
                     state: DecisionState::No,
                     method: None,
-                    reason: NOT_IN_HF_CACHE.to_string(),
+                    reason,
                     ..d
                 },
-                _ => d,
+                None => d,
             })
             .collect(),
     }
 }
 
-/// Why a model from ModelScope is not put into the Hugging Face cache, which
-/// names a model by its commit at Hugging Face.
-pub const NOT_IN_HF_CACHE: &str =
-    "the Hugging Face cache holds only models from Hugging Face, and this one is from ModelScope";
+/// Why a model is given to `app` by no method because of where it is from,
+/// if so.
+fn not_from_there(repo: &str, app: App) -> Option<String> {
+    let name = dedupd_api::source::of(repo).1;
+    // From Ollama's own library, or kept by a build with another source:
+    // nobody can be asked for its files, so an activation would fail.
+    if !crate::names::is_model_name(name) {
+        return Some("the model is from a source this dedupd does not download from".into());
+    }
+    (app == App::Hf).then(|| not_in_hf_cache(repo)).flatten()
+}
+
+/// Why a model from another source is not put into the Hugging Face cache,
+/// which names a model by its commit at Hugging Face; `None` for one from
+/// there.
+pub fn not_in_hf_cache(repo: &str) -> Option<String> {
+    let source = dedupd_api::source::of(repo).0;
+    (source != &HUGGING_FACE).then(|| {
+        format!(
+            "the Hugging Face cache holds only models from Hugging Face, and this one is from {}",
+            source.title
+        )
+    })
+}
 
 /// Of `apps`, those that run models; the others only keep files.
 pub fn running(apps: &[App]) -> Vec<App> {

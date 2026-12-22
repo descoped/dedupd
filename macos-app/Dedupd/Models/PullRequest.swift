@@ -18,7 +18,7 @@ struct PullRequest: Equatable, Sendable {
 /// What a piece of typed or pasted text says a model is.
 enum ModelAddress: Equatable, Sendable {
     /// A repository, as the library names it: `org/name` on Hugging Face,
-    /// `modelscope.cn/org/name` on ModelScope.
+    /// with the source's host in front on another source.
     case repository(String)
     /// An address at a source dedupd cannot download from yet; the text is
     /// the source's name.
@@ -38,7 +38,8 @@ enum TypedText: Equatable, Sendable {
 /// Reading a model's name or address out of text a person typed or pasted.
 ///
 /// The text is not trusted. The only thing that ever leaves this type is an
-/// `org/name`, with `modelscope.cn/` in front for a model there, made of letters, digits, `-`, `_` and `.`, checked the way
+/// `org/name`, with the source's own host in front for one that is not on
+/// Hugging Face, made of letters, digits, `-`, `_` and `.`, checked the way
 /// Hugging Face checks a repository's name. Nothing else of the text is
 /// used: not its host (it is compared with a fixed list and then dropped),
 /// not the rest of its path, not its query. A text that is anything but a
@@ -62,16 +63,15 @@ enum ModelSpec {
         return plain && isRepository(String(name)) ? String(name) : nil
     }
 
-    /// The hosts whose addresses name a repository on Hugging Face.
-    private static let huggingFaceHosts: Set<String> = [
-        "huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co",
-    ]
-    /// The hosts whose addresses name a repository on ModelScope.
-    private static let modelScopeHosts: Set<String> = [ModelSource.modelScopeHost, "www." + ModelSource.modelScopeHost]
-    /// Hosts of sources that are known and not built yet, with their names.
-    private static let laterHosts: [String: String] = [
-        "modelscope.ai": "ModelScope's international site", "www.modelscope.ai": "ModelScope's international site",
-    ]
+    /// The hosts whose addresses name a repository, with their source.
+    private static let hosts = Dictionary(
+        ModelSource.all.flatMap { source in source.webHosts.map { ($0, source) } }
+    ) { first, _ in first }
+    /// Hosts near a source that dedupd does not download from, with their
+    /// names.
+    private static let unsupportedHosts = Dictionary(
+        ModelSource.all.flatMap(\.unsupported).map { ($0.host, $0.title) }
+    ) { first, _ in first }
     /// What an address on huggingface.co can start with that is not an
     /// organisation: its other kinds of repository and its own pages.
     private static let notOrganisations: Set<String> = [
@@ -99,20 +99,19 @@ enum ModelSpec {
     }
 
     /// Whether the text names a model as the library does: `org/name`, with
-    /// `modelscope.cn/` in front for one from ModelScope. A host's name is
-    /// not an organisation: `hf.co/org` is half an address, not a model.
+    /// the source's host in front for one from another source. A host's name
+    /// is not an organisation: `hf.co/org` is half an address, not a model.
     static func isRepository(_ text: String) -> Bool {
         let parts = ModelSource.name(text).split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, parts.allSatisfy({ isNamePart($0) }) else {
             return false
         }
         let first = parts[0].lowercased()
-        return !notOrganisations.contains(first) && !huggingFaceHosts.contains(first)
-            && !modelScopeHosts.contains(first) && laterHosts[first] == nil
+        return !notOrganisations.contains(first) && hosts[first] == nil && unsupportedHosts[first] == nil
     }
 
     /// What the text names: a repository, by `org/name` or by its address on
-    /// huggingface.co; an address at a source that is not built yet; or
+    /// a source; an address on a host that is not supported; or
     /// nothing (words to search for, or something that is not to be used).
     static func address(in text: String) -> ModelAddress? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -143,11 +142,10 @@ enum ModelSpec {
         else {
             return nil
         }
-        if let source = laterHosts[host] {
-            return .unsupported(source)
+        if let site = unsupportedHosts[host] {
+            return .unsupported(site)
         }
-        let fromModelScope = modelScopeHosts.contains(host)
-        guard fromModelScope || huggingFaceHosts.contains(host) else {
+        guard let source = hosts[host] else {
             return nil
         }
         // The first two parts of the path, as they are written: nothing
@@ -156,11 +154,12 @@ enum ModelSpec {
         // first two parts say, so such an address is not read.
         let path = parts.percentEncodedPath
         let all = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
-        // A model's page on ModelScope is under `/models`.
-        guard !fromModelScope || all.first == "models" else {
+        // A source may have its models' pages under a part of their own.
+        let under = source.modelsUnder
+        guard under.isEmpty || all.first.map(String.init) == under else {
             return nil
         }
-        let names = all.dropFirst(fromModelScope ? 1 : 0).prefix(2)
+        let names = all.dropFirst(under.isEmpty ? 0 : 1).prefix(2)
         guard path.hasPrefix("/"), !path.contains("%"), names.count == 2,
               !all.contains(where: { $0 == "." || $0 == ".." })
         else {
@@ -170,7 +169,7 @@ enum ModelSpec {
         guard isRepository(repo) else {
             return nil
         }
-        return .repository(fromModelScope ? "\(ModelSource.modelScopeHost)/\(repo)" : repo)
+        return .repository(source.named(repo))
     }
 
     /// The longest text that is searched for, in characters as a person
@@ -190,7 +189,8 @@ enum ModelSpec {
             return .model(repo)
         case let .unsupported(source):
             return .refused(
-                "\(source) is not supported. dedupd downloads from Hugging Face and modelscope.cn: "
+                "\(source) is not supported. dedupd downloads from "
+                    + ModelSource.each("and") { $0.host.isEmpty ? $0.title : $0.host } + ": "
                     + "paste a model's address there, or its name on Hugging Face as org/name."
             )
         case nil:
@@ -201,7 +201,7 @@ enum ModelSpec {
         }
         if text.contains("/") || text.contains("\\") {
             return .refused(
-                "That is not a model's name or an address on huggingface.co or modelscope.cn. "
+                "That is not a model's name or an address on \(ModelSource.each("or") { $0.webHosts[0] }). "
                     + "Paste an address like https://huggingface.co/org/name, or the name as org/name."
             )
         }
