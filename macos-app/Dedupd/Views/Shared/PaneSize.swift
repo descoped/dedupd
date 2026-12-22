@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// The sizes every screen of the main window has in common.
-///
-/// A split view's column takes its smallest width from what is in it. When
-/// that changed from one screen to the next, or while a screen settled, the
-/// window kept laying itself out again, and in a narrow window AppKit gave up
-/// with an exception ("more Update Constraints in Window passes than there
-/// are views"). So the smallest sizes are fixed here, whatever is shown.
+/// The sizes every screen of the main window has in common, and how the
+/// width beside the sidebar is shared between a screen and its inspector.
 enum PaneSize {
     /// The window: narrower than the smallest screen a Mac offers (1024
     /// points), and room for the sidebar, a screen and the inspector.
     static let window = CGSize(width: 960, height: 540)
-    static let content = CGSize(width: 400, height: 300)
-    static let inspector: ClosedRange<CGFloat> = 320 ... 560
-    static let inspectorIdeal: CGFloat = 390
+    static let content = CGSize(width: 380, height: 300)
+    static let inspector: ClosedRange<CGFloat> = 300 ... 560
+    static let inspectorStandard: CGFloat = 390
+
+    /// How wide the inspector is drawn: as wide as the owner made it, as far
+    /// as the screen beside it keeps its smallest width.
+    static func inspectorWidth(wanted: CGFloat, available: CGFloat) -> CGFloat {
+        let most = min(inspector.upperBound, available - content.width)
+        return max(inspector.lowerBound, min(wanted, most))
+    }
 }
 
 extension View {
@@ -25,10 +27,76 @@ extension View {
         )
     }
 
-    /// The inspector's column, as wide on every screen.
-    func paneInspector() -> some View {
-        inspectorColumnWidth(
-            min: PaneSize.inspector.lowerBound, ideal: PaneSize.inspectorIdeal, max: PaneSize.inspector.upperBound
-        )
+    /// The details of what is selected, on the right of a screen.
+    ///
+    /// Not SwiftUI's own `inspector`: beside a sidebar in a window narrower
+    /// than about 1200 points it lays the window out again and again until
+    /// AppKit ends the app ("more Update Constraints in Window passes than
+    /// there are views"; seen on macOS 27.0.1, with empty views too). Before
+    /// going back to it, run `uitest.yml` with `small_screen`.
+    func paneInspector(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        PaneWithInspector(isPresented: isPresented, pane: self, inspector: content)
+    }
+}
+
+private struct PaneWithInspector<Pane: View, Inspector: View>: View {
+    @Binding var isPresented: Bool
+    let pane: Pane
+    @ViewBuilder let inspector: () -> Inspector
+
+    @Environment(AppSettings.self) private var settings
+    @State private var available: CGFloat = 1240
+    /// How wide the inspector was when the drag began.
+    @State private var dragStart: CGFloat?
+
+    private var width: CGFloat {
+        PaneSize.inspectorWidth(wanted: settings.inspectorWidth, available: available)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            pane
+            if isPresented {
+                Divider()
+                    .overlay { handle }
+                    // Above the inspector, so the whole handle can be taken.
+                    .zIndex(1)
+                inspector()
+                    .frame(width: width)
+                    .frame(maxHeight: .infinity)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Inspector")
+            }
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { available = $0 }
+    }
+
+    /// Takes the line between the two: drag to resize, double-click for the
+    /// standard width.
+    private var handle: some View {
+        Color.clear
+            .frame(width: 9)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = dragStart ?? width
+                        dragStart = start
+                        settings.inspectorWidth = PaneSize.inspectorWidth(
+                            wanted: start - drag.translation.width, available: available
+                        )
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
+            .onTapGesture(count: 2) { settings.inspectorWidth = PaneSize.inspectorStandard }
+            .accessibilityElement()
+            .accessibilityLabel("Inspector width")
+            .accessibilityValue("\(Int(width)) points")
+            .accessibilityAdjustableAction { direction in
+                let step: CGFloat = direction == .increment ? 20 : -20
+                settings.inspectorWidth = PaneSize.inspectorWidth(wanted: width + step, available: available)
+            }
+            .accessibilityIdentifier("inspector-width")
     }
 }

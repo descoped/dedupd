@@ -48,9 +48,8 @@ struct DiscoverView: View {
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 DiscoverInspector()
-                    .paneInspector()
             }
             .task(id: daemon.isRunning) {
                 if daemon.isRunning, !discover.hasSearched {

@@ -16,6 +16,7 @@ final class AppSettings {
         static let notifications = "notifications"
         static let launched = "hasLaunchedBefore"
         static let activitySeen = "activitySeen"
+        static let inspectorWidth = "inspectorWidth"
     }
 
     /// Where the daemon listens unless the user chose another address.
@@ -38,6 +39,11 @@ final class AppSettings {
     /// How much room a row of the tables takes.
     var density: RowDensity {
         didSet { defaults.set(density.rawValue, forKey: Key.density) }
+    }
+
+    /// How wide the owner made the inspector, on every screen.
+    var inspectorWidth: Double {
+        didSet { defaults.set(inspectorWidth, forKey: Key.inspectorWidth) }
     }
 
     /// The lists of models show only what runs on this Mac.
@@ -109,6 +115,7 @@ final class AppSettings {
             customAddress = defaults.string(forKey: Key.address) ?? ""
         }
         density = RowDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .compact
+        inspectorWidth = defaults.object(forKey: Key.inspectorWidth) as? Double ?? PaneSize.inspectorStandard
         onlyRunnable = defaults.bool(forKey: Key.onlyRunnable)
         let colors = defaults.dictionary(forKey: Key.rowColors) as? [String: String] ?? [:]
         let strength = defaults.object(forKey: Key.rowStrength) as? Double ?? RowColors.standardStrength

@@ -28,9 +28,8 @@ struct FavoritesView: View {
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 DiscoverInspector()
-                    .paneInspector()
             }
             // Which favorites are on this Mac, for their menus.
             .task(id: daemon.revision) {

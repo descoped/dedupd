@@ -449,3 +449,20 @@ struct PaneSubtitleTests {
         #expect(lines.allSatisfy { !$0.isEmpty && $0.count <= 72 && !$0.hasSuffix(".") })
     }
 }
+
+@Suite("How a screen and its inspector share the width")
+struct PaneSizeTests {
+    @Test("The inspector keeps its limits and leaves the screen its smallest width")
+    func inspectorWidth() {
+        #expect(PaneSize.inspectorWidth(wanted: 390, available: 1240) == 390)
+        #expect(PaneSize.inspectorWidth(wanted: 900, available: 1240) == 560)
+        #expect(PaneSize.inspectorWidth(wanted: 100, available: 1240) == 300)
+        #expect(PaneSize.inspectorWidth(wanted: 560, available: 760) == 380)
+        #expect(PaneSize.inspectorWidth(wanted: 390, available: 600) == 300)
+    }
+
+    @Test("The smallest window has room for the sidebar, a screen and the inspector")
+    func smallestWindow() {
+        #expect(PaneSize.window.width >= 260 + PaneSize.content.width + PaneSize.inspector.lowerBound)
+    }
+}

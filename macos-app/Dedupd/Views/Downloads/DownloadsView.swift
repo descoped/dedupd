@@ -38,9 +38,8 @@ struct DownloadsView: View {
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 DownloadInspector(job: daemon.downloadJobs.first { $0.id == selection })
-                    .paneInspector()
             }
     }
 

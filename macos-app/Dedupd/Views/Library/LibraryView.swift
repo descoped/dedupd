@@ -36,9 +36,8 @@ struct LibraryView: View {
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 LibraryInspector()
-                    .paneInspector()
             }
             .sheet(isPresented: showsRemoval) {
                 if let plan = library.removal {
