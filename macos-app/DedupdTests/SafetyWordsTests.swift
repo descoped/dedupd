@@ -62,5 +62,9 @@ struct SafetyWordsTests {
         let unsafe = Finding(level: .forbidden, kind: .hubUnsafe, file: "m.gguf", amount: 0, name: "")
         #expect(unsafe.words == "Hugging Face's own scan lists m.gguf as unsafe.")
         #expect(unsafe.isForbidden)
+        let failed = Finding(level: .caution, kind: .scanFailed, file: "m.bin", amount: 0, name: "")
+        #expect(failed.words == "m.bin was not scanned: the virus scanner gave no answer.")
+        let skipped = Finding(level: .caution, kind: .scanSkipped, file: "m.bin", amount: 0, name: "")
+        #expect(skipped.words.contains("was not scanned in full"))
     }
 }

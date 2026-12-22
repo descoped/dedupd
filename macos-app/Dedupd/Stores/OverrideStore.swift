@@ -161,7 +161,7 @@ func consentMessage(_ error: any Error) -> String {
             + "to enroll this app's key."
     }
     if case ConsentProblem.changed = error {
-        return "The download has changed since you opened this, so nothing was agreed to. Close this and look at it again."
+        return "This has changed since you opened this, so nothing was agreed to. Close this and look at it again."
     }
     return describe(error)
 }

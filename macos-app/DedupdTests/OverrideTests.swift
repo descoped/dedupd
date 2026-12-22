@@ -134,4 +134,27 @@ struct OverrideTests {
         repo.repo = "example/Other"
         #expect(!job.isWhat(repo))
     }
+
+    @Test("What changed while the sheets were open is told, and nothing is signed")
+    func changedMeanwhile() async throws {
+        let daemon = await startedDaemon(.refusedDownload)
+        let client = try #require(daemon.client as? FixtureDaemonClient)
+        let store = OverrideStore(daemon: daemon, signer: FixtureSigner())
+        store.begin(try #require(daemon.jobs.first))
+        #expect(await eventually { await store.flow?.stage == .review })
+        store.goToName()
+        await client.moveJobs(to: String(repeating: "b", count: 40))
+        await store.confirm()
+        #expect(store.flow?.stage == .failed(consentMessage(ConsentProblem.changed)))
+        #expect(daemon.jobs.first?.overridden == false)
+        #expect(consentMessage(ConsentProblem.changed).hasPrefix("This has changed since you opened this"))
+    }
+
+    @Test("The button's help says what it does")
+    func help() {
+        var job = FixtureData.refusedDownload
+        #expect(job.anywayHelp.hasPrefix("Download anyway: agree, with your login password"))
+        job.asked = .activation
+        #expect(job.anywayHelp.hasPrefix("Activate anyway:"))
+    }
 }

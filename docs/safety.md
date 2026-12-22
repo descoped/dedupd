@@ -160,7 +160,7 @@ manually, remove its entry from `scans.json`.
 |---|---|
 | `virus_scanner = "off"` | Disables scanning |
 | `clamav_dir` | The folder that contains `clamd` and `freshclam` |
-| `clamd_socket` | The socket of a `clamd` you run yourself. dedupd does not start, stop or update it |
+| `clamd_socket` | The socket of a `clamd` you run yourself. dedupd does not start, stop or update it, or change its settings. Set `AlertExceedsMax yes` in its configuration: without it, `clamd` answers "OK" for a file it read only in part (by default, one larger than 100 MB), and dedupd counts the file as scanned |
 
 ### Tested configuration
 
