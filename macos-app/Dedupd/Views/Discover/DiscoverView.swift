@@ -63,7 +63,7 @@ struct DiscoverView: View {
             .task(id: LocalKey(revision: daemon.revision, downloading: daemon.activeJobs.map(\.repo))) {
                 await discover.refreshLocal()
             }
-            .onChange(of: [discover.source.title, discover.format, discover.task, discover.sort.title(at: .huggingFace)]) {
+            .onChange(of: [discover.source.title, discover.format, discover.task, "\(discover.sort)"]) {
                 Task { await discover.search() }
             }
             .onChange(of: discover.text) { _, text in

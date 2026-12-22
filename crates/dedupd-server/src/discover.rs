@@ -21,6 +21,7 @@ use dedupd_core::fit;
 use dedupd_core::hub::{HubError, TreeEntry, model_meta, next_link};
 use dedupd_core::kind::Kind;
 use dedupd_core::library;
+use dedupd_core::modelscope::page_of;
 use dedupd_core::profile::Installed;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -151,7 +152,7 @@ async fn search_modelscope(server: &Server, call: &Call) -> Result<Found, HubErr
         task: param("task"),
         license: param("license"),
         author: param("author"),
-        sort: SearchSort::from_word(&param("sort")).unwrap_or(SearchSort::Trending),
+        sort: SearchSort::from_word(&param("sort")).unwrap_or_default(),
         cursor: call.param("cursor"),
     };
     let size = param("limit").parse().unwrap_or(PAGE);
@@ -188,6 +189,16 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
             None => return error(StatusCode::BAD_REQUEST, "that source is not known"),
         },
     };
+    if source == ModelSource::ModelScope {
+        let cursor = call.param("cursor").unwrap_or_default();
+        let size = call.param("limit").and_then(|n| n.parse().ok());
+        if page_of(&cursor, size.unwrap_or(PAGE)).is_none() {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "that page is not one of the search's",
+            );
+        }
+    }
     // The answer is kept by what was asked, and of whom.
     let asked = search_query(call);
     let query = format!("{} {asked}", source.word());

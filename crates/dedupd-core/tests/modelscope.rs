@@ -421,6 +421,13 @@ async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
     let fit = dedupd_core::fit::estimate(&found[0], &meta.formats, &[common::test_machine()]);
     assert_eq!((fit.state, fit.need), (FitState::Fits, 3_000_000_000));
 
+    // The weights in two formats are counted once.
+    let mut twice = found[0].clone();
+    twice["modelscope"]["file_size"] = 9_000_000_000u64.into();
+    let plain = vec!["safetensors".to_string()];
+    let fit = dedupd_core::fit::estimate(&twice, &plain, &[common::test_machine()]);
+    assert_eq!(fit.need, 2_000_000_000);
+
     // A count of a helper file, as ModelScope gives for some, says nothing.
     let judged = |params: u64| {
         let helper = json!({"total_count": 1, "models": [

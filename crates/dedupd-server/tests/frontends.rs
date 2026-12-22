@@ -3312,6 +3312,8 @@ async fn discover_searches_the_source_it_is_asked_for() {
         assert_eq!(found["models"][0]["archived"], false);
         assert_eq!(found["next"], "2");
     }
-    let (status, _) = control(&fx, "GET", "hub/search?source=elsewhere&q=there", None).await;
-    assert_eq!(status, 400);
+    for bad in ["source=elsewhere&q=there", "source=modelscope&cursor=zz"] {
+        let (status, _) = control(&fx, "GET", &format!("hub/search?{bad}"), None).await;
+        assert_eq!(status, 400, "{bad}");
+    }
 }

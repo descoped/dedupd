@@ -132,14 +132,8 @@ impl ModelScope {
         page_size: usize,
     ) -> Result<(Vec<Value>, Option<String>), HubError> {
         let size = page_size.clamp(1, MAX_PAGE);
-        let page = match query.cursor.as_deref() {
-            None | Some("") => 1,
-            Some(cursor) => cursor
-                .parse::<usize>()
-                .ok()
-                .filter(|page| (1..=MAX_LISTED / size).contains(page))
-                .ok_or_else(|| malformed("page", format!("{cursor:?}")))?,
-        };
+        let cursor = query.cursor.as_deref().unwrap_or_default();
+        let page = page_of(cursor, size).ok_or_else(|| malformed("page", format!("{cursor:?}")))?;
         let mut path = format!("/openapi/v1/models?page_size={size}&page_number={page}");
         let sort = match query.sort {
             SearchSort::Downloads => "downloads",
@@ -247,6 +241,17 @@ const BYTES_PER_PARAMETER: u64 = 40;
 const MAX_PAGE: usize = 50;
 /// The most it lists of one search, over all its pages.
 const MAX_LISTED: usize = 3000;
+
+/// The page a search's cursor names, 1 for an empty one. `None` when it is
+/// no page ModelScope would list with `page_size` models on each.
+pub fn page_of(cursor: &str, page_size: usize) -> Option<usize> {
+    if cursor.is_empty() {
+        return Some(1);
+    }
+    let last = MAX_LISTED / page_size.clamp(1, MAX_PAGE);
+    let page = cursor.parse::<usize>().ok()?;
+    (1..=last).contains(&page).then_some(page)
+}
 
 /// One model of a search answer, as the Hub describes one. Its formats are
 /// the ones ModelScope says it has; its files are not known yet.
