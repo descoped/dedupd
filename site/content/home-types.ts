@@ -1,13 +1,18 @@
-// The words of the landing page. Four sections, each a thing dedupd does for
-// the reader; components/landing.tsx decides how they look.
+// The words of the home page. Four sections, each a thing dedupd does for the
+// reader; components/landing.tsx decides how they look.
 
 export interface Step {
   heading: string
   text: string
 }
 
+export interface PageLink {
+  label: string
+  href: string
+}
+
 export interface Home {
-  hero: { title: string; lead: string; primary: string; secondary: string; note: string }
+  hero: { title: string[]; lead: string; primary: string; secondary: PageLink; note: string }
   save: {
     heading: string
     paragraphs: string[]
@@ -19,8 +24,8 @@ export interface Home {
     paragraphs: string[]
     checks: { title: string; text: string }[]
     caption: string
-    link: { label: string; href: string }
+    link: PageLink
   }
-  fit: { heading: string; paragraphs: string[] }
-  keep: { heading: string; paragraphs: string[] }
+  fit: { heading: string; paragraphs: string[]; link: PageLink }
+  keep: { heading: string; paragraphs: string[]; link: PageLink }
 }

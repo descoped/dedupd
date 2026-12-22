@@ -1,61 +1,61 @@
 import type { Home } from './home-types'
 
-// The landing page's words. Every statement was checked against the code;
+// The home page's words. Every statement was checked against the code;
 // change one only after checking it again.
 export const home: Home = {
   hero: {
-    title: 'Shared model storage for local AI on macOS',
-    lead: 'dedupd downloads each model from Hugging Face once and places it in Ollama, LM Studio and the Hugging Face cache as APFS clones. The apps share one set of weights on disk.',
+    title: ['Download a model once.', 'Use it in Ollama, LM Studio and MLX.'],
+    lead: 'dedupd is a Mac app that stores each model one time and shares it with all your AI apps. You get your disk space back, and your apps work as before.',
     primary: 'Download for macOS',
-    secondary: 'How it works',
-    note: 'Free and open source. Requires macOS 26 on Apple silicon.',
+    secondary: { label: 'Read the guide', href: '/guide/' },
+    note: 'Free and open source. macOS 26 or later on Apple silicon.',
   },
   save: {
-    heading: 'Deduplicated storage with APFS clones',
+    heading: 'One 16 GB model, three apps, 16 GB on disk',
     paragraphs: [
-      'Ollama, LM Studio and the Hugging Face cache each store models in their own directory. dedupd keeps every file once in a content-addressed store and creates a clone in each app’s directory. A clone is a regular file that shares its data blocks with the original.',
+      'Ollama, LM Studio and MLX each keep their own copy of a model. dedupd keeps one copy and gives every app a clone, a macOS file that takes no extra space.',
+      'It also finds the models you already have and frees the space their duplicates take.',
     ],
     steps: [
-      { heading: 'Select a model', text: 'Search Hugging Face in the app, or paste a repository name or URL.' },
-      {
-        heading: 'Download and verify',
-        text: 'dedupd downloads each file once and verifies its checksum. Models already on the Mac are adopted into the store.',
-      },
-      { heading: 'Activate in apps', text: 'dedupd creates the files each app expects. The apps need no configuration.' },
+      { heading: 'Find a model', text: 'Search Hugging Face in the app, or paste a link.' },
+      { heading: 'Tick your apps', text: 'dedupd downloads the model once and adds it to each app.' },
+      { heading: 'Run it', text: 'The model is there the next time you open Ollama or LM Studio.' },
     ],
     example: {
       gb: 16,
-      apps: ['Ollama', 'LM Studio', 'HF cache'],
-      caption: 'Example: a 16 GB model used by three apps takes 48 GB as separate copies and 16 GB as clones.',
+      apps: ['Ollama', 'LM Studio', 'MLX'],
+      caption: 'The same 16 GB model in three apps. Clones are a feature of APFS, the file system on every Mac.',
     },
   },
   security: {
-    heading: 'Safety checks before and after download',
+    heading: 'Every download is checked before your apps get it',
     paragraphs: [
-      'Before downloading weights, dedupd inspects file names, GGUF and safetensors headers and chat templates, and reads Hugging Face’s scan status. After download, ClamAV scans scripts, pickle files, archives and executables if you have configured it.',
-      'A forbidden finding, such as an executable or data appended after the tensors, stops the job and blocks the model from every app. An override requires your login password in the macOS app. A check without findings does not prove that a model is safe.',
+      'Some model files can run code on your Mac. dedupd looks for executables, hidden data, malicious chat templates and files Hugging Face has flagged. Add ClamAV, and it scans for known malware too.',
+      'If it finds something serious, the model stays out of your apps until you decide. No scanner can promise that a model is safe, so dedupd shows you exactly what it checked.',
     ],
     checks: [
-      { title: 'Pre-download inspection', text: 'File names, headers, chat templates and Hugging Face’s scan status' },
-      { title: 'Download', text: 'Checksum verification of every file' },
-      { title: 'Post-download inspection', text: 'Stored files are inspected again, with a ClamAV scan if configured' },
-      { title: 'Activation', text: 'Clones are created in the selected apps' },
+      { title: 'Before the download', text: 'File names, GGUF and safetensors headers, chat templates and Hugging Face’s scan' },
+      { title: 'Download', text: 'Every file must match its published checksum' },
+      { title: 'After the download', text: 'The stored files are checked again, and scanned if you use ClamAV' },
+      { title: 'Ready in your apps', text: 'Only if nothing serious was found' },
     ],
-    caption: 'A forbidden finding at either inspection stops the job before activation.',
-    link: { label: 'Safety checks and their limits', href: '/safety/' },
+    caption: 'You can override a stop in the app, with your login password.',
+    link: { label: 'See what is checked', href: '/safety/' },
   },
   fit: {
-    heading: 'Memory fit for each model',
+    heading: 'Know what fits your GPU memory before you download',
     paragraphs: [
-      'dedupd compares the size of a model’s weights with the memory macOS makes available to the GPU. Each model is rated as fitting, tight or too large, with the apps that support its format and type.',
-      'The rating is an estimate from file sizes and model metadata. dedupd does not load the model.',
+      'Search results show whether a model fits your Mac, is tight or is too large, and which of your apps can run it. For GGUF models, dedupd recommends the quantization to pick.',
+      'The answer is an estimate based on the size of the weights and the memory macOS gives the GPU.',
     ],
+    link: { label: 'See supported apps and formats', href: '/compatibility/' },
   },
   keep: {
-    heading: 'Local retention and archives',
+    heading: 'Your models stay available when Hugging Face is down',
     paragraphs: [
-      'Downloaded models stay in the store until you remove them. When Hugging Face is unreachable or a public model has been removed, the local Hub and Ollama registry endpoints serve the stored copy. Models can be archived to another disk and restored later.',
-      'Commands that remove files list them first and require confirmation. Activation does not overwrite model files an app already has. Duplicate copies are replaced only by clones with identical content.',
+      'Models get removed, and sites go offline. What you have downloaded stays on your Mac, and you can add it to another app without downloading it again.',
+      'Short on space? Move a model to an external disk and bring it back when you need it. dedupd never deletes a model by itself.',
     ],
+    link: { label: 'How to archive a model', href: '/guide/#archive-to-another-disk' },
   },
 }

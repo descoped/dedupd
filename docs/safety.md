@@ -1,8 +1,6 @@
 ---
 title: "Safety"
 description: "The safety checks dedupd runs on a model before and after download, how findings are handled, the optional ClamAV scan, and the limits of the checks."
-group: Guide
-order: 5
 ---
 
 # Safety

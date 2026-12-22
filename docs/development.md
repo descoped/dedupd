@@ -1,8 +1,6 @@
 ---
 title: "Development"
 description: "Building and testing dedupd: requirements, commands and code layout."
-group: Project
-order: 6
 ---
 
 # Development
@@ -132,9 +130,8 @@ The same release can be made on a Mac that holds the certificate, the notary cre
 on the developer's Mac, because its debug build is signed with a development certificate. Releases are built by
 `release.yml` (above).
 
-## Documentation site
+## Website
 
-The pages in `docs/` are also the documentation site, built by `site/` with krantho's static mode and published to
-GitHub Pages by `.github/workflows/pages.yml` when `docs/` or `site/` changes on `main`. Each page starts with
-frontmatter (`title`, `description`, `group`, `order`) and links to other pages by their file name, as GitHub
-does. `site/README.md` describes how to write a page and how to build the site locally.
+[dedupd.com](https://dedupd.com) is built from `site/` and published to GitHub Pages by `.github/workflows/pages.yml`.
+Its pages are in `site/content`, written for the users of the app. The files in `docs/` are the technical reference and
+are read on GitHub; the site links to them. `site/README.md` describes how to write a page and build the site.

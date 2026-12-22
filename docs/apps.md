@@ -1,8 +1,6 @@
 ---
 title: "Apps and formats"
 description: "Compatibility of apps and model formats in dedupd: the placement method, the additional disk space and the known limitations."
-group: Guide
-order: 4
 ---
 
 # Apps and formats

@@ -2,26 +2,27 @@ import { join } from 'node:path'
 import { defineCollection, defineDocumentArchetype } from '@krantho/schema'
 import { z } from 'zod'
 
-// One page per markdown file in the repository's docs/ folder, the same files
-// GitHub shows. README.md is the home page, as it is the folder's page on
-// GitHub, and every other file is served at /<file name>/. The path ends in a
-// slash: each page is a folder in the static output.
-const docs = defineCollection({
-  name: 'docs',
+// The site's pages: one markdown file each in content/pages, served at
+// /<file name>/. home.md holds the home page's title and description only; its
+// words are in content/home.ts. The technical reference in ../docs is read on
+// GitHub and is not part of the site.
+const pages = defineCollection({
+  name: 'pages',
   source: 'filesystem',
-  directory: join(process.cwd(), '..', 'docs'),
-  indexFile: 'README.md',
+  directory: join(process.cwd(), 'content', 'pages'),
+  indexFile: 'home.md',
   path: '/:slug/',
   archetype: defineDocumentArchetype({
-    id: 'site/docs',
-    label: 'Docs',
+    id: 'site/pages',
+    label: 'Pages',
     fields: z.object({
-      title: z.string(),
-      description: z.string(),
-      group: z.string().describe('The sidebar group the page is listed under').optional(),
-      order: z.number().describe("The page's place in its group").optional(),
+      title: z.string().describe('The name in the menu and the browser tab'),
+      description: z.string().describe('For search engines and llms.txt'),
+      headline: z.string().describe('The heading at the top of the page'),
+      lead: z.string().describe('The paragraph under it'),
+      order: z.number().describe('The place in the menu'),
     }),
   }),
 })
 
-export const collections = { docs }
+export const collections = { pages }

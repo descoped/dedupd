@@ -1,8 +1,6 @@
 ---
 title: "The command line"
 description: "Reference for the dedupd command: every command, its options and the settings in config.toml."
-group: Guide
-order: 3
 ---
 
 # The command line

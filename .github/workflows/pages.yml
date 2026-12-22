@@ -1,15 +1,14 @@
-name: Documentation site
+name: Website
 
-# Builds the documentation site (site/, a krantho static site whose pages are
-# the markdown files in docs/) and publishes it to GitHub Pages when either
-# changes on main, and when a release is published, so the home page's
-# download button leads to the new disk image. Pages is set to publish from
-# GitHub Actions.
+# Builds the product site (site/, a krantho static site) and publishes it to
+# GitHub Pages when it or the pictures it uses change on main, and when a
+# release is published, so the download buttons lead to the new disk image.
+# Pages is set to publish from GitHub Actions.
 on:
   push:
     branches: [main]
     paths:
-      - 'docs/**'
+      - 'docs/images/**'
       - 'site/**'
       - '.github/workflows/pages.yml'
   release:
