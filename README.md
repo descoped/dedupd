@@ -4,7 +4,7 @@
 
 Download a model once and use it in Ollama, LM Studio and MLX. See [dedupd.com](https://dedupd.com) for the guide.
 
-![The Library screen of the dedupd app: five models, the apps each one is in, and one model in full](docs/images/library.png)
+![The Library screen of the dedupd app: four models, one of them opened to its two editions, the apps each is in, and one edition in full](docs/images/library.png)
 
 Ollama, Bionic and LM Studio, the MLX tools, llama.cpp and `huggingface_hub` clients each keep their own copy of a
 model in their own folder. A model used by several apps is therefore stored several times.
@@ -43,7 +43,7 @@ with a command line and a macOS app.
 
 | | |
 |---|---|
-| Version | 0.7.2 |
+| Version | 0.8.1 |
 | Platform | macOS 26 on Apple silicon |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
 | Model source | Hugging Face |

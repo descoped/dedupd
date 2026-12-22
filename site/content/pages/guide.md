@@ -32,6 +32,14 @@ The Storage screen shows the disk space saved. Use `df` to verify it. Finder and
 
 ![The Storage screen: the disk, the space saved by sharing, and where the files are](images/storage.png)
 
+## Compare the editions of a model
+
+The Library lists one row for each model. Open the row to see its GGUF, MLX and other editions. Each edition is a separate download with its own weights, so two editions use the disk space of both.
+
+Select the model to see which fully downloaded edition all your apps for it can run, and how much disk space you free by deleting the others. dedupd deletes an edition only after you confirm the list of files.
+
+Repositories on Hugging Face that do not name their base model keep a row of their own.
+
 ## Archive to another disk
 
 1. Add the disk under Archives on the Storage screen.
@@ -71,6 +79,9 @@ dedupd pull bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M --for ollama,bionic
 
 # Add the stored model to the Hugging Face cache
 dedupd activate bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M --for hf
+
+# List stored models with their editions
+dedupd models
 
 # Show stored models and disk use
 dedupd status

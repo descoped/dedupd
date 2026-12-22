@@ -6,6 +6,18 @@ lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
+## GGUF and MLX editions grouped by model
+
+*v0.8.1, December 22, 2026*
+
+The Library and Discover show one row for each model. The row opens to its GGUF, MLX and other editions, each with its size and the apps that have it.
+
+- Names the fully downloaded edition that every app using the model can run, and the disk space that deleting the others frees
+- GGUF downloads include the settings Ollama needs, so a stored model can be activated in Ollama while Hugging Face is offline
+- `dedupd models`: the stored models and their editions in Terminal
+- Arrow keys open and close a row
+- One running copy of the app: opening a second copy shows the window of the first
+
 ## Window fits every Mac screen
 
 *v0.7.2, December 22, 2026*
@@ -109,7 +121,6 @@ One content-addressed store with APFS clones for Ollama, LM Studio, Bionic and t
 
 No release dates are set. Details are in the [roadmap](https://github.com/descoped/dedupd/blob/main/docs/roadmap.md).
 
-- Catalogue that groups the GGUF, MLX and other editions of a model
 - ModelScope as a second source
 - Linux with NVIDIA GPUs, command line only
 - More apps
