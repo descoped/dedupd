@@ -61,14 +61,22 @@ final class SingleInstance {
             .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
-    /// Have the app that runs show its window. This one was just opened, so
-    /// it is the one macOS lets give the front to another.
+    /// Have the app that runs show its window, in front.
+    ///
+    /// The notification opens the window. macOS does not let an app that was
+    /// not clicked put itself in front, and this one ends too early to be
+    /// asked, so the system's own `open` brings the running copy forward, as
+    /// a double click on it would.
     func handOver() {
-        if let running = holder.flatMap(NSRunningApplication.init(processIdentifier:)) {
-            NSApplication.shared.yieldActivation(to: running)
-        }
         DistributedNotificationCenter.default().postNotificationName(
             Self.showWindow, object: nil, userInfo: nil, deliverImmediately: true
         )
+        guard let copy = holder.flatMap(NSRunningApplication.init(processIdentifier:))?.bundleURL else {
+            return
+        }
+        let opener = Process()
+        opener.executableURL = URL(filePath: "/usr/bin/open")
+        opener.arguments = [copy.path]
+        try? opener.run()
     }
 }

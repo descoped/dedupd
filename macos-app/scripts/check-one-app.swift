@@ -65,11 +65,21 @@ run("/usr/bin/open", "-a", "TextEdit")
 _ = wait(10) { front() == "com.apple.TextEdit" }
 print("before: app \(first), windows \(windows(of: first)), in front \(front())")
 
-run("/usr/bin/open", "-n", app)
-let shown = wait(15) { windows(of: first) > 0 && front() == bundle }
-_ = wait(2) { false }
-print("after: apps \(running()), windows of the first \(windows(of: first)), in front \(front())")
-guard running() == [first] else { fail("the second app did not leave it to the first") }
-guard shown else { fail("the first app's window is not in front") }
+// Another copy, as a build in another folder is; then the same one again.
+let folder = FileManager.default.temporaryDirectory.appending(path: "second-\(getpid())")
+let copy = folder.appending(path: "Dedupd.app").path
+do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { fail("\(error)") }
+guard run("/usr/bin/ditto", app, copy) == 0 else { fail("the app could not be copied") }
+for second in [copy, app] {
+    run("/usr/bin/open", "-a", "TextEdit")
+    _ = wait(10) { front() == "com.apple.TextEdit" }
+    run("/usr/bin/open", "-n", second)
+    let shown = wait(15) { windows(of: first) > 0 && front() == bundle }
+    _ = wait(2) { false }
+    print("after \(second == copy ? "another copy" : "the same copy"): apps \(running()), "
+        + "windows of the first \(windows(of: first)), in front \(front())")
+    guard running() == [first] else { fail("the second app did not leave it to the first") }
+    guard shown else { fail("the first app's window is not in front") }
+}
 run("/usr/bin/pkill", "-x", "Dedupd")
 print("One app runs, and opening another shows its window.")
