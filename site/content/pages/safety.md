@@ -1,7 +1,7 @@
 ---
 title: "Safety"
 description: "How dedupd checks a Hugging Face model before and after download, what happens when it finds something, and what the checks cannot detect."
-headline: "Every download is checked before your apps get it"
+headline: "How dedupd checks downloaded models"
 lead: "Anyone can upload a model to Hugging Face, and some model files can run code on your Mac. dedupd checks a model before it downloads the weights, and again before it reaches Ollama, LM Studio or MLX."
 order: 1
 ---

@@ -19,12 +19,34 @@ This file holds the owner's decisions for this site. The `krantho-docs-site` ski
 
 The reader is a tech-savvy person who runs local models in Ollama, LM Studio or MLX and knows GGUF, quantization and GPU memory. They want to know what dedupd does for them, not how it is built.
 
-- Lead with the benefit, and support it with a concrete technical fact ("One 16 GB model, three apps, 16 GB on disk").
+### Never write word salad
+
+The owner hates it: a line that sounds pleasant, carries no technical content and leaves the reader to work out what is meant. Every heading, lead and sentence states a fact in technical words the reader already uses: an app, a format, a file, a size, a command, a button, an action and its result.
+
+| Rejected or removed | Written instead | Why |
+|---|---|---|
+| Works with the apps you already run | Supported apps and model formats | Does not say which apps or what works |
+| Up and running in a few minutes | Install and use dedupd | A mood, and a time nobody measured |
+| You learn what runs on this Mac before anything is placed | Know what fits your GPU memory before you download | "Learn", "anything" and "placed" hide the subject |
+| 0.7: Safety checks | Downloads are checked, with a v0.7.0 tag and the date | A bare number means nothing in a heading |
+| Good habits | How to choose safer models | Habits of what? |
+| First model, Other tools, Your Mac, Limits | Download a model, Local Hugging Face endpoint, Mac requirements, What doesn't work | A label that needs the text below it |
+
+Test every line before it goes in, and rewrite or delete it when one answer is no:
+
+1. Read alone, without the page around it, does it say exactly what is meant?
+2. Does it name the thing (Ollama, GGUF, 16 GB, `dedupd status`) instead of "apps you love", "anything", "everything", "it just works", "seamless", "effortless", "powerful", "simple"?
+3. Would it be false or odd on another product's site? If it fits any product, it says nothing.
+4. Can it be checked against the code or a measurement?
+
+### Style
+
+- State the benefit as a technical fact: "One 16 GB model, three apps, 16 GB on disk".
+- A page's heading names what the page holds. A section's heading is a few words and names what is under it.
 - Speak to "you". Contractions are fine. Short sentences, short paragraphs.
-- Use the words of the reader's tools (GGUF, chat template, APFS). Leave out dedupd's internals: placer, content-addressed, adoption, reclaim, finding, revision.
-- A heading names what is under it, so a reader who sees only the heading knows what they will find: "Supported apps and model formats", "Install and use dedupd". The owner rejected "Works with the apps you already run" as word salad: it sounds pleasant and does not say which apps or what works. Test each heading alone: if it could stand on another product's site, or needs the text below it to be understood, rewrite it with the plain nouns.
-- On the Guide, name the exact buttons and screens. Keep `##` headings to a few words.
-- No hype, no slogans without a fact, no colon that reveals the point, no asides between dashes, no speed claims that were not measured. Two earlier versions were rejected: one as AI slop (a storyteller's voice), one as a spec sheet for developers.
+- Use the words of the reader's tools (GGUF, chat template, APFS). Leave out dedupd's internals: placer, content-addressed, adoption, reclaim, finding, revision. Technical does not mean a spec sheet for developers, which was rejected too.
+- On the Guide, name the exact buttons and screens.
+- No hype, no slogans, no metaphors, no colon that reveals the point, no asides between dashes, no speed claims that were not measured.
 - Planned is called planned, untested is called untested. No findings never reads as "safe". No Touch ID.
 
 ## Voice of `docs/` and the README
@@ -51,5 +73,6 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 1. `cd site && pnpm build` passes, and every internal link and anchor in `out/` resolves. Renaming a `##` heading changes its anchor.
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`.
 3. Look at every page in light and dark at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the address follows the section read.
-4. No submenu: each page in `out/` has one `<nav>`, the header's (`grep -o '<nav' out/guide/index.html | wc -l` gives 1).
-5. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
+4. List every heading and lead (`grep -hE '^(headline|lead|## )' content/pages/*.md`, and `content/home.ts`) and put each through the four questions under "Never write word salad".
+5. No submenu: each page in `out/` has one `<nav>`, the header's (`grep -o '<nav' out/guide/index.html | wc -l` gives 1).
+6. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
