@@ -439,3 +439,13 @@ struct LibraryColumnTests {
         #expect(LibraryColumn.hidden(width: width) == hidden)
     }
 }
+
+@Suite("The line under each screen's title")
+struct PaneSubtitleTests {
+    @Test("Every screen has its own line, short enough for the title bar and without a full stop")
+    func subtitles() {
+        let lines = Pane.allCases.map(\.subtitle)
+        #expect(Set(lines).count == Pane.allCases.count)
+        #expect(lines.allSatisfy { !$0.isEmpty && $0.count <= 72 && !$0.hasSuffix(".") })
+    }
+}

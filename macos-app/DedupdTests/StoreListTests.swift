@@ -44,6 +44,10 @@ struct StoreListTests {
         let stores = FixtureData.stores
         #expect(stores[0].note.hasPrefix("In dedupd's home. Serves"))
         #expect(stores[1].note == "Serves no app yet: no app keeps its models on this disk.")
+        var away = stores[1]
+        away.attached = false
+        #expect(away.note == "The disk is not attached. Attach it to activate models in the apps on it.")
+        #expect(StoreWords.removeMessage(away).contains("Nothing on its disk is deleted"))
         #expect(StoreWords.restoreChoice(stores[1]) == "Studio (\(ByteFormat.string(stores[1].free)) free)")
     }
 
