@@ -19,7 +19,7 @@ export const home: Home = {
       'Models already on your Mac are hashed, and duplicate files are replaced with clones of identical content.',
     ],
     steps: [
-      { heading: 'Search', text: 'Search Hugging Face in the app, or paste a model URL.' },
+      { heading: 'Search', text: 'Search Hugging Face or ModelScope in the app, or paste a model URL.' },
       { heading: 'Select apps', text: 'dedupd downloads the weights once and clones them into each selected app.' },
       { heading: 'Load', text: 'The model is listed in Ollama and LM Studio under its Hugging Face name.' },
     ],

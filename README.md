@@ -43,7 +43,7 @@ with a command line and a macOS app.
 
 | | |
 |---|---|
-| Version | 0.8.2 |
+| Version | 0.9.0 |
 | Platform | macOS 26 on Apple silicon |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
 | Model sources | Hugging Face; ModelScope (open models), which can be [left out of a build](docs/development.md#packaging-without-modelscope) |

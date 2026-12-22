@@ -39,5 +39,6 @@ Ollama can't pull MLX models from Hugging Face, and `ollama create` writes a sec
 
 - Ollama can't load GGUF models that are split into several files.
 - GGUF and MLX editions of a model are different files and share no disk space.
-- Models from Ollama's own library are not supported. Hugging Face is the only source.
+- Models are downloaded from Hugging Face and ModelScope. Models from Ollama's own library cannot be downloaded or shared.
+- ModelScope models are not placed in the Hugging Face cache, and ModelScope models that need a login or accepted terms are not supported.
 - Image, video and speech models can be stored in the Hugging Face cache, but not activated in Ollama, LM Studio or Bionic.

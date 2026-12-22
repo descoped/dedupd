@@ -16,7 +16,7 @@ The daemon is a launchd agent. It downloads models, creates the clones and start
 
 ## Download a model
 
-1. Search on the Discover screen, or paste a Hugging Face URL.
+1. Search on the Discover screen, or paste a Hugging Face or ModelScope URL.
 2. Select a version. dedupd recommends a GGUF quantization for your GPU memory.
 3. Select the target apps, then Download.
 

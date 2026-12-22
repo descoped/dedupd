@@ -6,6 +6,21 @@ lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
+## ModelScope as a second model source
+
+*v0.9.0, December 22, 2026*
+
+Discover searches ModelScope (modelscope.cn) as well as Hugging Face. The Source menu selects the site.
+
+- Models from ModelScope can be downloaded, activated in Ollama, LM Studio and Bionic, archived, restored and deleted
+- A file that both sites publish is stored once
+- The Library and Favorites mark models from ModelScope
+- `dedupd pull modelscope.cn/<organization>/<model>` in Terminal
+- Models in Ollama show as verified instead of "Not fully checked"
+- The app can be [packaged without ModelScope](https://github.com/descoped/dedupd/blob/main/docs/development.md#packaging-without-modelscope)
+
+ModelScope models that need a login or accepted terms are not supported.
+
 ## More files checked, and deletes that finish
 
 *v0.8.2, December 22, 2026*
@@ -134,6 +149,6 @@ One content-addressed store with APFS clones for Ollama, LM Studio, Bionic and t
 
 No release dates are set. Details are in the [roadmap](https://github.com/descoped/dedupd/blob/main/docs/roadmap.md).
 
-- ModelScope as a second source
+- ModelScope models that need a login or accepted terms
 - Linux with NVIDIA GPUs, command line only
 - More apps
