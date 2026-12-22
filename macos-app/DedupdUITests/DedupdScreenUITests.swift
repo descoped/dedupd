@@ -1,7 +1,7 @@
 import XCTest
 
 /// Opens every screen on a canned daemon, in a window that has to fit the
-/// screen it is on. A window wider than its screen made the app abort while
+/// screen it is on. In a narrow window the app aborted while
 /// it laid out the split view, so `uitest.yml` can run this on a small one.
 @MainActor
 final class DedupdScreenUITests: XCTestCase {
