@@ -43,6 +43,7 @@ fn editions(detail: &ModelDetail) -> Vec<Edition> {
         usable_by: model.fit.runs_in.clone(),
         fit: model.fit.clone(),
         archived: model.archived_at.is_some(),
+        weights_stored: false,
     }]
 }
 

@@ -80,6 +80,61 @@ struct LateAnswerTests {
         #expect(library.removal?.repo == FixtureData.smolMLX)
     }
 
+    @Test("A late answer does not open the delete question again, or for another model")
+    func deleteQuestionOvertaken() async {
+        let (client, daemon) = await running()
+        let library = LibraryStore(daemon: daemon)
+        await library.reload()
+        await library.planDelete(FixtureData.smolGGUF)
+        let call = "deletePlan(_:at:)"
+        await client.hold(call)
+
+        // A reload asks for the open question's answer again; the owner
+        // cancels it and asks about another model.
+        let reload = Task { await library.reload() }
+        #expect(await waits(client, call, 1))
+        library.deleting = nil
+        let other = Task { await library.planDelete(FixtureData.smolMLX) }
+        #expect(await waits(client, call, 2))
+        await client.release(call, last: true)
+        await other.value
+        #expect(library.deleting?.repo == FixtureData.smolMLX)
+        await client.release(call)
+        await reload.value
+        #expect(library.deleting?.repo == FixtureData.smolMLX)
+
+        // Two questions in a row: the last one asked is shown.
+        library.deleting = nil
+        let first = Task { await library.planDelete(FixtureData.smolGGUF) }
+        #expect(await waits(client, call, 1))
+        let second = Task { await library.planDelete(FixtureData.smolMLX) }
+        #expect(await waits(client, call, 2))
+        await client.release(call, last: true)
+        await second.value
+        await client.release(call)
+        await first.value
+        #expect(library.deleting?.repo == FixtureData.smolMLX)
+    }
+
+    @Test("Activate acts on the model it was asked for, not on one selected meanwhile")
+    func activationOvertaken() async {
+        let (client, daemon) = await running()
+        let library = LibraryStore(daemon: daemon)
+        await library.reload()
+        library.select(repo: FixtureData.smolMLX)
+        await library.loadDetail()
+        let call = "model(_:at:)"
+        await client.hold(call)
+        library.select(repo: FixtureData.smolGGUF)
+        let asked = Task { await library.activate(in: .ollama) }
+        #expect(await waits(client, call, 1))
+        library.select(repo: FixtureData.smolMLX)
+        await client.releaseAll(call)
+        await library.loadDetail()
+        #expect(await asked.value == false)
+        #expect(!daemon.jobs.contains { $0.repo == FixtureData.smolMLX })
+    }
+
     @Test("A search that is overtaken by a newer one does not replace its hits")
     func searchOvertaken() async {
         let (client, daemon) = await running()

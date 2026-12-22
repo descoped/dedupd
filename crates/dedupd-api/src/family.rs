@@ -47,6 +47,10 @@ pub struct Edition {
     pub fit: Fit,
     /// It is in an archive only.
     pub archived: bool,
+    /// All its weights are in the store. One that was downloaded in part, or
+    /// whose files are elsewhere, is no reason to delete another.
+    #[serde(default)]
+    pub weights_stored: bool,
 }
 
 /// One edition would do for every app that has one of several.
@@ -85,6 +89,7 @@ impl Edition {
             usable_by: variant.usable_by.clone(),
             fit: variant.fit.clone(),
             archived: false,
+            weights_stored: variant.weights_stored,
         }
     }
 }
@@ -256,7 +261,7 @@ pub fn overlap(editions: &[Edition]) -> Option<Overlap> {
     // of those the largest, which is the closest to the original.
     let keep = held
         .iter()
-        .filter(|e| e.fit.state == FitState::Fits)
+        .filter(|e| e.weights_stored && e.fit.state == FitState::Fits)
         .filter(|e| apps.iter().all(|app| e.usable_by.contains(app)))
         .max_by_key(|e| (runs(e).len(), e.bytes))?;
     let in_the_cache = |repo: &str| {
@@ -431,6 +436,7 @@ mod tests {
                 ..Fit::default()
             },
             archived: false,
+            weights_stored: true,
         }
     }
 
@@ -451,6 +457,10 @@ mod tests {
         let mut large = gguf.clone();
         large.fit.state = FitState::TooLarge;
         assert_eq!(overlap(&[large, mlx.clone()]), None);
+        // The one that would do is here in part only.
+        let mut partly = gguf.clone();
+        partly.weights_stored = false;
+        assert_eq!(overlap(&[partly, mlx.clone()]), None);
         // A tool asks for the other by its name.
         let mut cached = mlx.clone();
         cached.placed_in.push(App::Hf);
