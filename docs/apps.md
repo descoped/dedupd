@@ -73,7 +73,8 @@ A file that both sources publish has the same sha256 and is stored once. The dif
 - Bionic names a folder by `org/name` only. If it already holds the model of that name from the other source, the
   second one is not activated there.
 - Models that require a login or accepted terms on ModelScope are not supported. No token is sent to ModelScope.
-- Discover does not search ModelScope yet. Paste the model's address or its name with the host.
+- Discover searches one source at a time, chosen in the Source menu. ModelScope lists at most 3,000 models for one
+  search, and cannot list them by age.
 - The daemon's endpoints for Hugging Face tools and Ollama serve Hugging Face models only.
 - ModelScope's international site, modelscope.ai, is not supported.
 

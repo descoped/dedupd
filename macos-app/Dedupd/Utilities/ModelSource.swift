@@ -1,10 +1,10 @@
+import DedupdClient
 import Foundation
 
 /// Where a model comes from, which its name says: `org/name` is on Hugging
 /// Face, `modelscope.cn/org/name` on ModelScope.
-enum ModelSource: Equatable, Sendable {
-    case huggingFace
-    case modelScope
+extension ModelSource: @retroactive Identifiable {
+    public var id: Self { self }
 
     static let modelScopeHost = "modelscope.cn"
 

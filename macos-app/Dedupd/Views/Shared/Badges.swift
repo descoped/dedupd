@@ -326,7 +326,7 @@ struct MetaFacts: View {
             if let created = meta.createdAt.flatMap(TimeFormat.date(iso:)), !isBrief {
                 FactRow("Created", TimeFormat.full(created))
             }
-            if meta.gated { FactRow("Access", "Gated: the terms must be accepted on Hugging Face") }
+            if meta.gated { FactRow("Access", "Gated: the terms must be accepted on the model's page") }
             if let commit, !isBrief { FactRow("Revision", String(commit.prefix(12)), monospaced: true) }
         }
     }

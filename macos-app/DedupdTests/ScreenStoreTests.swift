@@ -234,6 +234,28 @@ struct DiscoverStoreTests {
         #expect(discover.next == nil)
     }
 
+    @Test("ModelScope is searched on request, in an order it has")
+    func modelScope() async {
+        let discover = DiscoverStore(daemon: await startedDaemon())
+        await discover.search()
+        discover.sort = .created
+        discover.source = .modelScope
+        #expect(discover.next == nil, "the next page was Hugging Face's")
+        #expect(discover.sort == .trending, "it does not list by age")
+        #expect(!searchSorts(source: .modelScope).contains(.created))
+        #expect(SearchSort.trending.title(at: .modelScope) == "Default order")
+        await discover.search()
+        let there = "modelscope.cn/unsloth/Qwen3.8-9B-Instruct-GGUF"
+        #expect(discover.hits.map(\.id) == [there])
+        discover.selection = there
+        await discover.loadDetail()
+        #expect(discover.detail.value?.id == there)
+
+        discover.sort = .likes
+        discover.source = .huggingFace
+        #expect(discover.sort == .likes, "an order both have is kept")
+    }
+
     @Test("The next page is appended, without repeating a model")
     func more() async {
         let discover = DiscoverStore(daemon: await startedDaemon())

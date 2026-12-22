@@ -1,7 +1,7 @@
 import DedupdClient
 import SwiftUI
 
-/// Search Hugging Face through the daemon, and look at a model before
+/// Search Hugging Face or ModelScope through the daemon, and look at a model before
 /// downloading it.
 struct DiscoverView: View {
     @Environment(DiscoverStore.self) private var discover
@@ -63,7 +63,7 @@ struct DiscoverView: View {
             .task(id: LocalKey(revision: daemon.revision, downloading: daemon.activeJobs.map(\.repo))) {
                 await discover.refreshLocal()
             }
-            .onChange(of: [discover.format, discover.task, discover.sort.title]) {
+            .onChange(of: [discover.source.title, discover.format, discover.task, discover.sort.title(at: .huggingFace)]) {
                 Task { await discover.search() }
             }
             .onChange(of: discover.text) { _, text in
@@ -88,6 +88,13 @@ struct DiscoverView: View {
     @ViewBuilder private var filters: some View {
         @Bindable var discover = discover
         FilterMenu(
+            title: "Source",
+            selection: $discover.source,
+            options: ModelSource.allCases.map { FilterOption(value: $0, title: $0.title) }
+        )
+        .help("Where to search for models")
+        .accessibilityIdentifier("discover-source")
+        FilterMenu(
             title: "Format",
             selection: $discover.format,
             options: DiscoverStore.formats.map {
@@ -105,9 +112,9 @@ struct DiscoverView: View {
         FilterMenu(
             title: "Order",
             selection: $discover.sort,
-            options: SearchSort.menuOrder.map { FilterOption(value: $0, title: $0.title) }
+            options: searchSorts(source: discover.source).map { FilterOption(value: $0, title: $0.title(at: discover.source)) }
         )
-        .help("The order Hugging Face lists the models in")
+        .help("The order \(discover.source.title) lists the models in")
     }
 
     @ViewBuilder private var content: some View {
@@ -115,7 +122,7 @@ struct DiscoverView: View {
             DaemonAwayView()
         } else if let failure = discover.failure {
             ContentUnavailableView {
-                Label("Hugging Face could not be searched", systemImage: "wifi.exclamationmark")
+                Label("\(discover.source.title) could not be searched", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(failure)
             } actions: {
@@ -139,7 +146,7 @@ struct DiscoverView: View {
         } else if discover.hits.isEmpty, discover.hasSearched, !discover.isSearching {
             ContentUnavailableView.search(text: discover.text)
         } else if discover.hits.isEmpty {
-            ProgressView("Asking Hugging Face…")
+            ProgressView("Asking \(discover.source.title)…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {

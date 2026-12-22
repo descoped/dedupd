@@ -249,6 +249,14 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
             )
         };
     }
+    // ModelScope states the size of all the files, which are the weights but
+    // for a few small ones.
+    let stated = info
+        .pointer("/modelscope/file_size")
+        .and_then(Value::as_u64);
+    if let Some(bytes) = stated.filter(|bytes| *bytes > 0) {
+        return verdict(bytes, machines, "About ");
+    }
     let Some(parameters) = counted("safetensors") else {
         return Fit::default();
     };
@@ -267,6 +275,9 @@ pub fn estimate(info: &Value, formats: &[String], machines: &[Machine]) -> Fit {
                 .sum()
         })
         .unwrap_or(0.0);
+    if bytes == 0.0 {
+        return Fit::default();
+    }
     verdict(bytes as u64, machines, "About ")
 }
 

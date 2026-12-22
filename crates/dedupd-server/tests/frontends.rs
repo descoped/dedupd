@@ -3288,3 +3288,30 @@ async fn of_several_keys_enrolled_at_once_one_is_taken() {
     let (status, again) = control(&fx, "PUT", "override/key", Some(same)).await;
     assert_eq!((status, &again), (200, &held));
 }
+
+#[tokio::test]
+async fn discover_searches_the_source_it_is_asked_for() {
+    let fx = fixture().await;
+    let answer = serde_json::json!({"success": true, "data": {"total_count": 90, "models": [
+        {"id": "Org/There-GGUF", "tasks": ["text-generation"], "params": 7_000_000_000u64,
+         "tags": ["library:gguf"], "license": "mit", "private": false, "gated": false}]}});
+    Mock::given(method("GET"))
+        .and(path("/openapi/v1/models"))
+        .and(wiremock::matchers::query_param("filter.library", "gguf"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
+        .expect(1)
+        .mount(&fx.upstream)
+        .await;
+    let find = "hub/search?source=modelscope&q=there&format=gguf";
+    // The second is answered from what was kept.
+    for _ in 0..2 {
+        let (status, found) = control(&fx, "GET", find, None).await;
+        assert_eq!(status, 200, "{found}");
+        assert_eq!(found["models"][0]["id"], "modelscope.cn/Org/There-GGUF");
+        assert_eq!(found["models"][0]["meta"]["author"], "Org");
+        assert_eq!(found["models"][0]["archived"], false);
+        assert_eq!(found["next"], "2");
+    }
+    let (status, _) = control(&fx, "GET", "hub/search?source=elsewhere&q=there", None).await;
+    assert_eq!(status, 400);
+}

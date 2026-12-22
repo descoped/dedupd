@@ -34,7 +34,7 @@ and has no dates. A platform, an app or a model source is called supported only 
 
 | Order | Item | Summary |
 |---|---|---|
-| 1 | ModelScope | Search in Discover, and models with access terms |
+| 1 | ModelScope | Models with access terms |
 | 2 | Linux | The daemon and the command line on Linux, for machines with NVIDIA GPUs |
 | 3 | More apps | Further app profiles, one at a time |
 
@@ -46,11 +46,11 @@ A model source is a plug-in. It lists a repository's files with their sha256, re
 revision, downloads with resume and provides the model's metadata. Hugging Face is the first source; ModelScope is
 the second.
 
-Available: open models from modelscope.cn can be downloaded, activated in Bionic and Ollama, archived, restored and
+Available: open models from modelscope.cn can be found in Discover, downloaded, activated in Bionic and Ollama, archived, restored and
 deleted. A file has the same sha256 there as on Hugging Face, so a file available from both is stored once. See
 [Model sources](apps.md#model-sources).
 
-Planned: searching ModelScope in Discover, and models that require a login or accepted terms.
+Planned: models that require a login or accepted terms.
 
 Further sources, such as the Ollama library, follow the same plug-in interface.
 

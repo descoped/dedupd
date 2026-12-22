@@ -253,6 +253,11 @@ RustBuffer uniffi_dedupd_api_fn_func_family_of(RustBuffer repo, RustBuffer meta,
 RustBuffer uniffi_dedupd_api_fn_func_family_overlap(RustBuffer editions, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_SEARCH_SORTS
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_SEARCH_SORTS
+RustBuffer uniffi_dedupd_api_fn_func_search_sorts(RustBuffer source, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_JOB_ACTIONS
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_FN_FUNC_JOB_ACTIONS
 RustBuffer uniffi_dedupd_api_fn_func_job_actions(RustBuffer state, RustCallStatus *_Nonnull out_status
@@ -537,6 +542,12 @@ uint16_t uniffi_dedupd_api_checksum_func_family_of(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_FAMILY_OVERLAP
 #define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_FAMILY_OVERLAP
 uint16_t uniffi_dedupd_api_checksum_func_family_overlap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_SEARCH_SORTS
+#define UNIFFI_FFIDEF_UNIFFI_DEDUPD_API_CHECKSUM_FUNC_SEARCH_SORTS
+uint16_t uniffi_dedupd_api_checksum_func_search_sorts(void
     
 );
 #endif

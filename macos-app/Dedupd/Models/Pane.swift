@@ -40,7 +40,7 @@ enum Pane: String, CaseIterable, Identifiable, Sendable {
     var subtitle: String {
         switch self {
         case .library: "The models on this Mac and the apps that have them"
-        case .discover: "Search Hugging Face and look at a model before downloading it"
+        case .discover: "Search Hugging Face or ModelScope, and look before downloading"
         case .favorites: "The models you starred, and the ones you like on Hugging Face"
         case .downloads: "Running, queued and finished downloads, with speed and request limits"
         case .activity: "Activations, deactivations, archives and restores"

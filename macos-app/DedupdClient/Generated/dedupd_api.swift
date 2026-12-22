@@ -6972,9 +6972,10 @@ public func FfiConverterTypeSearchPage_lift(_ buf: RustBuffer) throws -> SearchP
 
 
 /**
- * What to search the provider for. Empty fields are not asked about.
+ * What to search a source for. Empty fields are not asked about.
  */
 public struct SearchQuery: Equatable, Hashable {
+    public var source: ModelSource
     public var text: String
     /**
      * `gguf`, `mlx`, `safetensors`, or empty for any.
@@ -6991,13 +6992,14 @@ public struct SearchQuery: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(text: String, 
+    public init(source: ModelSource, text: String, 
         /**
          * `gguf`, `mlx`, `safetensors`, or empty for any.
          */format: String, 
         /**
          * The provider's task name, for example `text-generation`.
          */task: String, license: String, author: String, sort: SearchSort, cursor: String?) {
+        self.source = source
         self.text = text
         self.format = format
         self.task = task
@@ -7023,6 +7025,7 @@ public struct FfiConverterTypeSearchQuery: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchQuery {
         return
             try SearchQuery(
+                source: FfiConverterTypeModelSource.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf), 
                 format: FfiConverterString.read(from: &buf), 
                 task: FfiConverterString.read(from: &buf), 
@@ -7034,6 +7037,7 @@ public struct FfiConverterTypeSearchQuery: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: SearchQuery, into buf: inout [UInt8]) {
+        FfiConverterTypeModelSource.write(value.source, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
         FfiConverterString.write(value.format, into: &buf)
         FfiConverterString.write(value.task, into: &buf)
@@ -9533,6 +9537,76 @@ public func FfiConverterTypeModelFormat_lift(_ buf: RustBuffer) throws -> ModelF
 
 
 /**
+ * Where a model comes from. Its name says so: `org/name` is on Hugging
+ * Face, `modelscope.cn/org/name` on ModelScope.
+ */
+
+public enum ModelSource: Equatable, Hashable, CaseIterable {
+    
+    case huggingFace
+    case modelScope
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ModelSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeModelSource: FfiConverterRustBuffer {
+    typealias SwiftType = ModelSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ModelSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .huggingFace
+        
+        case 2: return .modelScope
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ModelSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .huggingFace:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .modelScope:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeModelSource_lift(_ buf: RustBuffer) throws -> ModelSource {
+    return try FfiConverterTypeModelSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeModelSource_lower(_ value: ModelSource) -> RustBuffer {
+    return FfiConverterTypeModelSource.lower(value)
+}
+
+
+
+/**
  * Archive or restore.
  */
 
@@ -11615,6 +11689,31 @@ fileprivate struct FfiConverterSequenceTypeModelApp: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSearchSort: FfiConverterRustBuffer {
+    typealias SwiftType = [SearchSort]
+
+    public static func write(_ value: [SearchSort], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSearchSort.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SearchSort] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SearchSort]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSearchSort.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * The family rule, for the app's canned daemon.
  */
@@ -11635,6 +11734,17 @@ public func familyOverlap(editions: [Edition]) -> Overlap?  {
         uniffiCallStatus in
     uniffi_dedupd_api_fn_func_family_overlap(
         FfiConverterSequenceTypeEdition.lower(editions),uniffiCallStatus
+    )
+})
+}
+/**
+ * [`ModelSource::sorts`] for callers across the FFI.
+ */
+public func searchSorts(source: ModelSource) -> [SearchSort]  {
+    return try!  FfiConverterSequenceTypeSearchSort.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_dedupd_api_fn_func_search_sorts(
+        FfiConverterTypeModelSource_lower(source),uniffiCallStatus
     )
 })
 }
@@ -11693,6 +11803,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_api_checksum_func_family_overlap() != 4171) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_api_checksum_func_search_sorts() != 21333) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_api_checksum_func_job_actions() != 18689) {
