@@ -4,6 +4,28 @@
 
 use anyhow::{Result, bail};
 
+/// The host in front of the name of a model from ModelScope.
+pub const MODELSCOPE_HOST: &str = "modelscope.cn";
+
+/// The model's name at ModelScope, `org/repo`, when `repo` is a name of a
+/// model from there.
+pub fn at_modelscope(repo: &str) -> Option<&str> {
+    repo.strip_prefix(MODELSCOPE_HOST)?.strip_prefix('/')
+}
+
+/// `org/repo` of a model of either source: the name its publisher gave it.
+pub fn without_host(repo: &str) -> &str {
+    at_modelscope(repo).unwrap_or(repo)
+}
+
+/// What the source of `repo` is called.
+pub fn source_name(repo: &str) -> &'static str {
+    match at_modelscope(repo) {
+        Some(_) => "ModelScope",
+        None => "Hugging Face",
+    }
+}
+
 /// One half of `org/name`, by Hugging Face's own rule: up to 96 letters,
 /// digits, `-`, `_` and `.`; it starts and ends with a letter, a digit or
 /// `_`; no `--`, no `..`, and it does not end in `.git`.
@@ -95,7 +117,7 @@ pub fn is_file_path(path: &str) -> bool {
 /// Whether the text names a model as the library does: `org/name` for one
 /// from Hugging Face, `modelscope.cn/org/name` for one from ModelScope.
 pub fn is_library_name(repo: &str) -> bool {
-    is_repo_name(crate::modelscope::without_host(repo))
+    is_repo_name(without_host(repo))
 }
 
 /// Split `org/repo[:quant][@revision]` as typed on the command line. Every
@@ -125,7 +147,7 @@ pub fn parse_model(spec: &str) -> Result<(String, Option<String>, String)> {
         bail!("{spec} is not a model name; use org/repo, org/repo:Q4_K_M or org/repo@revision");
     }
     let repo = match from_modelscope {
-        true => format!("{}/{repo}", crate::modelscope::HOST),
+        true => format!("{}/{repo}", MODELSCOPE_HOST),
         false => repo.to_string(),
     };
     Ok((repo, quant, revision))
@@ -138,12 +160,16 @@ fn modelscope_name(spec: &str) -> Option<&str> {
     let https = spec.strip_prefix("https://");
     let rest = https.unwrap_or(spec);
     let rest = rest.strip_prefix("www.").unwrap_or(rest);
-    let rest = crate::modelscope::bare(rest)?;
+    let rest = at_modelscope(rest)?;
     match https {
         None => Some(rest),
         Some(_) => {
             let rest = rest.strip_prefix("models/")?;
-            Some(rest.strip_suffix("/summary").unwrap_or(rest).trim_end_matches('/'))
+            Some(
+                rest.strip_suffix("/summary")
+                    .unwrap_or(rest)
+                    .trim_end_matches('/'),
+            )
         }
     }
 }
@@ -215,7 +241,10 @@ mod tests {
         ] {
             let (repo, quant, revision) = ok(from_modelscope);
             assert_eq!(repo, "modelscope.cn/org/repo");
-            assert_eq!((quant.as_deref(), revision.as_str()), (Some("Q8_0"), "main"));
+            assert_eq!(
+                (quant.as_deref(), revision.as_str()),
+                (Some("Q8_0"), "main")
+            );
         }
         let page = "https://modelscope.cn/models/org/repo/summary";
         assert_eq!(ok(page).0, "modelscope.cn/org/repo");

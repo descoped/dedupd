@@ -6,7 +6,7 @@ use crate::fetch::Fetcher;
 use crate::governor::Governor;
 use crate::hub::{HubClient, HubError, Snapshot};
 use crate::machine::FitLimits;
-use crate::modelscope::{self, ModelScope};
+use crate::modelscope::ModelScope;
 use crate::place::AppDirs;
 use crate::store::Store;
 use anyhow::Result;
@@ -59,7 +59,7 @@ impl Engine {
     /// What the source of `repo` says of a revision of it. This and the
     /// addresses below are the only places that know which source that is.
     pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, HubError> {
-        match modelscope::bare(repo) {
+        match crate::names::at_modelscope(repo) {
             Some(name) => self.modelscope.snapshot(name, revision).await,
             None => self.hub.snapshot(repo, revision).await,
         }
@@ -67,7 +67,7 @@ impl Engine {
 
     /// The address of a file of `repo` at a commit, at its source.
     pub fn file_url(&self, repo: &str, commit: &str, path: &str) -> String {
-        match modelscope::bare(repo) {
+        match crate::names::at_modelscope(repo) {
             Some(name) => self.modelscope.file_url(name, commit, path),
             None => self.fetcher.resolve_url(repo, commit, path),
         }
@@ -75,7 +75,7 @@ impl Engine {
 
     /// The address of `repo` in its source's Ollama registry.
     pub fn registry_url(&self, repo: &str) -> String {
-        match modelscope::bare(repo) {
+        match crate::names::at_modelscope(repo) {
             Some(name) => format!("{}/v2/{name}", self.modelscope.endpoint()),
             None => format!("{}/v2/{repo}", self.fetcher.endpoint()),
         }

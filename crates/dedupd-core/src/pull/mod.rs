@@ -174,7 +174,7 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
     let mut db = engine.db();
     if let Some(snap) = fresh {
         let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
-        let name = crate::modelscope::without_host(&req.repo);
+        let name = crate::names::without_host(&req.repo);
         let hubs = info["id"]
             .as_str()
             .filter(|id| id.eq_ignore_ascii_case(name));
@@ -339,12 +339,8 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
 /// for a model carries no source, so the same name from Hugging Face has the
 /// same one, and its files would be recorded as this model's; the Hugging
 /// Face cache is for models Hugging Face has at a commit of its own.
-async fn not_from_modelscope(
-    engine: &Arc<Engine>,
-    app: App,
-    repo: &str,
-) -> Result<Option<String>> {
-    let name = crate::modelscope::without_host(repo).to_string();
+async fn not_from_modelscope(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Option<String>> {
+    let name = crate::names::without_host(repo).to_string();
     if app == App::Hf {
         return Ok((name != repo).then(|| {
             "the Hugging Face cache holds only models from Hugging Face, and this one is from ModelScope"
@@ -363,7 +359,7 @@ async fn not_from_modelscope(
             .find(|p| {
                 p.app == App::Bionic.as_str()
                     && p.repo != repo
-                    && crate::modelscope::without_host(&p.repo) == name
+                    && crate::names::without_host(&p.repo) == name
                     && std::path::Path::new(&p.path).starts_with(&folder)
             })
             .map(|p| p.repo))
@@ -372,7 +368,7 @@ async fn not_from_modelscope(
     Ok(other.map(|other| {
         format!(
             "Bionic already has this model from {}, in the same folder",
-            crate::modelscope::source_name(&other)
+            crate::names::source_name(&other)
         )
     }))
 }

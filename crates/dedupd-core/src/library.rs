@@ -47,7 +47,9 @@ fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel
         }
     }
     if meta.author.is_none() && row.provider == provider_of(&row.name) {
-        meta.author = crate::modelscope::without_host(&row.name).split_once('/').map(|(org, _)| org.to_string());
+        meta.author = crate::names::without_host(&row.name)
+            .split_once('/')
+            .map(|(org, _)| org.to_string());
     }
     let fit = held_fit(
         db,
@@ -663,7 +665,7 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
         "/api/models/{}/revision/main",
         dedupd_api::url::encode_path(repo)
     );
-    let latest = match crate::modelscope::bare(repo) {
+    let latest = match crate::names::at_modelscope(repo) {
         Some(name) => engine.modelscope.commit(name, "main").await.map(Some),
         None => match engine.hub.api(&path, repo).await {
             Ok(resp) => resp

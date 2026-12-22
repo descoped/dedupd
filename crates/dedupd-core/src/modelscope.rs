@@ -11,34 +11,13 @@
 
 use crate::governor::{self, Class, Governor};
 use crate::hub::{HubError, Snapshot, TreeEntry, is_commit};
+use crate::names::MODELSCOPE_HOST;
 use dedupd_api::url::{encode_component, encode_path};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub const DEFAULT_ENDPOINT: &str = "https://modelscope.cn";
-
-/// The host in front of a model's name.
-pub const HOST: &str = "modelscope.cn";
-
-/// The model's name at ModelScope, `org/repo`, when `repo` is a name of a
-/// model from there.
-pub fn bare(repo: &str) -> Option<&str> {
-    repo.strip_prefix(HOST)?.strip_prefix('/')
-}
-
-/// `org/repo` of a model of either source: the name its publisher gave it.
-pub fn without_host(repo: &str) -> &str {
-    bare(repo).unwrap_or(repo)
-}
-
-/// What the source of `repo` is called.
-pub fn source_name(repo: &str) -> &'static str {
-    match bare(repo) {
-        Some(_) => "ModelScope",
-        None => "Hugging Face",
-    }
-}
 
 pub struct ModelScope {
     http: reqwest::Client,
@@ -102,7 +81,7 @@ impl ModelScope {
                 })
             }
             status @ (401 | 403 | 404 | 410) => Err(HubError::NotAvailable {
-                repo: format!("{HOST}/{repo}"),
+                repo: format!("{MODELSCOPE_HOST}/{repo}"),
                 status,
             }),
             status => Err(HubError::Status { status, url }),
@@ -136,7 +115,7 @@ impl ModelScope {
             Some(sha) if is_commit(sha) => Ok(sha.to_string()),
             Some(sha) => Err(malformed("commit", format!("{sha:?}"))),
             None => Err(HubError::NotAvailable {
-                repo: format!("{HOST}/{name}@{revision}"),
+                repo: format!("{MODELSCOPE_HOST}/{name}@{revision}"),
                 status: 404,
             }),
         }

@@ -571,7 +571,7 @@ pub fn scan_apps(
                 let placed = lock(db).placements()?;
                 for repo in &mut scanned {
                     let owner = placed.iter().find(|p| {
-                        crate::modelscope::bare(&p.repo) == Some(&repo.name)
+                        crate::names::at_modelscope(&p.repo) == Some(&repo.name)
                             && repo.files.iter().any(|f| f.abs_path == Path::new(&p.path))
                     });
                     if let Some(owner) = owner {

@@ -9,7 +9,7 @@ use crate::engine::{Engine, blocking};
 use crate::fetch::{Expect, Unwatched};
 use crate::hub::{HubError, Snapshot, TreeEntry, model_meta};
 use crate::kind::Kind;
-use crate::modelscope::source_name;
+use crate::names::source_name;
 use crate::ollama;
 use crate::place::{self, Item, Placed};
 use crate::profile::Installed;
@@ -66,13 +66,11 @@ async fn ollama_manifest(
                         fetched = Some((manifest, text));
                     }
                     Err(e) => {
-                        upstream_error = Some(
-                            anyhow::Error::new(HubError::Transport(e))
-                                .context(format!(
-                                    "the answer from {} was cut off",
-                                    source_name(repo)
-                                )),
-                        )
+                        upstream_error =
+                            Some(anyhow::Error::new(HubError::Transport(e)).context(format!(
+                                "the answer from {} was cut off",
+                                source_name(repo)
+                            )))
                     }
                 }
             }

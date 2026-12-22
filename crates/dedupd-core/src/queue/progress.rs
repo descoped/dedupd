@@ -93,9 +93,13 @@ impl PullWatch for JobWatch {
     fn waiting(&self, _index: usize, why: Wait) {
         match why {
             Wait::Server { seconds } => {
-                self.job.record().wait_until = Some(now() + seconds as i64);
+                let text = {
+                    let mut r = self.job.record();
+                    r.wait_until = Some(now() + seconds as i64);
+                    wait_text(crate::names::source_name(&r.repo), seconds)
+                };
                 self.queue
-                    .set(&self.job, JobState::WaitingServer, Some(wait_text(seconds)));
+                    .set(&self.job, JobState::WaitingServer, Some(text));
             }
             Wait::Network => {
                 self.queue.set(

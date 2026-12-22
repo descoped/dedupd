@@ -247,10 +247,7 @@ pub(crate) fn place_clone(
 /// Bionic and LM Studio: `<models>/<org>/<repo>/<file>`.
 pub fn place_bionic(dest: &Dest<'_>, commit: &str, items: &[Item]) -> Result<Placed> {
     let mut out = Placed::default();
-    let base = dest
-        .dirs
-        .bionic
-        .join(crate::modelscope::without_host(dest.repo));
+    let base = dest.dirs.bionic.join(crate::names::without_host(dest.repo));
     for item in items {
         let t = Target {
             app: App::Bionic,
@@ -336,7 +333,7 @@ pub fn place_hf(
 /// ModelScope has its host in its name already.
 pub fn ollama_manifest_path(dirs: &AppDirs, repo: &str, tag: &str) -> PathBuf {
     let manifests = dirs.ollama.join("manifests");
-    match crate::modelscope::bare(repo) {
+    match crate::names::at_modelscope(repo) {
         Some(_) => manifests.join(repo),
         None => manifests.join(ollama::HOST).join(repo),
     }

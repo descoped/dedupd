@@ -55,7 +55,7 @@ pub const PROVIDER_OLLAMA: &str = "ollama";
 
 /// The provider a model a person can ask for comes from, by its name.
 pub fn provider_of(repo: &str) -> &'static str {
-    match crate::modelscope::bare(repo) {
+    match crate::names::at_modelscope(repo) {
         Some(_) => PROVIDER_MODELSCOPE,
         None => PROVIDER_HF,
     }

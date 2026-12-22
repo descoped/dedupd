@@ -4,9 +4,9 @@ use super::progress::JobWatch;
 use super::record::file_state;
 use super::{Job, Queue};
 use crate::db::provider_of;
-use crate::modelscope::{bare, source_name};
 use crate::fetch::{NoSpace, Unavailable, WrongContent};
 use crate::hub::HubError;
+use crate::names::{at_modelscope, source_name};
 use crate::now;
 use crate::pull::preflight::Forbidden;
 use crate::pull::{self, Plan, PullRequest};
@@ -421,7 +421,7 @@ fn problem_of(e: &anyhow::Error, req: &PullRequest) -> Problem {
 /// What to tell the owner when the provider will not hand something over.
 fn not_available(status: u16, req: &PullRequest) -> String {
     match status {
-        401 | 403 if bare(&req.repo).is_some() => format!(
+        401 | 403 if at_modelscope(&req.repo).is_some() => format!(
             "ModelScope will not show {} without an account (HTTP {status}), and dedupd \
              downloads only its open models.",
             req.repo

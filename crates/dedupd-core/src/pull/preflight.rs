@@ -84,7 +84,7 @@ pub async fn check_with(
     consent: Option<&str>,
 ) -> Result<Checked> {
     let mut findings = listing::judge(plan.entries.iter().map(|e| e.path.as_str()));
-    let signals = if req.offline || crate::modelscope::bare(&req.repo).is_some() {
+    let signals = if req.offline || crate::names::at_modelscope(&req.repo).is_some() {
         crate::hub::security::Signals::not_asked()
     } else {
         let names: Vec<&str> = plan.entries.iter().map(|e| e.path.as_str()).collect();
