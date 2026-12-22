@@ -29,7 +29,8 @@ extension FixtureData {
         return Edition(
             repo: model.repo, spec: model.isArchived ? model.repo : variant.spec, quant: whole ? nil : variant.name,
             format: variant.format, bytes: variant.bytes, placedIn: variant.placedIn, usableBy: variant.usableBy,
-            fit: variant.fit, archived: model.isArchived
+            fit: variant.fit, archived: model.isArchived,
+            weightsStored: variant.weightsStored && !model.isArchived
         )
     }
 }

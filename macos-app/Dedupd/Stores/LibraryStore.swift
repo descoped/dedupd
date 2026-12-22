@@ -61,6 +61,7 @@ final class LibraryStore {
     /// Count the reads of the list and of the details, so an answer that
     /// comes back after a later one is dropped.
     @ObservationIgnored private var listGeneration = 0
+    @ObservationIgnored private var deleteGeneration = 0
     @ObservationIgnored private var detailGeneration = 0
     /// The last answer for each model looked at, by its id, until the
     /// library changes.
@@ -144,7 +145,10 @@ final class LibraryStore {
         // (an archive disk attached or detached meanwhile). If the daemon
         // cannot be asked, the sheet keeps what it shows; the daemon makes a
         // fresh plan when the owner agrees.
-        if let open = deleting, let fresh = try? await daemon.client.deletePlan(open.repo, at: daemon.address) {
+        if let open = deleting, let fresh = try? await daemon.client.deletePlan(open.repo, at: daemon.address),
+            deleting?.repo == open.repo {
+            // Only while the question is still this one: the owner may have
+            // cancelled it, or asked about another model, meanwhile.
             deleting = fresh
         }
         listGeneration += 1
@@ -349,10 +353,13 @@ final class LibraryStore {
     /// Ask what deleting a model for good would remove. Any screen asks by
     /// name; the question is shown over the window.
     func planDelete(_ repo: String) async {
+        deleteGeneration += 1
+        let mine = deleteGeneration
         let plan = await daemon.attempt { client, address in
             try await client.deletePlan(repo, at: address)
         }
-        if let plan {
+        // Another model was asked about since: its question is the one to show.
+        if let plan, mine == deleteGeneration {
             deleting = plan
         }
     }
@@ -375,10 +382,11 @@ final class LibraryStore {
     /// done (after the question about a copy, when there is one); with
     /// several, the answer is false and the details offer the choice.
     func activate(in app: ModelApp) async -> Bool {
+        let asked = selected?.repo
         await loadDetail(quietly: true)
-        // The details on screen may still be another model's, when a read
-        // for the one just selected was overtaken.
-        guard detail.value?.model.repo == selected?.repo else {
+        // The details on screen may be another model's: a read for the one
+        // asked about was overtaken, or another was selected meanwhile.
+        guard let asked, detail.value?.model.repo == asked, selected?.repo == asked else {
             return false
         }
         let choices = detail.value?.variants.activatable(in: app) ?? []
