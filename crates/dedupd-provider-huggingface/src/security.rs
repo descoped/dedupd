@@ -9,7 +9,7 @@
 //! download); the absence of a signal says nothing, and an unscanned
 //! revision is told as unscanned, never as clean.
 
-use super::HubClient;
+use crate::HuggingFace;
 use dedupd_api::audit::{Finding, HubScan, Kind, Level};
 use dedupd_provider::{ProviderError, Signals};
 use serde_json::Value;
@@ -17,21 +17,21 @@ use serde_json::Value;
 /// Entries read at most from one answer.
 const MOST_ENTRIES: usize = 500;
 
-impl HubClient {
+impl HuggingFace {
     /// Ask for the Hub's scan result of `commit`, for the files in `files`
     /// (a flagged file that the download does not fetch is of no concern).
-    pub async fn security_signals(
+    pub(crate) async fn security_signals(
         &self,
         repo: &str,
         commit: &str,
         files: &[&str],
     ) -> Result<Signals, ProviderError> {
-        if !crate::names::is_repo_name(repo) || !dedupd_provider::is_commit(commit) {
+        if !dedupd_provider::names::is_repo_name(repo) || !dedupd_provider::is_commit(commit) {
             return Err(ProviderError::Malformed(format!("{repo}@{commit}")));
         }
         let url = format!(
             "{}/api/models/{repo}/revision/{commit}?securityStatus=true",
-            self.endpoint()
+            self.endpoint
         );
         let info: Value = self
             .get(&url, repo, None)
@@ -44,7 +44,7 @@ impl HubClient {
 }
 
 /// Read `securityRepoStatus` of a revision's info.
-pub fn read(info: &Value, files: &[&str]) -> Signals {
+fn read(info: &Value, files: &[&str]) -> Signals {
     let Some(status) = info.get("securityRepoStatus").filter(|v| v.is_object()) else {
         return Signals::not_asked();
     };
@@ -174,7 +174,7 @@ fn judge(file: String, words: &str) -> Finding {
     Finding {
         level,
         kind,
-        file: if crate::names::is_file_path(&file) {
+        file: if dedupd_provider::names::is_file_path(&file) {
             file
         } else {
             String::new()

@@ -24,7 +24,7 @@ just app-check    # the app: SwiftLint strict, build, unit tests
 cargo test -p dedupd-core --test pull          # adopt, pull, maintain
 cargo test -p dedupd-server --test frontends   # what clients ask the front ends
 cargo test -p dedupd-core --test audit         # the safety check
-cargo test -p dedupd-core hub::tests::parses_link_header
+cargo test -p dedupd-provider-huggingface tests::parses_link_header
 ```
 
 The tests use a mock Hugging Face and scratch app folders. They never touch `~/.dedupd` or your apps' folders.
@@ -62,8 +62,9 @@ A Cargo workspace and a SwiftUI app.
 | Path | Contents |
 |---|---|
 | `crates/dedupd-provider` | The interface of a model source (`Provider`) and the types it answers in, with the checks on names and the pacing of requests. |
+| `crates/dedupd-provider-huggingface` | Hugging Face behind that interface, with its token and account. |
 | `crates/dedupd-provider-modelscope` | ModelScope behind that interface. |
-| `crates/dedupd-core` | The library: the store, the database, the Hugging Face client, downloads and the queue, the three placers, app profiles, the archive disk, maintenance. No HTTP server. |
+| `crates/dedupd-core` | The library: the store, the database, downloads and the queue, the three placers, app profiles, the archive disk, maintenance. No HTTP server. |
 | `crates/dedupd-server` | The daemon's HTTP side: the Hugging Face Hub API, the Ollama registry API, the control API under `/dedupd/v1`, and the background pass. |
 | `crates/dedupd-api` | The control API's types: what each request sends and each answer holds, shared by the daemon, the command and the client. |
 | `crates/dedupd-client` | A small blocking client for the control API, exported to Swift through UniFFI with the types of `dedupd-api`. |
@@ -166,11 +167,11 @@ cargo feature of the crate `dedupd`; `DEDUPD_SOURCES` selects them for the app's
 
 A model source is a crate that implements `Provider` of `crates/dedupd-provider`: it resolves a branch to a commit, lists
 the files with their hashes, gives the address of each file, describes a model and searches. The core and the daemon
-depend on the interface and not on a source's crate; Hugging Face's client is still in the core and is to move to a
-crate of its own.
+depend on the interface and not on a source's crate. The Hub API and the Ollama registry that dedupd serves to other
+programs are in `crates/dedupd-server` and pass on to Hugging Face.
 
-1. Write the crate `dedupd-provider-<name>`. Its `Source` states the name, the host, the addresses of its pages and the
-   orders a search can have. `crates/dedupd-provider-modelscope` is an example.
+1. Write the crate `dedupd-provider-<name>`. Its `Source` states the name, the host, the addresses of its API and its
+   pages, and the orders a search can have. `crates/dedupd-provider-modelscope` is an example.
 2. Add it to `crates/dedupd` as an optional dependency with a cargo feature, and to the list in `src/providers.rs`.
 
 The app needs no change: the daemon gives it the list of sources with the list of apps (`GET apps`). A model from the

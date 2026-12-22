@@ -15,6 +15,7 @@ serde_json = "1.0.154"
 
 [dev-dependencies]
 dedupd-core = { path = "../dedupd-core" }
+dedupd-provider-huggingface = { path = "../dedupd-provider-huggingface" }
 hex = "0.4.3"
 sha1 = "0.11"
 sha2 = "0.11"

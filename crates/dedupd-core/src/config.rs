@@ -220,10 +220,9 @@ impl Config {
         Ok(toml::from_str(text)?)
     }
 
-    pub fn hf_endpoint(&self) -> &str {
-        self.hf_endpoint
-            .as_deref()
-            .unwrap_or(crate::hub::DEFAULT_ENDPOINT)
+    /// The address set for Hugging Face, if any.
+    pub fn hf_endpoint(&self) -> Option<&str> {
+        self.hf_endpoint.as_deref()
     }
 
     /// Duplicate app files are replaced with clones unless turned off.

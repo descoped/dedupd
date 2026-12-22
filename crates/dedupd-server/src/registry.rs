@@ -102,14 +102,19 @@ fn manifest_response(call: &Call, media_type: &str, body: String) -> Response {
         .expect("valid response")
 }
 
+/// The address of a layer in the Hub's Ollama registry. Both parts go in as
+/// they are: the caller has checked them (`names::is_repo_name`,
+/// `names::is_sha256`).
+fn blob_url(server: &Server, name: &str, sha256: &str) -> String {
+    let registry = server.hub().registry_url(name);
+    format!("{registry}/blobs/sha256:{sha256}")
+}
+
 /// The manifest Hugging Face generates for a GGUF repository. Its content
 /// depends on which client asks, so it is archived per User-Agent.
 async fn manifest(server: &Arc<Server>, call: &Call, name: &str, tag: &str) -> Response {
     let user_agent = call.header(header::USER_AGENT).unwrap_or("").to_string();
-    let url = format!(
-        "{}/v2/{name}/manifests/{tag}",
-        server.engine.fetcher.endpoint()
-    );
+    let url = format!("{}/manifests/{tag}", server.hub().registry_url(name));
     // Always a GET upstream, so a HEAD also archives the manifest.
     let get = Call {
         method: axum::http::Method::GET,
@@ -207,7 +212,7 @@ async fn manifest(server: &Arc<Server>, call: &Call, name: &str, tag: &str) -> R
 /// registry only, in the background. Whether it is gated or private is
 /// read from it, so its kept manifest is not served while the Hub cannot
 /// be asked whether the client may have it. It is asked with the client's
-/// own `Authorization` when it sent one (the Hub client sends it to the
+/// own `Authorization` when it sent one (the provider sends it to the
 /// Hub endpoint only), so a gated model the client may have and the
 /// daemon's token may not is still read; with none, the daemon's token.
 fn keep_model_info(server: &Arc<Server>, name: &str, auth: Option<&str>) {
@@ -220,8 +225,7 @@ fn keep_model_info(server: &Arc<Server>, name: &str, auth: Option<&str>) {
         // Until it is kept the model counts as restricted, and the next
         // manifest asks again: said in the log, and nothing more to do.
         let snap = match asking
-            .engine
-            .hub
+            .hub()
             .snapshot_as(&name, "main", auth.as_deref())
             .await
         {
@@ -261,7 +265,7 @@ async fn blob(server: &Arc<Server>, call: &Call, name: &str, digest: &str) -> Re
                 .body(Body::empty())
                 .expect("valid response"),
             None => {
-                let url = server.engine.fetcher.registry_blob_url(name, sha);
+                let url = blob_url(server, name, sha);
                 relay_or_unreachable(server, call, upstream(server, call, &url, true).await)
             }
         };
@@ -376,7 +380,7 @@ async fn refused(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Op
         body: Default::default(),
         ..call.clone()
     };
-    let url = server.engine.fetcher.registry_blob_url(name, sha);
+    let url = blob_url(server, name, sha);
     match upstream_unfollowed(server, &ask, &url).await {
         Ok(resp) if resp.status().is_success() || resp.status().is_redirection() => {
             server.permits.note(call, name, sha);
@@ -402,7 +406,7 @@ async fn refuses_template_of(
             continue;
         }
         let Ok(sha) = layer.sha256() else { continue };
-        let url = server.engine.fetcher.registry_blob_url(name, sha);
+        let url = blob_url(server, name, sha);
         let label = format!("{name}'s template");
         let from = Source {
             url: &url,
@@ -428,7 +432,7 @@ async fn refuses_layer(
     sha: &str,
 ) -> Option<Response> {
     let url = if dedupd_core::names::is_repo_name(name) {
-        server.engine.fetcher.registry_blob_url(name, sha)
+        blob_url(server, name, sha)
     } else {
         String::new()
     };
@@ -474,7 +478,7 @@ async fn send_blob(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> 
     if name.is_empty() {
         return plain(StatusCode::NOT_FOUND, "that layer is not in the store");
     }
-    let url = server.engine.fetcher.registry_blob_url(name, sha);
+    let url = blob_url(server, name, sha);
     match upstream(server, call, &url, true).await {
         Ok(resp) if matches!(resp.status().as_u16(), 200 | 206) => {
             files::tee_response(server, call, resp, sha, None, &extra)

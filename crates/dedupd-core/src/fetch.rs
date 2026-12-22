@@ -9,8 +9,8 @@
 use crate::hash::hash_file;
 use crate::store::Store;
 use anyhow::{Result, anyhow};
-use dedupd_provider::Expect;
 use dedupd_provider::governor::{self, Class, Governor};
+use dedupd_provider::{Expect, Providers};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasher, Hasher};
 use std::io::SeekFrom;
@@ -198,8 +198,7 @@ pub struct Fetcher {
     http: reqwest::Client,
     /// The same client, except that it hands redirects back to the caller.
     http_no_redirect: reqwest::Client,
-    endpoint: String,
-    token: Arc<crate::token::Token>,
+    providers: Providers,
     governor: Arc<Governor>,
     /// One download at a time per file, so two requests for the same file
     /// never write the same partial file.
@@ -211,17 +210,10 @@ pub struct Fetcher {
     backoff: Duration,
 }
 
-/// The address of a file of a Hugging Face repository at a commit, under
-/// `endpoint`; see [`Fetcher::resolve_url`].
-pub fn resolve_url(endpoint: &str, repo: &str, commit: &str, path: &str) -> String {
-    let path = dedupd_api::url::encode_path(path);
-    format!("{endpoint}/{repo}/resolve/{commit}/{path}")
-}
-
 impl Fetcher {
-    /// A fetcher for the provider at `endpoint`, with a fixed token or
-    /// none. Fails only when the HTTP client cannot be built.
-    pub fn new(endpoint: impl Into<String>, token: Option<String>) -> Result<Self> {
+    /// A fetcher of files at these sites. What each request may carry, it
+    /// asks them. Fails only when the HTTP client cannot be built.
+    pub fn new(providers: Providers) -> Result<Self> {
         let builder = || {
             reqwest::Client::builder()
                 .user_agent(dedupd_provider::USER_AGENT)
@@ -235,8 +227,7 @@ impl Fetcher {
         Ok(Self {
             http,
             http_no_redirect,
-            endpoint: endpoint.into().trim_end_matches('/').to_string(),
-            token: crate::token::Token::fixed(token),
+            providers,
             governor: Governor::new(governor::DEFAULT_CONNECTIONS, 0),
             in_flight: Mutex::new(HashMap::new()),
             patient: AtomicBool::new(false),
@@ -248,12 +239,6 @@ impl Fetcher {
     /// Share `governor` with everything else that asks the provider.
     pub fn with_governor(mut self, governor: Arc<Governor>) -> Self {
         self.governor = governor;
-        self
-    }
-
-    /// Send `token`, shared with the Hub client, in place of a fixed one.
-    pub fn with_token(mut self, token: Arc<crate::token::Token>) -> Self {
-        self.token = token;
         self
     }
 
@@ -273,10 +258,6 @@ impl Fetcher {
         &self.governor
     }
 
-    pub fn endpoint(&self) -> &str {
-        &self.endpoint
-    }
-
     /// The HTTP client, for a request this fetcher has no method for.
     /// It follows redirects and attaches no token.
     pub fn http(&self) -> &reqwest::Client {
@@ -288,35 +269,15 @@ impl Fetcher {
         &self.http_no_redirect
     }
 
-    /// A GET for `url`. The token is attached only for the configured
-    /// endpoint; on a redirect to another host the HTTP client drops it.
+    /// A GET for `url`, with the token of the site it is at. On a redirect
+    /// to another host the HTTP client drops it.
     pub fn get(&self, url: &str) -> reqwest::RequestBuilder {
         let mut req = self.http.get(url);
-        if let Some(t) = self.token.get()
-            && crate::token::goes_to(&self.endpoint, url)
-        {
-            req = req.bearer_auth(t);
+        let site = self.providers.trusting(url);
+        if let Some(value) = site.and_then(|p| p.authorization()) {
+            req = authorized(req, &value);
         }
         req
-    }
-
-    /// The `Authorization` value dedupd itself uses for the endpoint.
-    pub fn authorization(&self) -> Option<String> {
-        self.token.get().map(|t| format!("Bearer {t}"))
-    }
-
-    /// The address of a file of a repository at a commit. `repo` and
-    /// `commit` go in as they are: the caller has checked them (`names`,
-    /// `dedupd_provider::is_commit`). The path is escaped here.
-    pub fn resolve_url(&self, repo: &str, commit: &str, path: &str) -> String {
-        resolve_url(&self.endpoint, repo, commit, path)
-    }
-
-    /// The address of a layer in the provider's Ollama registry. Both
-    /// parts go in as they are: the caller has checked them
-    /// (`names::is_repo_name`, `names::is_sha256`).
-    pub fn registry_blob_url(&self, repo: &str, sha256: &str) -> String {
-        format!("{}/v2/{repo}/blobs/sha256:{sha256}", self.endpoint)
     }
 
     /// The first `n` bytes of the file at `url`, or all of it when it is
@@ -754,22 +715,23 @@ impl Fetcher {
         // download server's signed address, which is a credential for the
         // file and not what anyone asked for.
         let asked = url.to_string();
+        // The site that was asked. No other one a redirect leads to gets
+        // its token, or the caller's.
+        let site = self.providers.trusting(url);
         let mut url = reqwest::Url::parse(url).map_err(|e| Failure::Fatal(e.into()))?;
         for _ in 0..8 {
-            let ours = crate::token::goes_to(&self.endpoint, url.as_str());
+            let there = site.filter(|p| p.takes_authorization(url.as_str()));
             let mut req = self.http_no_redirect.get(url.clone());
-            if ours {
-                if let Some(auth) = auth {
-                    req = req.header(reqwest::header::AUTHORIZATION, auth);
-                } else if let Some(t) = self.token.get() {
-                    req = req.bearer_auth(t);
-                }
+            if let Some(site) = there
+                && let Some(value) = auth.map(str::to_string).or_else(|| site.authorization())
+            {
+                req = authorized(req, &value);
             }
             if let Some(range) = range {
                 req = req.header(reqwest::header::RANGE, range);
             }
             let resp = req.send().await.map_err(|e| Failure::Network(e.into()))?;
-            if ours {
+            if there.is_some() {
                 self.governor.observe(resp.headers());
             }
             let status = resp.status().as_u16();
@@ -893,6 +855,20 @@ fn io_error(e: std::io::Error, path: &Path) -> anyhow::Error {
     anyhow::Error::new(e).context(format!("writing {}", path.display()))
 }
 
+/// `req` with this `Authorization` value, marked so that it is never shown
+/// where a request is logged.
+fn authorized(req: reqwest::RequestBuilder, value: &str) -> reqwest::RequestBuilder {
+    let header = reqwest::header::HeaderValue::from_str(value).map(|mut v| {
+        v.set_sensitive(true);
+        v
+    });
+    match header {
+        Ok(v) => req.header(reqwest::header::AUTHORIZATION, v),
+        // Not a header's text: the request says so when it is sent.
+        Err(_) => req.header(reqwest::header::AUTHORIZATION, value),
+    }
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
@@ -900,6 +876,13 @@ mod tests {
     use crate::paths::Home;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn fetcher(provider: &MockServer, token: Option<String>) -> Fetcher {
+        let mut providers = Providers::default();
+        let site = dedupd_provider_huggingface::HuggingFace::new(provider.uri(), token);
+        providers.push(site.unwrap());
+        Fetcher::new(providers).unwrap()
+    }
 
     fn sha256_of(bytes: &[u8]) -> String {
         let dir = tempfile::tempdir().unwrap();
@@ -944,7 +927,7 @@ mod tests {
             .mount(&cdn)
             .await;
         let provider = redirecting(&cdn).await;
-        let fetcher = Fetcher::new(provider.uri(), Some("secret-token".into())).unwrap();
+        let fetcher = fetcher(&provider, Some("secret-token".into()));
         let s = scratch();
         let sha = sha256_of(&bytes);
         let url = format!("{}/org/repo/resolve/main/model.bin", provider.uri());
@@ -978,6 +961,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn another_site_a_redirect_leads_to_is_shown_no_token() {
+        let other = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![1u8; 8]))
+            .mount(&other)
+            .await;
+        let asked = redirecting(&other).await;
+        // Both sites take a token, each its own.
+        let mut providers = Providers::default();
+        for (site, token) in [(&asked, "asked"), (&other, "other")] {
+            let site =
+                dedupd_provider_huggingface::HuggingFace::new(site.uri(), Some(token.into()));
+            providers.push(site.unwrap());
+        }
+        let fetcher = Fetcher::new(providers).unwrap();
+        let url = format!("{}/org/repo/resolve/main/model.bin", asked.uri());
+        // With dedupd's own token, and with a client's.
+        for auth in [None, Some("Bearer client")] {
+            fetcher.prefix_sized(&url, 8, auth).await.unwrap();
+        }
+        let shown = |got: Vec<wiremock::Request>| -> Vec<Option<String>> {
+            let value = |r: &wiremock::Request| r.headers.get("authorization").cloned();
+            got.iter()
+                .map(|r| value(r).map(|v| v.to_str().unwrap().to_string()))
+                .collect()
+        };
+        assert_eq!(
+            shown(asked.received_requests().await.unwrap()),
+            [Some("Bearer asked".into()), Some("Bearer client".into())]
+        );
+        assert_eq!(
+            shown(other.received_requests().await.unwrap()),
+            [None, None]
+        );
+    }
+
+    #[tokio::test]
     async fn a_refusal_names_the_address_asked_for_not_the_signed_one() {
         let cdn = MockServer::start().await;
         Mock::given(method("GET"))
@@ -986,7 +1006,7 @@ mod tests {
             .mount(&cdn)
             .await;
         let provider = redirecting(&cdn).await;
-        let fetcher = Fetcher::new(provider.uri(), None).unwrap();
+        let fetcher = fetcher(&provider, None);
         let s = scratch();
         let url = format!("{}/org/repo/resolve/main/model.bin", provider.uri());
 
@@ -1017,7 +1037,7 @@ mod tests {
             .expect(1)
             .mount(&provider)
             .await;
-        let fetcher = Fetcher::new(provider.uri(), None).unwrap();
+        let fetcher = fetcher(&provider, None);
         let s = scratch();
         let said = fetcher
             .fetch(

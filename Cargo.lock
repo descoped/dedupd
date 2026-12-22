@@ -563,6 +563,7 @@ dependencies = [
  "dedupd-client",
  "dedupd-core",
  "dedupd-provider",
+ "dedupd-provider-huggingface",
  "dedupd-provider-modelscope",
  "dedupd-server",
  "serde_json",
@@ -599,6 +600,7 @@ dependencies = [
  "anyhow",
  "dedupd-api",
  "dedupd-provider",
+ "dedupd-provider-huggingface",
  "futures-util",
  "hex",
  "libc",
@@ -633,12 +635,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dedupd-provider-huggingface"
+version = "0.8.2"
+dependencies = [
+ "dedupd-api",
+ "dedupd-provider",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
 name = "dedupd-provider-modelscope"
 version = "0.8.2"
 dependencies = [
  "dedupd-api",
  "dedupd-core",
  "dedupd-provider",
+ "dedupd-provider-huggingface",
  "hex",
  "reqwest",
  "serde",
@@ -660,6 +677,7 @@ dependencies = [
  "dedupd-client",
  "dedupd-core",
  "dedupd-provider",
+ "dedupd-provider-huggingface",
  "dedupd-provider-modelscope",
  "futures-util",
  "hex",

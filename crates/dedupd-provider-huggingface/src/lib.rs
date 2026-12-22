@@ -1,17 +1,17 @@
-//! Read-only client for the Hugging Face Hub API: just enough to learn what a
-//! repository revision contains.
+//! Hugging Face as a source of models: a read-only client for the Hub's API,
+//! and the token it is asked with.
 
-mod provider;
-pub mod security;
+mod security;
+mod source;
+mod token;
 
-pub use provider::{SOURCE, made_from};
+pub use source::SOURCE;
+pub use token::Token;
 
 use dedupd_provider::governor::{self, Class, Governor};
-use dedupd_provider::{ProviderError, RepoFile, Snapshot, is_commit};
+use dedupd_provider::{ProviderError, RepoFile, Snapshot, is_commit, names};
 use serde::Deserialize;
 use std::sync::Arc;
-
-pub const DEFAULT_ENDPOINT: &str = "https://huggingface.co";
 
 #[derive(Deserialize)]
 struct RawEntry {
@@ -29,16 +29,14 @@ struct RawLfs {
     oid: String,
 }
 
-pub use crate::token::Token;
-
-pub struct HubClient {
+pub struct HuggingFace {
     http: reqwest::Client,
     endpoint: String,
     token: Arc<Token>,
     governor: Arc<Governor>,
 }
 
-impl HubClient {
+impl HuggingFace {
     pub fn new(endpoint: impl Into<String>, token: Option<String>) -> Result<Self, ProviderError> {
         let http = reqwest::Client::builder()
             .user_agent(dedupd_provider::USER_AGENT)
@@ -53,15 +51,10 @@ impl HubClient {
         })
     }
 
-    /// Send `token`, shared with the fetcher, in place of a fixed one.
+    /// Send `token` in place of a fixed one.
     pub fn with_token(mut self, token: Arc<Token>) -> Self {
         self.token = token;
         self
-    }
-
-    /// The token this client sends.
-    pub fn token(&self) -> &Arc<Token> {
-        &self.token
     }
 
     /// Share `governor` with everything else that asks the provider.
@@ -70,19 +63,9 @@ impl HubClient {
         self
     }
 
-    pub fn endpoint(&self) -> &str {
-        &self.endpoint
-    }
-
     /// Whether a token is sent with requests to the Hub.
-    pub fn has_token(&self) -> bool {
+    fn has_token(&self) -> bool {
         self.token.get().is_some()
-    }
-
-    /// Where `token_from_environment` would read the token from: the name
-    /// of the variable or the path of the file. `None` when there is none.
-    pub fn token_source() -> Option<String> {
-        crate::token::source()
     }
 
     /// A GET under the endpoint, for the parts of the Hub API this client
@@ -91,18 +74,13 @@ impl HubClient {
     ///
     /// The path goes into the address as it is: the caller has checked
     /// every part of it that came from outside (`names`).
-    pub async fn api(
+    async fn api(
         &self,
         path_and_query: &str,
         what: &str,
     ) -> Result<reqwest::Response, ProviderError> {
         let url = format!("{}{path_and_query}", self.endpoint);
         self.get(&url, what, None).await
-    }
-
-    /// The token other Hugging Face tools use: `HF_TOKEN`, else the token file.
-    pub fn token_from_environment() -> Option<String> {
-        crate::token::from_environment()
     }
 
     async fn get(
@@ -113,7 +91,7 @@ impl HubClient {
     ) -> Result<reqwest::Response, ProviderError> {
         // The token goes to the configured endpoint only, never anywhere a
         // response might point.
-        if !crate::token::goes_to(&self.endpoint, url) {
+        if !token::goes_to(&self.endpoint, url) {
             return Err(ProviderError::Malformed(format!(
                 "refusing to follow a link away from {}: {url}",
                 self.endpoint
@@ -151,14 +129,10 @@ impl HubClient {
         }
     }
 
-    /// Resolve `revision` (a branch, tag or commit) and list its files.
-    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, ProviderError> {
-        self.snapshot_as(repo, revision, None).await
-    }
-
-    /// Like `snapshot`, but asking with the caller's own `Authorization`
-    /// value when it has one, so the Hub decides what that caller may see.
-    pub async fn snapshot_as(
+    /// Resolve `revision` (a branch, tag or commit) and list its files, asked
+    /// with the caller's own `Authorization` value when it has one, so the
+    /// Hub decides what that caller may see.
+    async fn listing(
         &self,
         repo: &str,
         revision: &str,
@@ -166,7 +140,7 @@ impl HubClient {
     ) -> Result<Snapshot, ProviderError> {
         // Checked here, whoever calls: both go into the address, and the
         // daemon's own token may go with it.
-        if !crate::names::is_model_name(repo) || !crate::names::is_revision(revision) {
+        if !names::is_model_name(repo) || !names::is_revision(revision) {
             return Err(ProviderError::Malformed(format!(
                 "{repo}@{revision} is not a model and a revision"
             )));
@@ -218,10 +192,10 @@ impl HubClient {
                 // in the store), so a listing that holds anything but a
                 // plain path and plain hashes is refused whole.
                 let hash_ok = match &raw.lfs {
-                    Some(lfs) => crate::names::is_sha256(&lfs.oid),
-                    None => crate::names::is_git_oid(&raw.oid),
+                    Some(lfs) => names::is_sha256(&lfs.oid),
+                    None => names::is_git_oid(&raw.oid),
                 };
-                if !crate::names::is_file_path(&raw.path) || !hash_ok {
+                if !names::is_file_path(&raw.path) || !hash_ok {
                     let hash = raw
                         .lfs
                         .as_ref()
@@ -259,12 +233,12 @@ impl HubClient {
     }
 }
 
-impl HubClient {
+impl HuggingFace {
     /// The Hugging Face account the token belongs to. `None` when there is
     /// no token, or when it belongs to an organisation, which likes nothing.
     /// Hugging Face limits how often this may be asked; the caller keeps
     /// the answer.
-    pub async fn whoami(&self) -> Result<Option<String>, ProviderError> {
+    async fn user(&self) -> Result<Option<String>, ProviderError> {
         if !self.has_token() {
             return Ok(None);
         }
@@ -279,7 +253,7 @@ impl HubClient {
             return Ok(None);
         }
         let name = me.get("name").and_then(|v| v.as_str()).unwrap_or_default();
-        if !crate::names::is_name_part(name) {
+        if !names::is_name_part(name) {
             return Err(ProviderError::Malformed(format!("account name {name:?}")));
         }
         Ok(Some(name.to_string()))
@@ -288,8 +262,8 @@ impl HubClient {
     /// The models `user` has liked, as `org/repo`. Likes are public on
     /// Hugging Face; datasets, Spaces and names that are not a model's
     /// are left out.
-    pub async fn liked_models(&self, user: &str) -> Result<Vec<String>, ProviderError> {
-        if !crate::names::is_name_part(user) {
+    async fn liked_models(&self, user: &str) -> Result<Vec<String>, ProviderError> {
+        if !names::is_name_part(user) {
             return Err(ProviderError::Malformed(format!("account name {user:?}")));
         }
         let mut models = Vec::new();
@@ -311,7 +285,7 @@ impl HubClient {
                 let repo = &like["repo"];
                 if repo["type"].as_str() == Some("model")
                     && let Some(name) = repo["name"].as_str()
-                    && crate::names::is_repo_name(name)
+                    && names::is_repo_name(name)
                 {
                     models.push(name.to_string());
                 }
@@ -352,7 +326,7 @@ impl Pages {
 }
 
 /// Pull the `rel="next"` target out of a `Link` header.
-pub fn next_link(header: &str) -> Option<String> {
+fn next_link(header: &str) -> Option<String> {
     header.split(',').find_map(|part| {
         let (target, params) = part.split_once(';')?;
         let is_next = params
@@ -366,6 +340,7 @@ pub fn next_link(header: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dedupd_provider::Provider;
     use serde_json::json;
     use wiremock::matchers::{header, method, path, query_param, query_param_is_missing};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -425,7 +400,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
+        let hub = HuggingFace::new(server.uri(), Some("secret".into())).unwrap();
         let snap = hub.snapshot("org/repo", "main").await.unwrap();
         assert_eq!(snap.commit, COMMIT);
         assert_eq!(
@@ -484,7 +459,7 @@ mod tests {
                 ])))
                 .mount(&server)
                 .await;
-            let hub = HubClient::new(server.uri(), None).unwrap();
+            let hub = HuggingFace::new(server.uri(), None).unwrap();
             assert!(
                 matches!(
                     hub.snapshot("org/repo", "main").await,
@@ -502,7 +477,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(401))
             .mount(&server)
             .await;
-        let hub = HubClient::new(server.uri(), None).unwrap();
+        let hub = HuggingFace::new(server.uri(), None).unwrap();
         let err = hub.snapshot("org/gone", "main").await.unwrap_err();
         assert!(matches!(
             err,
@@ -532,7 +507,7 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let hub = HubClient::new(server.uri(), None).unwrap();
+        let hub = HuggingFace::new(server.uri(), None).unwrap();
         let said = hub.snapshot("org/repo", "main").await.unwrap_err();
         assert!(said.to_string().contains("already read"), "{said}");
 
@@ -548,7 +523,7 @@ mod tests {
         // Nothing is mounted: a request would be answered 404, which reads
         // as "not available". These are refused before any request.
         let server = MockServer::start().await;
-        let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
+        let hub = HuggingFace::new(server.uri(), Some("secret".into())).unwrap();
         for (repo, revision) in [
             ("org/repo", ".."),
             ("org/repo", "main?x=1"),
@@ -590,7 +565,7 @@ mod tests {
             ])))
             .mount(&server)
             .await;
-        let hub = HubClient::new(server.uri(), None).unwrap();
+        let hub = HuggingFace::new(server.uri(), None).unwrap();
         let Err(ProviderError::Malformed(why)) = hub.snapshot("org/repo", "main").await else {
             panic!("a listing with a withheld hash was taken");
         };
@@ -617,7 +592,7 @@ mod tests {
             )
             .mount(&server)
             .await;
-        let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
+        let hub = HuggingFace::new(server.uri(), Some("secret".into())).unwrap();
         assert!(matches!(
             hub.snapshot("org/repo", "main").await,
             Err(ProviderError::Malformed(_))
@@ -643,7 +618,7 @@ mod tests {
             )
             .mount(&server)
             .await;
-        let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
+        let hub = HuggingFace::new(server.uri(), Some("secret".into())).unwrap();
         assert!(matches!(
             hub.snapshot("org/repo", "main").await,
             Err(ProviderError::Malformed(_))
@@ -691,16 +666,16 @@ mod tests {
             )
             .mount(&server)
             .await;
-        let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
-        assert_eq!(hub.whoami().await.unwrap().as_deref(), Some("ove"));
+        let hub = HuggingFace::new(server.uri(), Some("secret".into())).unwrap();
+        assert_eq!(hub.user().await.unwrap().as_deref(), Some("ove"));
         assert_eq!(
             hub.liked_models("ove").await.unwrap(),
             ["org/first", "org/second"]
         );
         assert!(hub.liked_models("../x").await.is_err());
         // No token: nobody to ask about, and nothing is sent.
-        let anonymous = HubClient::new(server.uri(), None).unwrap();
-        assert_eq!(anonymous.whoami().await.unwrap(), None);
+        let anonymous = HuggingFace::new(server.uri(), None).unwrap();
+        assert_eq!(anonymous.user().await.unwrap(), None);
     }
 
     #[tokio::test]
@@ -723,7 +698,7 @@ mod tests {
                 .map(|t| t.trim().to_string())
                 .filter(|t| !t.is_empty())
         });
-        let hub = HubClient::new(server.uri(), None)
+        let hub = HuggingFace::new(server.uri(), None)
             .unwrap()
             .with_token(token.clone());
         assert!(!hub.has_token());
@@ -732,7 +707,7 @@ mod tests {
         std::fs::write(&file, "second\n").unwrap();
         assert!(token.refresh());
         assert!(!token.refresh(), "the same again");
-        assert_eq!(hub.whoami().await.unwrap().as_deref(), Some("ove"));
+        assert_eq!(hub.user().await.unwrap().as_deref(), Some("ove"));
 
         std::fs::remove_file(&file).unwrap();
         assert!(token.refresh());

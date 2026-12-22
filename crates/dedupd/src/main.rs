@@ -8,11 +8,9 @@ use dedupd_core::config::Config;
 use dedupd_core::db::Db;
 use dedupd_core::engine::Engine;
 use dedupd_core::fetch::{Fetcher, Progress};
-use dedupd_core::hub::HubClient;
 use dedupd_core::place::AppDirs;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::store::Store;
-use dedupd_core::token::Token;
 use dedupd_core::{Home, archive, status};
 use dedupd_provider::governor::Governor;
 use std::path::{Path, PathBuf};
@@ -269,9 +267,8 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         .context("HOME is not set; pass --home")?;
     let home = Home::new(root);
     let config = Config::load(&home)?;
-    let endpoint = endpoint.unwrap_or_else(|| config.hf_endpoint().to_string());
-    let token = Token::from_environment();
     let governor = Governor::new(config.max_connections(), config.speed_limit());
+    let providers = providers::built_in(&config, endpoint.as_deref(), &governor)?;
     let engines = Arc::new(dedupd_core::scan::engine::Engines::new(
         home.root().join("scanners"),
         config.clamav_dirs(),
@@ -284,13 +281,8 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
             store
         },
         db: Mutex::new(Db::open(&home.db_path())?),
-        hub: HubClient::new(endpoint.clone(), None)?
-            .with_token(token.clone())
-            .with_governor(governor.clone()),
-        others: providers::others(&config)?,
-        fetcher: Fetcher::new(endpoint, None)?
-            .with_token(token)
-            .with_governor(governor.clone()),
+        fetcher: Fetcher::new(providers.clone())?.with_governor(governor.clone()),
+        providers,
         dirs: AppDirs::resolve(&config)?,
         machines: dedupd_core::machine::probe().into_iter().collect(),
         fit_limits: Mutex::new(config.fit_limits()),
@@ -567,11 +559,11 @@ async fn cmd_adopt(
         Event::File(_) => {}
         Event::Error { path, reason } => eprintln!("  FAILED {path}: {reason}"),
     };
-    let hub = (!offline).then_some(&o.engine.hub);
+    let providers = (!offline).then_some(&o.engine.providers);
     let outcomes = adopt::adopt(
         &o.engine.db,
         &o.engine.store,
-        hub,
+        providers,
         repos,
         &opts,
         &mut on_event,

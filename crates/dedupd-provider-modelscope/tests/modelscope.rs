@@ -137,7 +137,9 @@ fn there(server: &MockServer) -> ModelScope {
 }
 
 fn sources() -> Sources {
-    [&dedupd_core::hub::SOURCE, &SOURCE].into_iter().collect()
+    [&dedupd_provider_huggingface::SOURCE, &SOURCE]
+        .into_iter()
+        .collect()
 }
 
 fn request(spec: &str, apps: &[App]) -> PullRequest {
@@ -204,7 +206,7 @@ async fn what_the_apps_hold_stays_modelscopes_after_a_scan() {
     adopt::adopt(
         &e.db,
         &e.store,
-        Some(&e.hub),
+        Some(&e.providers),
         found,
         &Default::default(),
         &mut |_| {},
@@ -412,7 +414,7 @@ async fn a_search_is_asked_in_modelscopes_words() {
         sort: SearchSort::Modified,
         ..Default::default()
     };
-    let search = f.e.at(SOURCE.id).unwrap();
+    let search = f.e.providers.at(SOURCE.id).unwrap();
     let page = search.search(&query, 100).await.unwrap();
     assert_eq!(page.models[0].name, "org/page-1");
     assert_eq!(page.next.as_deref(), Some("2"));

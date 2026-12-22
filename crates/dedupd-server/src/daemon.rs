@@ -263,7 +263,7 @@ async fn adopt_new(
     let outcomes = adopt::adopt(
         &engine.db,
         &engine.store,
-        Some(&engine.hub),
+        Some(&engine.providers),
         repos,
         &opts,
         &mut |_| {},

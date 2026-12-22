@@ -160,7 +160,7 @@ impl Server {
         };
         let open = is_open(&archived);
 
-        match self.engine.hub.snapshot_as(repo, rev, auth).await {
+        match self.hub().snapshot_as(repo, rev, auth).await {
             Ok(snap) => {
                 let (name, at) = (repo.to_string(), rev.to_string());
                 let (snap, written) = self
@@ -545,7 +545,7 @@ async fn relay_audited(
         return plain(StatusCode::BAD_REQUEST, "that is not a revision");
     }
     let in_address = rev.replace('/', "%2F");
-    let url = server.engine.fetcher.resolve_url(repo, &in_address, path);
+    let url = server.hub().file_url(repo, &in_address, path);
     let from = Source {
         url: &url,
         auth: call.header(header::AUTHORIZATION),
@@ -624,10 +624,7 @@ pub(crate) async fn resolve(
     let url = if found.from_archive && known.is_none() {
         String::new()
     } else {
-        server
-            .engine
-            .fetcher
-            .resolve_url(repo, &found.snap.commit, &path)
+        server.hub().file_url(repo, &found.snap.commit, &path)
     };
     let key = format!("{repo}@{}/{path}", found.snap.commit);
     let sha = known

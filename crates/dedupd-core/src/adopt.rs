@@ -5,13 +5,12 @@
 
 use crate::db::{Db, NewPlacement, ORIGIN_ADOPTED, PROVIDER_HF, lock};
 use crate::hash::{FileHashes, hash_file};
-use crate::hub::HubClient;
 use crate::sources::{LocalFile, LocalRepo};
 use crate::store::{Added, Fingerprint, Store};
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::library::VerifyState;
-use dedupd_provider::{ProviderError, RepoFile, Snapshot, Sources};
+use dedupd_provider::{ProviderError, Providers, RepoFile, Snapshot, Sources};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -203,7 +202,7 @@ impl RepoState {
 async fn plan_repo(
     db: &Mutex<Db>,
     store: &Store,
-    hub: Option<&HubClient>,
+    providers: Option<&Providers>,
     repo_index: usize,
     repo: LocalRepo,
     opts: &Options,
@@ -214,14 +213,16 @@ async fn plan_repo(
     // only by a name and a revision that are ones: both come from folder
     // names here and go into the address asked. Anything else is adopted
     // without asking.
-    let hub = hub.filter(|_| {
-        repo.provider == PROVIDER_HF
-            && crate::names::is_repo_name(&repo.name)
-            && (revision == "main" || dedupd_provider::is_commit(revision))
-    });
-    let (upstream, snapshot) = match hub {
+    let asked = providers
+        .filter(|_| {
+            repo.provider == PROVIDER_HF
+                && crate::names::is_repo_name(&repo.name)
+                && (revision == "main" || dedupd_provider::is_commit(revision))
+        })
+        .and_then(|p| p.of(&repo.name));
+    let (upstream, snapshot) = match asked {
         None => (Upstream::NotAsked, None),
-        Some(hub) => match hub.snapshot(&repo.name, revision).await {
+        Some((provider, name)) => match provider.snapshot(name, revision).await {
             Ok(s) => (Upstream::Commit(s.commit.clone()), Some(s)),
             Err(e @ ProviderError::NotAvailable { .. }) => {
                 (Upstream::NotAvailable(e.to_string()), None)
@@ -402,12 +403,12 @@ fn record_hashed(
     })
 }
 
-/// Adopt every file in `repos`. `hub` is `None` to work without asking the
-/// provider; files are then recorded as unchecked.
+/// Adopt every file in `repos`. `providers` is `None` to work without asking
+/// anyone; files are then recorded as unchecked.
 pub async fn adopt(
     db: &Mutex<Db>,
     store: &Store,
-    hub: Option<&HubClient>,
+    providers: Option<&Providers>,
     repos: Vec<LocalRepo>,
     opts: &Options,
     on_event: &mut (dyn FnMut(Event<'_>) + Send),
@@ -418,7 +419,7 @@ pub async fn adopt(
 
     for (repo_index, repo) in repos.into_iter().enumerate() {
         let (state, outcome, to_hash) =
-            plan_repo(db, store, hub, repo_index, repo, opts, on_event).await?;
+            plan_repo(db, store, providers, repo_index, repo, opts, on_event).await?;
         states.push(state);
         outcomes.push(outcome);
         jobs.extend(to_hash);

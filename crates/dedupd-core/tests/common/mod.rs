@@ -6,11 +6,11 @@ use dedupd_core::Home;
 use dedupd_core::db::Db;
 use dedupd_core::engine::Engine;
 use dedupd_core::fetch::Fetcher;
-use dedupd_core::hub::HubClient;
 use dedupd_core::place::AppDirs;
 use dedupd_core::store::Store;
-use dedupd_provider::Provider;
 use dedupd_provider::governor::Governor;
+use dedupd_provider::{Provider, Providers};
+use dedupd_provider_huggingface::HuggingFace;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -141,17 +141,17 @@ fn engine_built(
     // Small parts and short waits, so a test file of a few hundred kilobytes
     // goes through the same paths as a model of many gigabytes.
     let governor = Governor::new(8, 0);
+    let hub = HuggingFace::new(endpoint, token).unwrap();
+    let mut providers = Providers::default();
+    providers.push(hub.with_governor(governor.clone()));
     Arc::new(Engine {
         db: Mutex::new(Db::open(&home.db_path()).unwrap()),
         store: Store::open(home).unwrap().with_archive(archive),
-        hub: HubClient::new(endpoint, token.clone())
-            .unwrap()
-            .with_governor(governor.clone()),
-        others: Vec::new(),
-        fetcher: Fetcher::new(endpoint, token)
+        fetcher: Fetcher::new(providers.clone())
             .unwrap()
             .with_governor(governor.clone())
             .with_tuning(PART_SIZE, Duration::from_millis(20)),
+        providers,
         dirs: AppDirs::under(apps),
         machines: vec![test_machine()],
         fit_limits: Mutex::new(Default::default()),
@@ -164,10 +164,18 @@ fn engine_built(
     })
 }
 
-/// The same engine, which also downloads from `provider`'s site.
+/// Hugging Face at `endpoint` as the only source, asked without a token.
+pub fn hugging_face(endpoint: String) -> Providers {
+    let mut providers = Providers::default();
+    providers.push(HuggingFace::new(endpoint, None).unwrap());
+    providers
+}
+
+/// The same engine, which also downloads from `provider`'s site. Its fetcher
+/// is not told of it, so this is for a site that takes no token.
 pub fn with_provider(engine: Arc<Engine>, provider: impl Provider + 'static) -> Arc<Engine> {
     let mut engine = Arc::into_inner(engine).expect("an engine that is not in use yet");
-    engine.others.push(Box::new(provider));
+    engine.providers.push(provider);
     Arc::new(engine)
 }
 

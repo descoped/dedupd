@@ -9,7 +9,6 @@ use dedupd_core::Home;
 use dedupd_core::adopt::{self, Action, Options, Upstream};
 use dedupd_core::db::Db;
 use dedupd_core::hash::hash_file;
-use dedupd_core::hub::HubClient;
 use dedupd_core::sources::bionic;
 use dedupd_core::status::status;
 use dedupd_core::store::Store;
@@ -102,7 +101,7 @@ fn verify_of<'a>(o: &'a adopt::RepoOutcome, rel: &str) -> (VerifyState, Action, 
 async fn adopts_verifies_and_leaves_app_files_alone() {
     let fx = fixture();
     let server = fake_hub(&fx.models).await;
-    let hub = HubClient::new(server.uri(), None).unwrap();
+    let hub = common::hugging_face(server.uri());
     let store = Store::open(&fx.home).unwrap();
     let db = std::sync::Mutex::new(Db::open(&fx.home.db_path()).unwrap());
     let before = snapshot_of(&fx.models);
@@ -166,7 +165,7 @@ async fn adopts_verifies_and_leaves_app_files_alone() {
 async fn second_run_does_not_rehash_and_offline_keeps_earlier_verification() {
     let fx = fixture();
     let server = fake_hub(&fx.models).await;
-    let hub = HubClient::new(server.uri(), None).unwrap();
+    let hub = common::hugging_face(server.uri());
     let store = Store::open(&fx.home).unwrap();
     let db = std::sync::Mutex::new(Db::open(&fx.home.db_path()).unwrap());
     let opts = Options::default();
@@ -222,7 +221,7 @@ async fn offline_first_run_is_unchecked_then_verified_without_rehash() {
     );
 
     let server = fake_hub(&fx.models).await;
-    let hub = HubClient::new(server.uri(), None).unwrap();
+    let hub = common::hugging_face(server.uri());
     let out = adopt::adopt(&db, &store, Some(&hub), scan(), &opts, &mut |_| {})
         .await
         .unwrap();
@@ -239,7 +238,7 @@ async fn offline_first_run_is_unchecked_then_verified_without_rehash() {
 async fn dry_run_writes_nothing() {
     let fx = fixture();
     let server = fake_hub(&fx.models).await;
-    let hub = HubClient::new(server.uri(), None).unwrap();
+    let hub = common::hugging_face(server.uri());
     let store = Store::open(&fx.home).unwrap();
     let db = std::sync::Mutex::new(Db::open(&fx.home.db_path()).unwrap());
     let opts = Options {
@@ -272,7 +271,7 @@ async fn repo_missing_upstream_is_still_adopted() {
         .respond_with(ResponseTemplate::new(404))
         .mount(&server)
         .await;
-    let hub = HubClient::new(server.uri(), None).unwrap();
+    let hub = common::hugging_face(server.uri());
     let store = Store::open(&fx.home).unwrap();
     let db = std::sync::Mutex::new(Db::open(&fx.home.db_path()).unwrap());
 

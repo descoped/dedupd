@@ -3157,7 +3157,7 @@ async fn a_kept_manifest_is_not_served_with_a_template_the_audit_stops() {
         .await
         .unwrap();
     assert!(manifest.contains(&sha256(bad)));
-    let snap = fx.server.engine.hub.snapshot(REPO, "main").await.unwrap();
+    let snap = fx.server.engine.snapshot(REPO, "main").await.unwrap();
     {
         let mut db = fx.server.engine.db();
         db.archive_snapshot("hf", REPO, "main", &snap).unwrap();
@@ -3319,4 +3319,63 @@ async fn discover_searches_the_source_it_is_asked_for() {
         let (status, _) = control(&fx, "GET", &format!("hub/search?{bad}"), None).await;
         assert_eq!(status, 400, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn a_daemon_without_hugging_face_serves_its_other_sources() {
+    let mut fx = fixture().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let engine = common::engine(&home, "http://127.0.0.1:9", &dir.path().join("apps"), None);
+    let mut engine = Arc::into_inner(engine).unwrap();
+    engine.providers = Default::default();
+    let there = dedupd_provider_modelscope::ModelScope::new(&fx.upstream.uri()).unwrap();
+    let engine = common::with_provider(Arc::new(engine), there);
+    let server = Server::new(engine, Config::default(), home).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    fx.base = format!("http://{}", listener.local_addr().unwrap());
+    fx.server = server.clone();
+    tokio::spawn(dedupd_server::serve(
+        server,
+        listener,
+        std::future::pending(),
+    ));
+
+    // There is no Hub to answer for or to pass anything on to.
+    for asked in [
+        "api/models/org/Repo-GGUF",
+        "org/Repo-GGUF/resolve/main/model.gguf",
+        "v2/org/Repo-GGUF/manifests/latest",
+        "api/whoami-v2",
+        "datasets/org/data",
+    ] {
+        let url = format!("{}/{asked}", fx.base);
+        let status = fx.http.get(url).send().await.unwrap().status();
+        assert_eq!(status, 404, "{asked}");
+    }
+    assert!(fx.upstream.received_requests().await.unwrap().is_empty());
+
+    // The control API works, with the sources there are.
+    let (status, now) = control(&fx, "GET", "status", None).await;
+    assert_eq!(status, 200, "{now}");
+    assert_eq!(
+        (&now["endpoint"], &now["daemon"]["token"]),
+        (&json!(""), &json!(false))
+    );
+    let (_, apps) = control(&fx, "GET", "apps", None).await;
+    let ids: Vec<_> = apps["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["id"])
+        .collect();
+    assert_eq!(ids, ["modelscope"]);
+    for path in ["favorites", "config"] {
+        let (status, answer) = control(&fx, "GET", path, None).await;
+        assert_eq!(status, 200, "{path}: {answer}");
+    }
+    // A plain name is Hugging Face's, so it is no model here.
+    let asked = json!({"model": "org/Repo-GGUF"});
+    let (status, said) = control(&fx, "POST", "pull", Some(asked)).await;
+    assert_eq!(status, 400, "{said}");
 }

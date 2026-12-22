@@ -71,7 +71,7 @@ struct State {
 /// Paces every request to the provider: how many downloads run at once,
 /// how long to hold back when the provider says so, and the owner's
 /// ceilings on connections and bytes per second. One per engine, shared by
-/// the hub client and the fetcher.
+/// Hugging Face's client and the fetcher.
 pub struct Governor {
     state: Mutex<State>,
     freed: Notify,

@@ -3,7 +3,6 @@
 
 use crate::db::{self, Db};
 use crate::fetch::Fetcher;
-use crate::hub::HubClient;
 use crate::machine::FitLimits;
 use crate::place::AppDirs;
 use crate::profile::Installed;
@@ -11,24 +10,22 @@ use crate::store::Store;
 use anyhow::Result;
 use dedupd_api::app::Machine;
 use dedupd_provider::governor::Governor;
-use dedupd_provider::{Provider, ProviderError, Snapshot, Sources};
+use dedupd_provider::{Provider, ProviderError, Providers, Snapshot, Sources};
 use std::sync::{Arc, Mutex};
 
 /// Everything an operation needs.
 pub struct Engine {
     pub db: Mutex<Db>,
     pub store: Store,
-    pub hub: HubClient,
-    /// The providers of the other sources that are built in; the program
-    /// picks them.
-    pub others: Vec<Box<dyn Provider>>,
+    /// The sites models can be downloaded from; the program picks them.
+    pub providers: Providers,
     pub fetcher: Fetcher,
     pub dirs: AppDirs,
     /// The Macs models can be run on, this one first, as they were read.
     pub machines: Vec<Machine>,
     /// What the owner counts as fitting; `machines()` applies it.
     pub fit_limits: Mutex<FitLimits>,
-    /// Paces every request to the provider; shared by `hub` and `fetcher`.
+    /// Paces every request to the provider; shared by the providers and `fetcher`.
     pub governor: Arc<Governor>,
     /// The virus scanner the owner has, or none.
     pub scanner: Arc<dyn crate::scan::Scanner>,
@@ -62,34 +59,16 @@ impl Engine {
     /// Who to ask about `repo`, and the model's name there. Fails for a name
     /// of no source this build has.
     pub fn provider<'a>(&self, repo: &'a str) -> Result<(&dyn Provider, &'a str), ProviderError> {
-        let (host, name) = crate::names::split_host(repo);
-        self.providers()
-            .find(|p| p.source().host == host.unwrap_or_default())
-            .filter(|_| crate::names::is_model_name(name))
-            .map(|p| (p, name))
-            .ok_or_else(|| {
-                ProviderError::Malformed(format!(
-                    "{repo} is not from a source this dedupd downloads from"
-                ))
-            })
+        self.providers.of(repo).ok_or_else(|| {
+            ProviderError::Malformed(format!(
+                "{repo} is not from a source this dedupd downloads from"
+            ))
+        })
     }
 
-    /// Every provider there is, Hugging Face first.
-    fn providers(&self) -> impl Iterator<Item = &dyn Provider> {
-        let others = self.others.iter().map(|p| p.as_ref() as &dyn Provider);
-        std::iter::once(&self.hub as &dyn Provider).chain(others)
-    }
-
-    /// The provider a request's word names (`Source::id`); an empty word is
-    /// the first one.
-    pub fn at(&self, id: &str) -> Option<&dyn Provider> {
-        self.providers()
-            .find(|p| id.is_empty() || p.source().id == id)
-    }
-
-    /// The sites models can be downloaded from.
+    /// The sites models can be downloaded from, as data.
     pub fn sources(&self) -> Sources {
-        self.providers().map(|p| p.source()).collect()
+        self.providers.sources()
     }
 
     /// The apps that are installed, on the Macs models are judged against
