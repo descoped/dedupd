@@ -1,6 +1,6 @@
 ---
 title: "Roadmap"
-description: "What dedupd has today and what is planned: the catalogue, ModelScope, Linux with NVIDIA GPUs and more apps."
+description: "Available features and planned work: the catalogue, ModelScope, Linux with NVIDIA GPUs and more apps."
 group: Project
 order: 7
 ---
@@ -15,19 +15,19 @@ and has no dates. A platform, an app or a model source is called supported only 
 
 ## Available today
 
-| Area | What dedupd has |
+| Area | Capability |
 |---|---|
 | Platform | macOS 26 on Apple silicon. Requires APFS, with a store on each volume that holds the apps' model directories |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache, which serves `hf`, `huggingface_hub`, `mlx_lm` and llama.cpp |
 | Model source | Hugging Face |
 | Store | One file per content, named by its sha256, shared with the apps as clones. Existing models are adopted; duplicate copies are replaced by clones |
 | Downloads | A durable queue with pause, resume and retry, paced by what the source allows. Every file is verified against its sha256 |
-| Fit | Every model in search results and the library says whether it runs on this Mac and in which app, judged by the memory the GPU may use (with limits you can set), the format and the kind of model, with one quantization recommended |
-| Safety | A look at a model before its weights are downloaded: names of files, the layout of GGUF and safetensors files, and chat templates. A model that fails is not downloaded and is shown with a no-entry sign and the reason. The ClamAV the owner has installed, set up for dedupd with settings and signatures of its own and started only while a scan needs it, is asked about downloaded code before a model is activated, and again when its signatures are newer. The control API asks every caller for a token that the daemon makes at each start. See [Safety](safety.md) |
+| Memory fit | A rating of every model against the memory available to the GPU, with configurable limits, and the apps that support its format and type. One recommended quantization per model |
+| Safety | Inspection of file names, GGUF and safetensors headers, chat templates and Hugging Face's scan status before the weights are downloaded, and again before activation. Optional ClamAV scan of scripts, pickle files, archives and executables. Override of a forbidden finding in the app, with authentication. A control API that requires a token. See [Safety](safety.md) |
 | Front ends | The Hugging Face Hub API and the Ollama registry API on a local port, answered from the store, also when the source is unreachable |
-| App profiles | The rules for each app as data: which formats it takes, by which method, at what cost in disk space, and with which versions of the app this was tested |
-| Stores | A store on each APFS volume that holds app folders, for example an external SSD for Ollama beside the internal disk for Bionic. An app is given models from the store on its volume; Activate copies what that store lacks, after showing the size; a download goes to the store of the apps it is for |
-| Archives | Several named archives on other disks; one can receive a copy of every stored file; archive one model to the archive chosen, and restore it into the store chosen |
+| App profiles | The supported formats, placement method, additional disk space and tested versions of each app, defined as data |
+| Stores | One store on each APFS volume that holds app folders, for example an external SSD for Ollama and the internal disk for Bionic. Activation copies missing files between stores after showing the size |
+| Archives | Several named archives on other disks. One can receive a copy of every stored file. Single models can be archived and restored |
 | Interfaces | The `dedupd` command, a control API, and a macOS app |
 | Distribution | A notarised disk image of the app, which carries the command and the daemon |
 
@@ -39,7 +39,6 @@ and has no dates. A platform, an app or a model source is called supported only 
 | 2 | ModelScope | A second model source |
 | 3 | Linux | The daemon and the command line on Linux, for machines with NVIDIA GPUs |
 | 4 | More apps | Further app profiles, one at a time |
-| – | Download anyway | In the app, for a model that failed the look: system authentication, then a second confirmation, and never activated by the download. No command-line form. Not built yet |
 
 Each item is usable on its own.
 
@@ -79,10 +78,10 @@ Target systems: Linux workstations and servers with NVIDIA GPUs, from RTX cards 
 
 ### Deliverable
 
-The dedupd daemon and command line for Linux. No graphical application is planned for Linux; a system is
-administered through the command line and the control API. The command line covers the complete workflow: `pull`,
-`activate`, `deactivate`, `adopt`, `status`, `apps`, `archive`, `restore`, `delete`, `verify` and `gc`, with `--json` output
-for automation.
+The dedupd daemon and command line for Linux. No graphical application is planned for Linux; a system is administered
+through the command line and the control API. The command line covers the complete workflow: `pull`, `activate`,
+`deactivate`, `adopt`, `status`, `apps`, `archive`, `restore`, `delete`, `verify` and `gc`, with `--json` output for
+automation.
 
 ### Prerequisites
 
@@ -92,7 +91,7 @@ symbolic links, hard links or copies.
 | Prerequisite | Detail |
 |---|---|
 | Copy-on-write file cloning (reflink) | The file system must be able to create a second file that shares the data blocks of the first. On Linux this is the `FICLONE` operation, also used by `cp --reflink` |
-| One file system for the store and the apps | The dedupd store and every app's model directory must reside on the same file system. A clone cannot span file systems |
+| A store on each file system that holds model directories | A clone cannot span file systems, so each app's model directory needs a store on the same file system |
 | systemd | For running the daemon as a service |
 
 File system support:
@@ -171,13 +170,14 @@ whether an edition is usable on the system.
 
 ## More apps
 
-Hugging Face lists about 25 local apps on its model pages; most load GGUF. An app that keeps its own models folder
-can be given a profile: where it keeps its files, which formats it takes, and which versions dedupd was tested
-with. This includes image tools, which keep large safetensors files in folders of their own. Each profile is added
-with tests against the real app.
+Hugging Face lists about 25 local apps on its model pages; most load GGUF. An app that keeps its own models folder can
+be supported through a profile that defines its folders, formats and tested versions. This includes image tools, which
+keep large safetensors files in folders of their own. Each profile is added with tests against the real app.
 
 ## macOS
 
+- The no-entry sign for a forbidden finding in the lists of the Library, Discover and Favorites. Today it is shown on
+  the job only.
 - Downloads from Hugging Face through its Xet storage, which is faster than the plain download used today.
 
 ## Not planned

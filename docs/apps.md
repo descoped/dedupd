@@ -1,14 +1,14 @@
 ---
 title: "Apps and formats"
-description: "Which app can use which model format in dedupd, by which method and at what cost in disk space, and the known limitations."
+description: "Compatibility of apps and model formats in dedupd: the placement method, the additional disk space and the known limitations."
 group: Guide
 order: 4
 ---
 
 # Apps and formats
 
-dedupd determines from data which application can be given which model, by which method and at what cost in disk
-space. Each application has a profile in `crates/dedupd-core/profiles/`. `dedupd apps` prints the profiles,
+Each application has a profile in `crates/dedupd-core/profiles/` that defines the formats it supports, the placement
+method and the additional disk space. `dedupd apps` prints the profiles,
 `dedupd apps org/repo` prints each application's result for a stored model, and the app shows the same result next
 to each Activate button.
 
@@ -20,20 +20,20 @@ to each Activate button.
 | Bionic and LM Studio | Clone, no additional space | Clone, no additional space | Not supported |
 | Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) | Clone, no additional space | Clone, no additional space | Clone, no additional space |
 
-Each method records the application versions it was tested with (Ollama 0.40.16, Bionic 1.2.0). Another version
-is not refused; dedupd reports that the method was not tested with it.
+Each method records the application versions it was tested with (Ollama 0.40.16, Bionic 1.2.0). dedupd also
+works with other versions, and reports that the method has not been tested with them.
 
-### Kinds of model
+### Model types
 
-A format an app takes is not enough: an image model can come as a GGUF, which Bionic and Ollama cannot run. Their
-profiles name the kinds they run, language models (also with pictures or sound as input) and embedding models, and
-dedupd does not activate another kind in them. The Hugging Face cache holds any kind, for the tools that read it. A
-draft model, which helps another model answer faster, is not given to Ollama.
+Format support alone is not sufficient. An image generation model can be published as GGUF, but Bionic and Ollama cannot
+run it. Their profiles therefore list the supported model types: language models, including multimodal input, and
+embedding models. dedupd does not activate other types in these apps. The Hugging Face cache accepts every type. Draft
+models for speculative decoding are not activated in Ollama.
 
 ## MLX models in Ollama
 
 Ollama cannot pull an MLX repository from Hugging Face, and its own import writes a complete second copy of the
-weights. dedupd places the model without that copy. Each weights file is provided as a clone in which only the
+weights. dedupd avoids that copy. Each weights file is placed as a clone in which only the
 index at the start of the file is rewritten to the tensor names Ollama expects; the tensor data is shared with the
 store. A 16 GB model required about 110 MB of additional disk space.
 
@@ -42,11 +42,10 @@ Constraints:
 - Ollama runs 4-bit and 8-bit MLX models. Other bit widths are refused, because Ollama imports them and then fails
   to load them.
 - Ollama must be installed. dedupd queries its command line tool for the settings it would write for the model.
-- Ollama runs only the MLX architectures it knows; Ollama 0.40.16 refuses DeepSeek V4, for example. This is known
-  only once Ollama has been asked. When Ollama refuses a model, dedupd records the answer for that model and that
-  version of Ollama in `~/.dedupd/refusals.json`, and from then on reports Ollama as unable to use the model, with
-  Ollama's reason. A different version of Ollama is asked again. Nothing is written into Ollama's folder before it
-  has accepted the model, and the download stays in the store.
+- Ollama supports a limited set of MLX architectures; Ollama 0.40.16 rejects DeepSeek V4, for example. dedupd detects
+  this during activation. It records the rejection for that model and Ollama version in `~/.dedupd/refusals.json` and
+  shows Ollama's reason. A different Ollama version is queried again. Nothing is written to Ollama's folder before
+  Ollama has accepted the model, and the download stays in the store.
 - The method relies on behaviour Ollama does not document. It was tested with Ollama 0.40.16.
 
 ## Limitations
@@ -65,7 +64,5 @@ Constraints:
 Hugging Face is the only supported source. The app recognises a ModelScope address and reports it as not yet
 supported; ModelScope is on the [roadmap](roadmap.md).
 
-A model that only Ollama's own library has (some of its speech models, for example) is not on Hugging Face under
-the same name, so dedupd cannot fetch or share it; Ollama pulls it itself. The Hugging Face edition of such a model
-is judged by its kind: Ollama and Bionic run language and embedding models, so dedupd says so and does not activate
-a speech model there. Further sources, the Ollama library among them, are on the [roadmap](roadmap.md).
+Models that are published only in Ollama's own library, such as some speech models, cannot be downloaded or shared by
+dedupd. Pull them with Ollama. The Ollama library is also on the [roadmap](roadmap.md) as a further source.
