@@ -73,8 +73,9 @@ final class DedupdSourceUITests: XCTestCase {
         // Outside Discover nothing else says where the model is from.
         element("favorite", in: window).click()
         element("pane-favorites", in: window).click()
-        let favorite = element("favorite-models.example/\(plain)", in: window)
-        XCTAssertTrue(favorite.label.contains("Example Hub"), favorite.label)
+        _ = element("favorite-models.example/\(plain)", in: window)
+        let source = element("source-models.example/\(plain)", in: window)
+        XCTAssertEqual((source.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? source.label, "Example Hub")
         picture(window, "39-favorites-source")
         element("pane-discover", in: window).click()
 

@@ -38,9 +38,10 @@ them. Other URLs are rejected and not sent anywhere:
 
 ## Library
 
-The Library lists the models in the store with their [memory fit](#memory-fit), format, size, the apps they are active
-in, and whether their files are verified against the site the model is from. A model from ModelScope is marked with that
-name. The inspector shows the details of the selected model.
+The Library lists the models in the store with their [memory fit](#memory-fit), the site they are from, format, size,
+the apps they are active in, and whether their files are verified against that site. The Source column shows Hugging
+Face, ModelScope or, for a model pulled from Ollama's own library, Ollama library. A model with editions from both
+sites shows the number of sources. The inspector shows the details of the selected model.
 
 ### Editions
 
@@ -69,7 +70,8 @@ not state its base model is grouped only with others of the same publisher and n
 An app that cannot run the model has no Activate button. Its row shows the reason, for example an Ollama version that
 does not support the model's architecture.
 
-In a narrow window, the table hides the Added, Format, Size and Apps columns, in that order. The inspector shows them.
+In a narrow window, the table hides the Added, Source, Format, Size and Apps columns, in that order. Without the Source
+column, models from other sites than Hugging Face are marked beside their name. The inspector shows the rest.
 
 ![The Library screen](images/library.png)
 

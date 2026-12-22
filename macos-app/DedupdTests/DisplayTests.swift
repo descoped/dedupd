@@ -432,11 +432,17 @@ struct OutsideValueTests {
 @Suite("The Library's columns in a narrow table")
 struct LibraryColumnTests {
     @Test("Columns step aside one by one as the table narrows", arguments: [
-        (900, []), (780, [.added]), (650, [.added, .format]), (560, [.added, .format, .size]),
-        (460, [.added, .format, .size, .apps])
+        (920, []), (900, [.added]), (780, [.added, .source]), (650, [.added, .source, .format]),
+        (560, [.added, .source, .format, .size]), (460, [.added, .source, .format, .size, .apps])
     ] as [(CGFloat, Set<LibraryColumn>)])
     func narrowTables(width: CGFloat, hidden: Set<LibraryColumn>) {
         #expect(LibraryColumn.hidden(width: width) == hidden)
+    }
+
+    @Test("With one source there is no Source column, and the others have its room")
+    func oneSource() {
+        #expect(LibraryColumn.hidden(width: 820, unneeded: [.source]) == [.source])
+        #expect(LibraryColumn.hidden(width: 780, unneeded: [.source]) == [.source, .added])
     }
 }
 

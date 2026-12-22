@@ -4,7 +4,9 @@ use crate::{Opened, human};
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::library::{LibraryModel, VariantKind};
+use dedupd_core::db::PROVIDER_OLLAMA;
 use dedupd_core::library;
+use dedupd_provider::Sources;
 
 /// What the owner asked to see.
 pub struct Asked {
@@ -21,9 +23,9 @@ impl Asked {
 }
 
 /// One row of the table.
-struct Row([String; 5]);
+struct Row([String; 6]);
 
-const HEADER: [&str; 5] = ["NAME", "FORMAT", "SIZE", "APPS", "STATE"];
+const HEADER: [&str; 6] = ["NAME", "SOURCE", "FORMAT", "SIZE", "APPS", "STATE"];
 
 /// The format, and for a GGUF repository the quantizations that are stored.
 fn format_of(
@@ -47,6 +49,14 @@ fn format_of(
         1..=2 => format!("{format} {}", stored.join(", ")),
         n => format!("{format} {}, {} more", stored[0], n - 1),
     })
+}
+
+/// The site the model is from.
+pub fn source(sources: &Sources, model: &LibraryModel) -> String {
+    match model.provider.as_str() {
+        PROVIDER_OLLAMA => "Ollama library".to_string(),
+        _ => sources.title(&model.repo).to_string(),
+    }
 }
 
 /// Whether the files are what the model's source lists, in a few words.
@@ -81,11 +91,13 @@ pub fn cmd_list(o: &Opened, asked: &Asked) -> Result<()> {
     // By the model's own name, so its editions stand together whoever
     // published them.
     models.sort_by_cached_key(|m| (m.family.name.to_lowercase(), m.repo.to_lowercase()));
+    let sources = o.engine.sources();
     let mut rows = Vec::with_capacity(models.len());
     for model in &models {
         let apps: Vec<&str> = model.apps.iter().map(|a| a.app.as_str()).collect();
         rows.push(Row([
             model.repo.clone(),
+            source(&sources, model),
             format_of(o, model, &installed)?,
             human(model.stored_bytes),
             match apps.is_empty() {
@@ -115,13 +127,13 @@ fn table(rows: &[Row]) -> String {
             *width = (*width).max(cell.chars().count());
         }
     }
-    let line = |cells: [&str; 5]| {
+    let line = |cells: [&str; 6]| {
         let mut out = String::new();
         for (i, (cell, width)) in cells.iter().zip(widths).enumerate() {
             let gap = " ".repeat(width - cell.chars().count());
             // Sizes are read from the right.
             match i {
-                2 => out.push_str(&format!("{gap}{cell}  ")),
+                3 => out.push_str(&format!("{gap}{cell}  ")),
                 _ => out.push_str(&format!("{cell}{gap}  ")),
             }
         }
@@ -129,7 +141,7 @@ fn table(rows: &[Row]) -> String {
     };
     let mut out = line(HEADER);
     for Row(cells) in rows {
-        out.push_str(&line([0, 1, 2, 3, 4].map(|i| cells[i].as_str())));
+        out.push_str(&line([0, 1, 2, 3, 4, 5].map(|i| cells[i].as_str())));
     }
     out
 }
@@ -140,22 +152,23 @@ mod tests {
 
     #[test]
     fn columns_stand_under_their_headings() {
-        let row = |cells: [&str; 5]| Row(cells.map(str::to_string));
+        let row = |cells: [&str; 6]| Row(cells.map(str::to_string));
         let text = table(&[
             row([
                 "org/long-name-GGUF",
+                "Hugging Face",
                 "GGUF Q4_K_M",
                 "5.62 GB",
                 "ollama",
                 "active",
             ]),
-            row(["o/b", "MLX", "165.84 GB", "-", "stored"]),
+            row(["o/b", "ModelScope", "MLX", "165.84 GB", "-", "stored"]),
         ]);
         assert_eq!(
             text,
-            "NAME                FORMAT            SIZE  APPS    STATE\n\
-             org/long-name-GGUF  GGUF Q4_K_M    5.62 GB  ollama  active\n\
-             o/b                 MLX          165.84 GB  -       stored\n"
+            "NAME                SOURCE        FORMAT            SIZE  APPS    STATE\n\
+             org/long-name-GGUF  Hugging Face  GGUF Q4_K_M    5.62 GB  ollama  active\n\
+             o/b                 ModelScope    MLX          165.84 GB  -       stored\n"
         );
     }
 }
