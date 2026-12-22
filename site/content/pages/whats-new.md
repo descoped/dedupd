@@ -6,6 +6,17 @@ lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
+## Window fits every Mac screen
+
+*v0.7.2, December 22, 2026*
+
+The main window can be 960 points wide. Earlier versions needed 1300 points and extended past the edge of smaller screens.
+
+- Fixed a crash during the layout of a narrow window
+- Resizable inspector that keeps its width
+- Library, Discover and Downloads hide columns or figures in a narrow window
+- Reworded buttons, settings and messages
+
 ## Corrected finding count
 
 *v0.7.1, December 20, 2026*
