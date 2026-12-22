@@ -3283,4 +3283,8 @@ async fn of_several_keys_enrolled_at_once_one_is_taken() {
     assert_eq!(taken.len(), 1);
     let (_, held) = control(&fx, "GET", "override/key", None).await;
     assert_eq!(held["public_key"], taken[0].1.as_str());
+    // The key that is held may be enrolled again, which changes nothing.
+    let same = json!({"public_key": taken[0].1});
+    let (status, again) = control(&fx, "PUT", "override/key", Some(same)).await;
+    assert_eq!((status, &again), (200, &held));
 }
