@@ -36,8 +36,8 @@
       "name": "org/Repo-GGUF",
       "not_upstream": 0,
       "provider": "hf",
-      "stored_bytes": 300008,
-      "stored_files": 2,
+      "stored_bytes": 305031,
+      "stored_files": 4,
       "unchecked": 0,
       "verified": 2
     }
@@ -48,8 +48,8 @@
     "state": "off"
   },
   "shared_bytes": 300008,
-  "store_bytes": 300008,
-  "store_files": 2,
+  "store_bytes": 305031,
+  "store_files": 4,
   "stores": [
     {
       "apps": [

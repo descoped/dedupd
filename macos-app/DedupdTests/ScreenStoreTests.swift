@@ -14,7 +14,7 @@ struct LibraryStoreTests {
         await library.reload()
         #expect(library.hasLoaded)
         #expect(library.models.count == 5)
-        #expect(library.countText == "5 models · 270.80 GB")
+        #expect(library.countText(grouped: false) == "5 models · 270.80 GB")
         #expect(library.formats == ["gguf", "mlx", "safetensors"])
     }
 
@@ -46,7 +46,7 @@ struct LibraryStoreTests {
 
         library.filterText = "smol"
         #expect(library.visible.map(\.repo) == [FixtureData.smolGGUF, FixtureData.smolMLX])
-        #expect(library.countText == "2 of 5 models · 184.68 MB")
+        #expect(library.countText(grouped: false) == "2 of 5 models · 184.68 MB")
 
         library.filterFormat = "mlx"
         #expect(library.visible.map(\.repo) == [FixtureData.smolMLX])
@@ -61,7 +61,7 @@ struct LibraryStoreTests {
     func sorting() async {
         let library = LibraryStore(daemon: await startedDaemon())
         await library.reload()
-        library.sortOrder = [KeyPathComparator(\LibraryModel.bytes, order: .reverse)]
+        library.sortOrder = [KeyPathComparator(\LibraryRow.bytes, order: .reverse)]
         #expect(library.visible.first?.repo == FixtureData.deepSeek)
         #expect(library.visible.last?.repo == FixtureData.smolMLX)
     }

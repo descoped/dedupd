@@ -13,6 +13,7 @@ use dedupd_api::daemon::{
     ArchiveEntry, ArchivesBody, DEFAULT_ADDRESS, DaemonSettings, DaemonStatus, Failure, LogTail,
     ScanResult, SettingChange, Started, StoreCheck, StoresBody,
 };
+use dedupd_api::family::FamilyDetail;
 use dedupd_api::favorites::{FavoriteBody, Favorites};
 use dedupd_api::hub::{HubModel, SearchPage, SearchQuery};
 use dedupd_api::jobs::{
@@ -291,6 +292,13 @@ pub fn apps(daemon: Daemon) -> Result<AppList, ClientError> {
 #[uniffi::export]
 pub fn model(daemon: Daemon, repo: String) -> Result<ModelDetail, ClientError> {
     get(&daemon, &format!("models/{}", encode_path(&repo)), QUICK)
+}
+
+/// The model a repository of the library is an edition of, with every
+/// edition dedupd holds.
+#[uniffi::export]
+pub fn family(daemon: Daemon, repo: String) -> Result<FamilyDetail, ClientError> {
+    get(&daemon, &format!("families/{}", encode_path(&repo)), QUICK)
 }
 
 /// The store, the archive and each app's folder, with what is in them.

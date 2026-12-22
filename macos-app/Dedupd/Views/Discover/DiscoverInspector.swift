@@ -58,25 +58,8 @@ struct DiscoverInspector: View {
             InspectorSection(title: "About") {
                 MetaFacts(meta: model.meta, memory: memory(of: model), isBrief: true)
             }
-            if !model.related.isEmpty {
-                InspectorSection(title: "From the same base model") {
-                    ForEach(model.related) { hit in
-                        Button {
-                            discover.open(hit.id)
-                        } label: {
-                            HStack {
-                                Text(hit.id)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Spacer()
-                                FormatBadges(formats: hit.meta.formats)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            RelatedModels(title: "Other editions of this model", hits: model.otherEditions)
+            RelatedModels(title: "From the same base model", hits: model.otherModels)
         case .files:
             InspectorSection(title: "\(ByteFormat.files(UInt64(model.files.count))) in the repository") {
                 ForEach(model.files, id: \.path) { file in

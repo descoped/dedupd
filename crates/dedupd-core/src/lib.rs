@@ -11,6 +11,7 @@ pub mod consent;
 pub mod db;
 pub mod delete;
 pub mod engine;
+pub mod family;
 pub mod favorites;
 pub mod fetch;
 pub mod fit;

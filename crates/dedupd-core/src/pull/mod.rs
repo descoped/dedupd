@@ -19,7 +19,7 @@ use std::sync::atomic::Ordering;
 
 mod into_ollama;
 pub mod preflight;
-use into_ollama::place_into_ollama;
+use into_ollama::{keep_for_ollama, place_into_ollama};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -282,6 +282,16 @@ pub async fn fetch(
         return Err(e);
     }
     items.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+    // Everything a later activation needs comes with the download. It is
+    // part of the fetch, which the owner can stop, and never of placing: an
+    // activation of a stored model does not wait for the provider.
+    if let Err(e) = keep_for_ollama(engine, req, plan).await {
+        eprintln!(
+            "dedupd: Ollama's settings for {} could not be kept, so activating it in Ollama \
+             later needs Hugging Face: {e:#}",
+            req.repo
+        );
+    }
     Ok((items, downloaded))
 }
 

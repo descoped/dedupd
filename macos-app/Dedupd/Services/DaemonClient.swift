@@ -33,6 +33,8 @@ protocol DaemonClient: Sendable {
     func apps(at address: String) async throws -> AppList
     func models(at address: String) async throws -> [LibraryModel]
     func model(_ repo: String, at address: String) async throws -> ModelDetail
+    /// Every edition in the library of the model this repository is one of.
+    func family(of repo: String, at address: String) async throws -> FamilyDetail
     func locations(at address: String) async throws -> Locations
 
     func search(_ query: SearchQuery, at address: String) async throws -> SearchPage
@@ -167,6 +169,10 @@ struct LiveDaemonClient: DaemonClient {
 
     func model(_ repo: String, at address: String) async throws -> ModelDetail {
         try await Self.blocking { try DedupdClient.model(daemon: daemon(address), repo: repo) }
+    }
+
+    func family(of repo: String, at address: String) async throws -> FamilyDetail {
+        try await Self.blocking { try DedupdClient.family(daemon: daemon(address), repo: repo) }
     }
 
     func locations(at address: String) async throws -> Locations {

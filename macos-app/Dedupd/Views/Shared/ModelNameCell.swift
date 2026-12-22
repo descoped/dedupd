@@ -28,11 +28,16 @@ struct ModelNameCell: View {
     let comfortable: Bool
     /// What this Mac makes of the model, where that is known.
     var fit: Fit?
+    /// How many editions of the model the row stands for.
+    var editions = 1
 
     var body: some View {
         HStack(spacing: 6) {
             names
                 .opacity(fit?.state.isDimmed == true ? 0.55 : 1)
+            if editions > 1 {
+                Tag(text: Editions.count(editions))
+            }
         }
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
@@ -42,6 +47,7 @@ struct ModelNameCell: View {
     private var label: String {
         var words = "\(organisation)/\(name)"
         if comfortable, !detail.isEmpty { words += ", \(detail)" }
+        if editions > 1 { words += ", \(Editions.count(editions))" }
         return words
     }
 

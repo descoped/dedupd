@@ -26,6 +26,8 @@ struct LibraryInspector: View {
                 .padding(16)
             }
             .accessibilityIdentifier("library-inspector")
+        } else if let family = library.selectedFamily {
+            FamilyInspector(row: family)
         } else {
             ContentUnavailableView(
                 "No model selected",

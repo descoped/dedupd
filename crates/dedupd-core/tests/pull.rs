@@ -990,7 +990,9 @@ async fn files_only_the_store_has_are_recorded_again_after_the_database_is_remov
 
     let mut looked_at = Default::default();
     let found = adopt::recognise_stored(&e.db, &e.store, &mut looked_at).unwrap();
-    assert_eq!((found.files, found.damaged, found.unused), (1, 0, 0));
+    // Two files are Ollama's settings, kept with the download; nothing
+    // refers to them until the model is asked for again.
+    assert_eq!((found.files, found.damaged, found.unused), (1, 0, 2));
     assert_eq!(q4().stored_bytes, q4().bytes);
     // Recorded once: the next scan finds nothing new.
     let again = adopt::recognise_stored(&e.db, &e.store, &mut looked_at).unwrap();
@@ -1520,4 +1522,85 @@ async fn a_delete_during_a_backup_leaves_no_copy_behind() {
             blob.sha256
         );
     }
+}
+
+#[tokio::test]
+async fn a_download_for_one_app_can_be_activated_in_ollama_without_the_provider() {
+    let up = upstream().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let done = pull::pull(
+        &e,
+        &request(&[App::Bionic], false),
+        &Arc::new(Progress::default()),
+    )
+    .await
+    .unwrap();
+    assert!(done.notes.is_empty(), "{:?}", done.notes);
+    // Nothing answers from here on.
+    up.server.reset().await;
+    let done = pull::pull(
+        &e,
+        &request(&[App::Ollama], true),
+        &Arc::new(Progress::default()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.placed.len(), 1, "{:?}", done.skipped);
+}
+
+#[tokio::test]
+async fn settings_of_another_file_are_not_fetched_with_a_download() {
+    let up = upstream().await;
+    // The registry's tag is for other weights, which must not be fetched.
+    let other = common::ollama_manifest(b"{}", b"other weights", b"{{ .Prompt }}");
+    Mock::given(method("GET"))
+        .and(path(format!("/v2/{REPO}/manifests/Q4_K_M")))
+        .respond_with(ResponseTemplate::new(200).set_body_string(other))
+        .with_priority(1)
+        .mount(&up.server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let done = pull::pull(
+        &e,
+        &request(&[App::Bionic], false),
+        &Arc::new(Progress::default()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.placed.len(), 1);
+    let asked = up.server.received_requests().await.unwrap();
+    assert!(!asked.iter().any(|r| r.url.path().contains("/blobs/")));
+}
+
+#[tokio::test]
+async fn activating_a_stored_model_does_not_ask_for_ollamas_settings() {
+    let up = upstream().await;
+    // The registry fails during the download, which is done all the same.
+    Mock::given(method("GET"))
+        .and(path(format!("/v2/{REPO}/manifests/Q4_K_M")))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&up.server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps"), None);
+    let progress = Arc::new(Progress::default());
+    let done = pull::pull(&e, &request(&[App::Bionic], false), &progress).await;
+    assert_eq!(done.unwrap().placed.len(), 1);
+    let asked = async || {
+        let all = up.server.received_requests().await.unwrap();
+        all.iter()
+            .filter(|r| r.url.path().contains("/manifests/"))
+            .count()
+    };
+    let before = asked().await;
+    assert!(before > 0);
+    let done = pull::pull(&e, &request(&[App::Hf], false), &progress).await;
+    assert_eq!(done.unwrap().placed.len(), 1);
+    assert_eq!(asked().await, before);
 }

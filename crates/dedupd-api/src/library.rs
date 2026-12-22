@@ -2,6 +2,7 @@
 //! each app can do with them.
 
 use crate::app::App;
+use crate::family::Family;
 use serde::{Deserialize, Serialize};
 
 /// What the provider says about a model.
@@ -63,6 +64,9 @@ pub struct AppPresence {
 pub struct LibraryModel {
     pub provider: String,
     pub repo: String,
+    /// The model it is an edition of.
+    #[serde(default)]
+    pub family: Family,
     /// The commit `main` pointed at when the provider was last asked.
     pub commit: Option<String>,
     pub meta: ModelMeta,

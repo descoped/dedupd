@@ -25,6 +25,7 @@ mod docs;
 mod launchd;
 mod lifecycle;
 mod maintenance;
+mod models;
 mod scanner;
 mod serve;
 mod shell_command;
@@ -142,6 +143,12 @@ enum Command {
     },
     /// Show what the store holds and which app files it covers
     Status {
+        /// Print machine-readable JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the models in the library, each with its editions and the apps that have them
+    Models {
         /// Print machine-readable JSON
         #[arg(long)]
         json: bool,
@@ -811,6 +818,7 @@ async fn main() -> Result<()> {
             jobs,
         } => cmd_adopt(&o, apps, models_dir, offline, dry_run, rehash, jobs).await,
         Command::Status { json } => cmd_status(&o, json),
+        Command::Models { json } => models::cmd_models(&o, json),
         Command::Apps { repo, json } => apps::cmd_apps(&o, repo, json),
         Command::Backup { dir } => cmd_backup(&o, dir),
         Command::Serve { listen } => serve::cmd_serve(&o, listen).await,

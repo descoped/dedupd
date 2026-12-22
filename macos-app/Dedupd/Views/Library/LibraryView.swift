@@ -1,25 +1,21 @@
 import DedupdClient
 import SwiftUI
 
-/// The models on this Mac: one row each, with where it is and whether it
-/// still matches Hugging Face.
+/// The models on this Mac: one row each, with its editions under it, where
+/// they are and whether they still match Hugging Face.
 struct LibraryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(DaemonStore.self) private var daemon
     @Environment(AppSettings.self) private var settings
     @Environment(Navigation.self) private var navigation
-    @Environment(FavoritesStore.self) private var favorites
-    @Environment(DiscoverStore.self) private var discover
     @State private var showsInspector = true
-    /// How wide the table is, which decides the columns it has room for.
-    @State private var tableWidth = CGFloat.infinity
 
     var body: some View {
         @Bindable var library = library
         content
             .paneContent()
             .navigationTitle(Pane.library.title)
-            .navigationSubtitle(library.hasLoaded ? library.countText : Pane.library.subtitle)
+            .navigationSubtitle(library.hasLoaded ? library.countText(grouped: settings.groupEditions) : Pane.library.subtitle)
             .searchable(text: $library.filterText, placement: .toolbar, prompt: "Filter by name")
             .toolbar {
                 ToolbarItemGroup {
@@ -27,6 +23,7 @@ struct LibraryView: View {
                 }
                 ToolbarSpacer(.fixed)
                 ToolbarItemGroup {
+                    GroupToggle()
                     DensityToggle()
                     Button("Scan", systemImage: "arrow.triangle.2.circlepath") {
                         Task { await daemon.scan() }
@@ -59,6 +56,9 @@ struct LibraryView: View {
                 }
             } message: { pending in
                 Text(verbatim: pending.variant.copyQuestion(for: pending.app))
+            }
+            .onChange(of: settings.groupEditions) {
+                library.leaveFamily()
             }
             .task(id: daemon.revision) {
                 await library.reload()
@@ -134,12 +134,13 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var bar: some View {
-        MachineBar(running: library.visible.filter(\.fit.runs).count, total: library.visible.count)
+        let all = library.rows(grouped: settings.groupEditions, onlyRunnable: false)
+        MachineBar(running: all.filter(\.lead.fit.runs).count, total: all.count)
         Divider()
     }
 
-    private var shown: [LibraryModel] {
-        settings.onlyRunnable ? library.visible.filter(\.fit.runs) : library.visible
+    private var rows: [LibraryRow] {
+        library.rows(grouped: settings.groupEditions, onlyRunnable: settings.onlyRunnable)
     }
 
     @ViewBuilder private var filters: some View {
@@ -162,78 +163,6 @@ struct LibraryView: View {
     }
 
     private var table: some View {
-        @Bindable var library = library
-        let comfortable = settings.density == .comfortable
-        let hidden = LibraryColumn.hidden(width: tableWidth)
-        return Table(shown, selection: $library.selection, sortOrder: $library.sortOrder) {
-            // The name takes whatever width is left. The other columns have
-            // one width each, as wide as what they show, and step aside in a
-            // narrow window, so the table does not scroll sideways.
-            TableColumn("Model", value: \.repo) { model in
-                ModelNameCell(
-                    name: model.name,
-                    organisation: model.organisation,
-                    detail: model.meta.license ?? "",
-                    comfortable: comfortable,
-                    fit: model.fit
-                )
-                .background(RowShade(color: settings.rowColors.shade(model.fit.verdict(formats: model.meta.formats).tone)))
-                .accessibilityIdentifier("model-\(model.repo)")
-            }
-            .width(min: LibraryColumn.modelMinimum, ideal: 360)
-            TableColumn("Runs here") { model in
-                RunsHereCell(fit: model.fit, formats: model.meta.formats)
-            }
-            .width(TableWidth.runs)
-            if !hidden.contains(.format) {
-                TableColumn("Format") { model in
-                    PrimaryFormat(meta: model.meta)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-                .width(TableWidth.format)
-                .alignment(.center)
-            }
-            if !hidden.contains(.size) {
-                TableColumn("Size", value: \.bytes) { model in
-                    Text(ByteFormat.string(model.bytes))
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                .width(TableWidth.size)
-                .alignment(.trailing)
-            }
-            if !hidden.contains(.apps) {
-                TableColumn("Apps") { model in
-                    AppBadges(apps: model.appNames, none: model.isArchived ? "Archived" : "Store only")
-                }
-                .width(TableWidth.apps)
-            }
-            TableColumn("State") { model in
-                // The symbol alone; the words are in its tooltip and in the
-                // inspector, so the column stays narrow beside it.
-                HealthLabel(health: model.health, showsText: false)
-                    .frame(maxWidth: .infinity, alignment: .center)
-            }
-            .width(TableWidth.state)
-            .alignment(.center)
-            if !hidden.contains(.added) {
-                TableColumn("Added", value: \.fetched) { model in
-                    Text(model.fetchedAt.map { TimeFormat.relative(TimeFormat.date(epoch: $0)) } ?? "—")
-                        .foregroundStyle(.secondary)
-                }
-                .width(TableWidth.time)
-            }
-        }
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { tableWidth = $0 }
-        .contextMenu(forSelectionType: LibraryModel.ID.self) { ids in
-            if let model = library.models.first(where: { ids.contains($0.id) }) {
-                LibraryModelMenu(
-                    model: model, library: library, daemon: daemon, favorites: favorites, discover: discover,
-                    navigation: navigation
-                ) { showsInspector = true }
-            }
-        }
-        .alternatingRowBackgrounds(.disabled)
-        .accessibilityIdentifier("library-table")
+        LibraryTable(rows: rows) { showsInspector = true }
     }
 }

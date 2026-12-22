@@ -9,7 +9,9 @@ enum FixtureData {
     static let deepSeek = "lmstudio-community/DeepSeek-V4-Flash-0731-GGUF"
     static let qwen = "lmstudio-community/Qwen3.8-27B-MLX-4bit"
     static let nemotron = "mlx-community/Nemotron-3-Super-120B-A12B-MLX-6bit"
-    static let smolMLX = "mlx-community/SmolLM-135M-Instruct-4bit"
+    static let smolMLX = "mlx-community/SmolLM2-135M-Instruct-4bit"
+    /// The model the two small repositories are editions of.
+    static let smolBase = "HuggingFaceTB/SmolLM2-135M-Instruct"
     static let archiveFolder = "/Volumes/Archive/dedupd"
 
     // MARK: - Status
@@ -180,10 +182,11 @@ enum FixtureData {
         LibraryModel(
             provider: "hf",
             repo: smolGGUF,
+            family: family(smolGGUF, base: smolBase),
             commit: commit("09816acd5d99"),
             meta: meta(
                 smolGGUF, formats: ["gguf"], parameters: 134_515_008, architecture: "llama", context: 8192,
-                downloads: 104_300, likes: 61, base: "HuggingFaceTB/SmolLM2-135M-Instruct"
+                downloads: 104_300, likes: 61, base: smolBase
             ),
             revisions: 1,
             fetchedAt: 1_793_980_000,
@@ -203,6 +206,7 @@ enum FixtureData {
         LibraryModel(
             provider: "hf",
             repo: deepSeek,
+            family: family(deepSeek, base: "deepseek-ai/DeepSeek-V4-Flash-0731"),
             commit: commit("e5d9d9689670"),
             meta: meta(
                 deepSeek, formats: ["gguf"], parameters: 284_000_000_000, license: "mit", architecture: "deepseek2",
@@ -226,6 +230,7 @@ enum FixtureData {
         LibraryModel(
             provider: "hf",
             repo: qwen,
+            family: family(qwen),
             commit: commit("6067b15cf581"),
             meta: meta(qwen, formats: ["mlx", "safetensors"], parameters: 27_400_000_000, downloads: 12_900, likes: 88),
             revisions: 2,
@@ -246,6 +251,7 @@ enum FixtureData {
         LibraryModel(
             provider: "hf",
             repo: nemotron,
+            family: family(nemotron),
             commit: commit("2405499bc926"),
             meta: meta(
                 nemotron, formats: ["mlx", "safetensors"], parameters: 120_000_000_000, license: "other",
@@ -269,8 +275,12 @@ enum FixtureData {
         LibraryModel(
             provider: "hf",
             repo: smolMLX,
+            family: family(smolMLX, base: smolBase),
             commit: commit("642e06afe3fa"),
-            meta: meta(smolMLX, formats: ["mlx", "safetensors"], parameters: 134_515_008, downloads: 9100, likes: 12),
+            meta: meta(
+                smolMLX, formats: ["mlx", "safetensors"], parameters: 134_515_008, downloads: 9100, likes: 12,
+                base: smolBase
+            ),
             revisions: 1,
             fetchedAt: 1_789_000_000,
             storedFiles: 8,
@@ -291,24 +301,6 @@ enum FixtureData {
 
 /// One model in full, and the canned daemon's storage and settings.
 extension FixtureData {
-    static let readme = """
-    ---
-    license: apache-2.0
-    pipeline_tag: text-generation
-    ---
-    # SmolLM2 135M Instruct
-
-    A small model for **on-device** use. This repository holds the GGUF files.
-
-    ## How to use
-
-    ```sh
-    ollama run hf.co/bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M
-    ```
-
-    The Q4_K_M file is a good first choice; Q8_0 is closest to the original.
-    """
-
     private static let ggufFiles: [(String, UInt64)] = [
         ("SmolLM2-135M-Instruct-Q4_K_M.gguf", 105_450_000),
         ("README.md", 6120),

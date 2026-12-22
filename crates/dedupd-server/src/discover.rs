@@ -10,6 +10,7 @@ use crate::{Call, Server, held, plain};
 use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
 use dedupd_api::app::App;
+use dedupd_api::family;
 use dedupd_api::hub::{HubFile, HubModel, SearchHit, SearchPage, SearchSort};
 use dedupd_api::library::ModelMeta;
 use dedupd_api::url::{decode_path, decode_query, encode_component, encode_path};
@@ -109,6 +110,7 @@ fn hit(
             installed,
         ),
         id: id.to_string(),
+        family: family::of(id, &meta),
         meta,
         archived: here.contains_key(id),
         apps: here.get(id).cloned().unwrap_or_default(),
@@ -413,6 +415,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
         .collect();
     ok(HubModel {
         id: repo.to_string(),
+        family: family::of(repo, &meta),
         commit,
         from_archive,
         meta,

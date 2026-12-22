@@ -10,6 +10,7 @@ final class AppSettings {
         static let address = "daemonAddress"
         static let density = "rowDensity"
         static let onlyRunnable = "onlyRunnable"
+        static let groupEditions = "groupEditions"
         static let rowColors = "rowColors"
         static let rowStrength = "rowStrength"
         static let targets = "targets"
@@ -49,6 +50,12 @@ final class AppSettings {
     /// The lists of models show only what runs on this Mac.
     var onlyRunnable: Bool {
         didSet { defaults.set(onlyRunnable, forKey: Key.onlyRunnable) }
+    }
+
+    /// The lists show one row for each model, with its editions under it,
+    /// and not one for each repository.
+    var groupEditions: Bool {
+        didSet { defaults.set(groupEditions, forKey: Key.groupEditions) }
     }
 
     /// The colours the rows are shaded with.
@@ -117,6 +124,7 @@ final class AppSettings {
         density = RowDensity(rawValue: defaults.string(forKey: Key.density) ?? "") ?? .compact
         inspectorWidth = defaults.object(forKey: Key.inspectorWidth) as? Double ?? PaneSize.inspectorStandard
         onlyRunnable = defaults.bool(forKey: Key.onlyRunnable)
+        groupEditions = defaults.object(forKey: Key.groupEditions) as? Bool ?? true
         let colors = defaults.dictionary(forKey: Key.rowColors) as? [String: String] ?? [:]
         let strength = defaults.object(forKey: Key.rowStrength) as? Double ?? RowColors.standardStrength
         rowColors = RowColors(

@@ -4,6 +4,11 @@
       "apps": [],
       "archived": false,
       "downloading": false,
+      "family": {
+        "key": "org/repo",
+        "name": "Repo",
+        "organisation": "org"
+      },
       "fit": {
         "memory": 0,
         "need": 0,
@@ -46,6 +51,11 @@
       "apps": [],
       "archived": false,
       "downloading": false,
+      "family": {
+        "key": "mlx-community/repo",
+        "name": "Repo",
+        "organisation": "mlx-community"
+      },
       "fit": {
         "memory": 0,
         "need": 0,

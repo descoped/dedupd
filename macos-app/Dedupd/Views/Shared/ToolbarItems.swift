@@ -20,6 +20,19 @@ struct DensityToggle: View {
     }
 }
 
+/// The toolbar button that puts the editions of a model together, or lists
+/// every repository by itself.
+struct GroupToggle: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        Toggle("Group Editions", systemImage: "list.bullet.indent", isOn: $settings.groupEditions)
+            .help("Show one row for each model, with its editions (GGUF, MLX and so on) under it")
+            .accessibilityIdentifier("group-editions")
+    }
+}
+
 /// One thing a toolbar selector can be set to.
 struct FilterOption<Value: Hashable>: Identifiable {
     let value: Value

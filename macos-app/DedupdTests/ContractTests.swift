@@ -52,8 +52,8 @@ struct ContractTests {
         #expect(status.endpoint == "https://huggingface.co")
         #expect(status.archivePath == nil)
         #expect(!status.archiveAttached)
-        #expect(status.storeFiles == 2)
-        #expect(status.storeBytes == 300_008)
+        #expect(status.storeFiles == 4)
+        #expect(status.storeBytes == 305_031)
         #expect(status.sharedBytes == 300_008)
         #expect(status.downloadingTotal == 0)
         #expect(status.apps == [AppUsage(app: .bionic, files: 2, bytes: 300_008)])
@@ -61,7 +61,7 @@ struct ContractTests {
         #expect(repo.name == "org/Repo-GGUF")
         #expect(repo.provider == "hf")
         #expect(repo.commit == "0123456789abcdef0123456789abcdef01234567")
-        #expect(repo.storedFiles == 2)
+        #expect(repo.storedFiles == 4, "with the settings Ollama will need")
         #expect(repo.files == 2)
         #expect(repo.verified == 2)
         #expect(status.daemon.listen == "127.0.0.1:8642")
@@ -109,7 +109,7 @@ struct ContractTests {
         #expect(entries.map(\.action) == [.archive, .activate, .activate])
         #expect(entries.map(\.app) == [nil, .huggingFace, .bionic])
         #expect(entries.allSatisfy { $0.ok })
-        #expect(entries[0].text == "Archived to trunk: 2 files, 300.01 KB freed on this Mac")
+        #expect(entries[0].text == "Archived to trunk: 4 files, 305.03 KB freed on this Mac")
         #expect(entries[0].id > entries[1].id)
     }
 
@@ -176,13 +176,13 @@ struct ContractTests {
 
         let deletion = try await client.deletePlan("org/Repo-GGUF", at: server.address)
         #expect(deletion.deactivate.map(\.app) == [.bionic, .huggingFace])
-        #expect((deletion.files, deletion.kept, deletion.blocked) == (2, 0, nil))
-        #expect(deletion.archives.map(\.files) == [2])
+        #expect((deletion.files, deletion.kept, deletion.blocked) == (4, 0, nil))
+        #expect(deletion.archives.map(\.files) == [4])
 
         let plan = try await client.archivePlan("org/Repo-GGUF", at: server.address)
         #expect(plan.archive == "/Users/example/trunk/dedupd")
         #expect(plan.deactivate.map(\.app) == [.bionic, .huggingFace])
-        #expect((plan.files, plan.bytes, plan.copyFiles) == (2, 300_008, 0))
+        #expect((plan.files, plan.bytes, plan.copyFiles) == (4, 305_031, 0))
         #expect(plan.keep.isEmpty)
 
         // Asked to do it, the daemon answers that it has started.
@@ -203,13 +203,26 @@ struct ContractTests {
         let back = try await Self.blocking { try DedupdClient.restorePlan(daemon: daemon, repo: "org/Repo-GGUF", into: nil) }
         #expect(back == RestorePlan(
             repo: "org/Repo-GGUF", archive: "/Users/example/trunk/dedupd", archives: ["trunk"], store: "Internal",
-            files: 2, bytes: 300_008, free: 400_000_000_000, missing: 0
+            files: 4, bytes: 305_031, free: 400_000_000_000, missing: 0
         ))
         let move = try await Self.blocking { try DedupdClient.modelMove(daemon: daemon) }
         #expect(move == ModelMove(
             kind: .archive, repo: "org/Repo-GGUF", archive: "trunk", running: false, startedAt: 1_700_000_000,
-            finishedAt: 1_700_000_000, bytesTotal: 300_008, bytesDone: 300_008, files: 2, kept: 0, error: nil
+            finishedAt: 1_700_000_000, bytesTotal: 305_031, bytesDone: 305_031, files: 4, kept: 0, error: nil
         ))
+    }
+
+    @Test("A model in its editions")
+    func family() async throws {
+        let server = try await Self.daemon(["GET /dedupd/v1/families/org/Repo-GGUF": .init(body: Self.recorded("family"))])
+        defer { server.stop() }
+
+        let detail = try await LiveDaemonClient.withoutToken.family(of: "org/Repo-GGUF", at: server.address)
+        #expect(detail.family == Family(key: "org/repo", organisation: "org", name: "Repo"))
+        let edition = try #require(detail.editions.first)
+        #expect(edition.spec == "org/Repo-GGUF:model")
+        #expect(edition.placedIn == [.bionic, .huggingFace])
+        #expect(detail.overlap == nil)
     }
 
     @Test("A refusal carries the daemon's own words")

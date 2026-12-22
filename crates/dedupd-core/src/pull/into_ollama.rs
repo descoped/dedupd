@@ -19,16 +19,13 @@ use dedupd_api::library::DecisionState;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Get the manifest Hugging Face's registry generates for `repo:tag`, archive
-/// it, and make sure every layer it names is in the store. Returns the
-/// manifest with its body as the registry sent it.
+/// Get the manifest Hugging Face's registry generates for `repo:tag` and
+/// archive it. Returns it with its body as the registry sent it.
 async fn ollama_manifest(
     engine: &Arc<Engine>,
     repo_id: i64,
     repo: &str,
     tag: &str,
-    tree: &[TreeEntry],
-    commit: &str,
     offline: bool,
 ) -> Result<(ollama::Manifest, String)> {
     let mut upstream_error = None;
@@ -106,7 +103,19 @@ async fn ollama_manifest(
             }
         }
     };
+    Ok((manifest, body))
+}
 
+/// Make sure every layer the manifest names is in the store.
+async fn ollama_layers(
+    engine: &Arc<Engine>,
+    repo: &str,
+    tag: &str,
+    manifest: &ollama::Manifest,
+    snap: &Snapshot,
+    offline: bool,
+) -> Result<()> {
+    let (tree, commit) = (&snap.entries, &snap.commit);
     for layer in manifest.all() {
         let sha = layer.sha256()?;
         let owned = sha.to_string();
@@ -151,7 +160,70 @@ async fn ollama_manifest(
             .with_context(|| format!("fetching layer {}", layer.digest))?;
         engine.db().upsert_blob(&got.sha256, got.size, None)?;
     }
-    Ok((manifest, body))
+    Ok(())
+}
+
+/// Whether the manifest is for this weights file. Without a named
+/// quantization the tag is Hugging Face's choice, which need not be the
+/// file the patterns selected.
+fn is_for(manifest: &ollama::Manifest, weights: &TreeEntry) -> bool {
+    let wanted = weights.lfs_sha256.as_deref();
+    manifest.all().any(|l| l.sha256().ok() == wanted)
+}
+
+/// Keep what only Hugging Face's registry has and Ollama will need (the
+/// settings and the template) when a GGUF is downloaded for other apps, so
+/// that activating it in Ollama later needs nobody. `Err` says why it could
+/// not be kept, which does not fail the download.
+pub(super) async fn keep_for_ollama(
+    engine: &Arc<Engine>,
+    req: &PullRequest,
+    plan: &super::Plan,
+) -> Result<()> {
+    let snap = &plan.snap;
+    if req.offline || plan.from_archive || req.apps.contains(&App::Ollama) {
+        return Ok(());
+    }
+    let weights = select::weights(&plan.entries);
+    let [only] = weights.as_slice() else {
+        return Ok(());
+    };
+    if !select::is_gguf(&only.path) || select::is_draft(&only.path) {
+        return Ok(());
+    }
+    let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
+    let kind = Kind::of(&model_meta(&info));
+    if profile::profile(App::Ollama).kind_refusal(kind).is_some() {
+        return Ok(());
+    }
+    let tag = req
+        .selection
+        .quant
+        .as_deref()
+        .unwrap_or(ollama::DEFAULT_TAG);
+    // One that is kept is good enough; its layers are looked at again,
+    // because a fetch of them may have stopped part of the way.
+    let (repo_id, asked) = (plan.repo_id, tag.to_string());
+    let kept = blocking(engine, move |engine| {
+        engine
+            .db()
+            .manifest(repo_id, &asked, Some(ollama::USER_AGENT))
+    })
+    .await?
+    .and_then(|(_, body)| serde_json::from_str(&body).ok());
+    let manifest: ollama::Manifest = match kept {
+        Some(manifest) => manifest,
+        None => {
+            ollama_manifest(engine, plan.repo_id, &req.repo, tag, false)
+                .await?
+                .0
+        }
+    };
+    // For another file, its layers would be a second model's weights.
+    if is_for(&manifest, only) {
+        ollama_layers(engine, &req.repo, tag, &manifest, snap, false).await?;
+    }
+    Ok(())
 }
 
 /// Place the selection into Ollama. The inner `Err` is why it was not
@@ -251,39 +323,29 @@ pub(super) async fn place_into_ollama(
         .quant
         .as_deref()
         .unwrap_or(ollama::DEFAULT_TAG);
-    let found = ollama_manifest(
-        engine,
-        repo_id,
-        &req.repo,
-        tag,
-        &snap.entries,
-        &snap.commit,
-        req.offline,
-    )
-    .await;
+    let found = ollama_manifest(engine, repo_id, &req.repo, tag, req.offline).await;
+    // The sentence on top says it; the causes under it repeat it.
+    let not_now = |e: anyhow::Error| NotActivated {
+        temporary: crate::hub::is_temporary(&e),
+        ..skip(e.to_string())
+    };
     let (manifest, body) = match found {
         Ok(m) => m,
-        Err(e) => {
-            // The sentence on top says it; the causes under it repeat it.
-            return Ok(Err(NotActivated {
-                temporary: crate::hub::is_temporary(&e),
-                ..skip(e.to_string())
-            }));
-        }
+        Err(e) => return Ok(Err(not_now(e))),
     };
-    // Without a named quantization the tag is Hugging Face's choice, which
-    // need not be the file the patterns selected.
     // The profile gives Ollama a GGUF only when there is a weights file;
     // that rule is in another file, so it is not leaned on here.
     let Some(first) = weights.first() else {
         return Ok(Err(skip("the selection has no weights file".into())));
     };
-    let wanted = first.lfs_sha256.as_deref();
-    if !manifest.all().any(|l| l.sha256().ok() == wanted) {
+    if !is_for(&manifest, first) {
         return Ok(Err(skip(format!(
             "its tag {tag} is a different file than {}; name the quantization, as in {}:Q8_0",
             first.path, req.repo
         ))));
+    }
+    if let Err(e) = ollama_layers(engine, &req.repo, tag, &manifest, snap, req.offline).await {
+        return Ok(Err(not_now(e)));
     }
     let (repo, tag) = (req.repo.clone(), tag.to_string());
     let placed = blocking(engine, move |engine| {

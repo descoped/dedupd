@@ -1433,7 +1433,8 @@ async fn the_app_downloads_looks_removes_and_cleans_up() {
     assert_eq!(status, 404);
 
     let (_, places) = control(&fx, "GET", "locations", None).await;
-    assert_eq!(places["store"]["files"], 2);
+    // The two files of the model, and Ollama's settings and template for it.
+    assert_eq!(places["store"]["files"], 4);
     assert_eq!(places["apps"][0]["app"], "bionic");
     assert_eq!(places["apps"][0]["models"], 1);
     assert_eq!(places["apps"][1]["models"], 0);
@@ -1470,12 +1471,12 @@ async fn the_app_downloads_looks_removes_and_cleans_up() {
         .iter()
         .map(|b| b["sha256"].clone())
         .collect();
-    assert_eq!(orphans.len(), 2);
+    assert_eq!(orphans.len(), 4);
     // Only what was agreed to is removed.
     let (_, freed) = control(&fx, "POST", "gc", Some(json!({"orphans": [orphans[0]]}))).await;
     assert_eq!(freed["orphans"].as_array().unwrap().len(), 1);
     let (_, left) = control(&fx, "GET", "gc", None).await;
-    assert_eq!(left["orphans"].as_array().unwrap().len(), 1);
+    assert_eq!(left["orphans"].as_array().unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -2063,24 +2064,24 @@ async fn a_model_is_archived_and_restored_through_the_daemon() {
         let plan = client::archive_plan(a.clone(), REPO.into(), None)?;
         let apps: Vec<App> = plan.deactivate.iter().map(|d| d.app).collect();
         assert_eq!(apps, [App::Bionic, App::Hf]);
-        assert_eq!((plan.files, plan.bytes), (2, 300_008));
+        assert_eq!((plan.files, plan.bytes), (4, 305_031));
         assert!(plan.archive.ends_with("trunk/dedupd"));
         assert!(plan.keep.is_empty());
 
         client::archive_model(a.clone(), REPO.into(), None)?;
         let state = wait(MoveKind::Archive)?;
         assert_eq!(state.error, None);
-        assert_eq!((state.files, state.bytes_done, state.kept), (2, 300_008, 0));
+        assert_eq!((state.files, state.bytes_done, state.kept), (4, 305_031, 0));
         let library = client::models(a.clone())?;
         assert!(library[0].archived_at.is_some());
         assert!(library[0].apps.is_empty());
 
         let plan = client::restore_plan(a.clone(), REPO.into(), None)?;
-        assert_eq!((plan.files, plan.bytes, plan.missing), (2, 300_008, 0));
+        assert_eq!((plan.files, plan.bytes, plan.missing), (4, 305_031, 0));
         assert!(plan.free > plan.bytes);
         client::restore_model(a.clone(), REPO.into(), None)?;
         let state = wait(MoveKind::Restore)?;
-        assert_eq!((state.error, state.files), (None, 2));
+        assert_eq!((state.error, state.files), (None, 4));
         let library = client::models(a.clone())?;
         assert_eq!(library[0].archived_at, None);
         assert!(library[0].apps.is_empty());
@@ -2206,6 +2207,10 @@ async fn control_api_answers_match_the_recorded_ones() {
     let (_, apps) = control(&fx, "GET", "apps", None).await;
     let (_, models) = control(&fx, "GET", "models", None).await;
     let (_, model) = control(&fx, "GET", &format!("models/{REPO}"), None).await;
+    let (_, family) = control(&fx, "GET", &format!("families/{REPO}"), None).await;
+    assert_eq!(family["editions"].as_array().unwrap().len(), 1, "{family}");
+    let (code, _) = control(&fx, "GET", "families/org/not-here", None).await;
+    assert_eq!(code, 404);
     let (_, locations) = control(&fx, "GET", "locations", None).await;
     let (_, config) = control(&fx, "GET", "config", None).await;
     let (_, check) = control(&fx, "POST", "check", Some(json!({"repo": REPO}))).await;
@@ -2352,6 +2357,7 @@ async fn control_api_answers_match_the_recorded_ones() {
         ("apps.json", apps),
         ("models.json", models),
         ("model.json", model),
+        ("family.json", family),
         ("locations.json", locations),
         ("config.json", config),
         ("config-archives.json", archives),
