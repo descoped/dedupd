@@ -245,35 +245,29 @@ async fn manifest_for(
 }
 
 /// What the audit says of the layers Ollama would be given besides the files
-/// of the plan, each by its sha256. A manifest or a layer that cannot be had
-/// now says nothing here: a layer is looked at again before it is placed.
+/// of the plan, each by its sha256, and whether all of them could be seen. A
+/// manifest or a layer that cannot be had now has no finding here: a layer
+/// is looked at again before it is placed.
 pub(super) async fn look_at_layers(
     engine: &Arc<Engine>,
     req: &PullRequest,
     plan: &super::Plan,
-) -> Vec<(String, Vec<Finding>)> {
+) -> (Vec<(String, Vec<Finding>)>, bool) {
     let Some((weights, tag)) = for_ollama(req, plan) else {
-        return Vec::new();
+        return (Vec::new(), true);
     };
     let ask = wanted(engine, req, plan).await.unwrap_or(true);
-    match manifest_for(engine, req, plan, weights, tag, ask).await {
-        Ok(Some(manifest)) => {
-            let can_ask = !req.offline && !plan.from_archive;
-            layer_findings(
-                engine,
-                &req.repo,
-                &plan.snap,
-                &plan.entries,
-                &manifest,
-                can_ask,
-            )
-            .await
-            .into_iter()
-            .filter_map(|(sha, found)| Some((sha, found.ok()?)))
-            .collect()
-        }
-        _ => Vec::new(),
-    }
+    let Ok(Some(manifest)) = manifest_for(engine, req, plan, weights, tag, ask).await else {
+        return (Vec::new(), false);
+    };
+    let can_ask = !req.offline && !plan.from_archive;
+    let (repo, snap, entries) = (&req.repo, &plan.snap, &plan.entries);
+    let looked = layer_findings(engine, repo, snap, entries, &manifest, can_ask).await;
+    let all_seen = looked.iter().all(|(_, found)| found.is_ok());
+    let found = looked
+        .into_iter()
+        .filter_map(|(sha, found)| Some((sha, found.ok()?)));
+    (found.collect(), all_seen)
 }
 
 /// Judge the layers of `manifest` that are not files of `entries`.
@@ -320,14 +314,19 @@ const OTHER_LAYER: &str = "a file Ollama takes with the model";
 async fn stopped_by_layers(
     engine: &Arc<Engine>,
     repo: &str,
-    snap: &Snapshot,
-    entries: &[TreeEntry],
+    plan: &super::Plan,
     manifest: &ollama::Manifest,
 ) -> Result<Option<String>> {
+    let agreed = plan
+        .agreed_layers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let (snap, entries) = (&plan.snap, &plan.entries);
     for (sha, found) in layer_findings(engine, repo, snap, entries, manifest, false).await {
         let found = found?;
         if let Some(finding) = found.iter().find(|f| f.level == Level::Forbidden)
-            && !engine.has_agreed_to_layer(repo, &sha)
+            && !agreed.contains(&sha)
         {
             return Ok(Some(crate::audit::words::sentence(finding)));
         }
@@ -363,11 +362,10 @@ pub(super) async fn keep_for_ollama(
 pub(super) async fn place_into_ollama(
     engine: &Arc<Engine>,
     req: &PullRequest,
-    repo_id: i64,
-    snap: &Snapshot,
-    entries: &[TreeEntry],
+    plan: &super::Plan,
     items: &Arc<Vec<Item>>,
 ) -> Result<Result<Placed, NotActivated>> {
+    let (repo_id, snap, entries) = (plan.repo_id, &plan.snap, plan.entries.as_slice());
     let skip = |reason: String| NotActivated::lasting(App::Ollama, reason);
     // The app's profile says whether this selection can go in, and why not.
     let weights = select::weights(entries);
@@ -481,7 +479,7 @@ pub(super) async fn place_into_ollama(
     }
     // The last look before Ollama has them: the manifest may be another one
     // than the check before the download saw.
-    if let Some(why) = stopped_by_layers(engine, &req.repo, snap, entries, &manifest).await? {
+    if let Some(why) = stopped_by_layers(engine, &req.repo, plan, &manifest).await? {
         return Ok(Err(skip(why)));
     }
     let (repo, tag) = (req.repo.clone(), tag.to_string());

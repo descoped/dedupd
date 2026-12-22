@@ -159,7 +159,6 @@ fn engine_built(
             home.root().join("scanners"),
             Vec::new(),
         )),
-        agreed_layers: Default::default(),
     })
 }
 
