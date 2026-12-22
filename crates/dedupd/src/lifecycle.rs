@@ -1,7 +1,8 @@
 //! The commands that take a model out of use: deactivate (out of an app),
 //! archive (out of every app and off the internal disk) and restore.
 
-use crate::{Opened, human};
+use crate::agree::Change;
+use crate::{Opened, human, named};
 use anyhow::{Result, bail};
 use dedupd_api::app::App;
 use dedupd_api::moves::{ModelMove, MoveKind};
@@ -63,7 +64,9 @@ fn print_unplace(plan: &UnplacePlan, done: Option<usize>) {
     }
 }
 
-pub fn cmd_deactivate(o: &Opened, repo: &str, apps: Vec<App>, apply: bool) -> Result<()> {
+pub fn cmd_deactivate(o: &Opened, typed: &str, apps: Vec<App>, change: Change) -> Result<()> {
+    let repo = named::whole(o, typed, "deactivate")?;
+    let repo = repo.as_str();
     let e = &o.engine;
     maintain::prune_placements(&e.db)?;
     let holding: Vec<App> = {
@@ -77,49 +80,72 @@ pub fn cmd_deactivate(o: &Opened, repo: &str, apps: Vec<App>, apply: bool) -> Re
             })
             .collect()
     };
+    let asked = names(&apps);
     let apps: Vec<App> = match apps.is_empty() {
         true => holding,
         false => apps.into_iter().filter(|a| holding.contains(a)).collect(),
     };
+    let mut plans = Vec::with_capacity(apps.len());
+    for app in &apps {
+        plans.push(maintain::unplace_plan(
+            &e.db, &e.store, &e.dirs, repo, *app,
+        )?);
+    }
+    if change.json {
+        let answers: Vec<_> = plans.into_iter().map(|p| p.answer(None)).collect();
+        println!("{}", serde_json::to_string_pretty(&answers)?);
+        return Ok(());
+    }
     if apps.is_empty() {
-        println!("{repo} is in none of these apps. Nothing to do.");
+        match asked.is_empty() {
+            true => println!("{repo} is in no app. Nothing to do."),
+            false => println!("{repo} is not in {asked}. Nothing to do."),
+        }
+        return Ok(());
+    }
+    for plan in &plans {
+        print_unplace(plan, None);
+    }
+    if plans
+        .iter()
+        .all(|p| p.remove.is_empty() && p.links.is_empty())
+    {
+        println!("Nothing to remove.");
+        return Ok(());
+    }
+    if !change.agreed(&format!("Remove {repo} from {}?", names(&apps)))? {
         return Ok(());
     }
     // A running daemon removes: it tells the app, and nothing it has in
     // hand for the model is cut under it by a second process.
-    let daemon = if apply { crate::daemon_here(o) } else { None };
+    let daemon = crate::daemon_here(o);
     if daemon.is_some() {
         eprintln!("The dedupd daemon is running; it does the work.");
     }
-    let mut pending = false;
-    for app in apps {
-        let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, repo, app)?;
-        let done = match (apply, &daemon) {
-            (false, _) => None,
-            (true, Some(daemon)) => {
+    for plan in &plans {
+        let removed = match &daemon {
+            Some(daemon) => {
                 let paths = plan.remove.iter().map(|f| f.path.clone()).collect();
                 let did = dedupd_client::unplace(
                     daemon.clone(),
                     repo.to_string(),
-                    app,
+                    plan.app,
                     true,
                     Some(paths),
                 )?;
-                Some(usize::try_from(did.removed.unwrap_or(0)).unwrap_or(usize::MAX))
+                usize::try_from(did.removed.unwrap_or(0)).unwrap_or(usize::MAX)
             }
-            (true, None) => Some(maintain::deactivate(&e.db, &e.store, &e.dirs, &plan)?),
+            None => maintain::deactivate(&e.db, &e.store, &e.dirs, plan)?,
         };
-        pending |= !plan.remove.is_empty() || !plan.links.is_empty();
-        print_unplace(&plan, done);
+        print_unplace(plan, Some(removed));
     }
-    if apply {
-        println!("The stored copy stays, so the model can be activated again without downloading.");
-    } else if pending {
-        println!(
-            "Nothing was removed. Run again with --apply to take the model out of these apps."
-        );
-    }
+    println!("The stored copy stays, so the model can be activated again without downloading.");
     Ok(())
+}
+
+fn names(apps: &[App]) -> String {
+    let names: Vec<&str> = apps.iter().map(|a| a.as_str()).collect();
+    names.join(", ")
 }
 
 /// Have the daemon archive or restore `repo`, when one runs on this home:
@@ -168,41 +194,54 @@ fn moved_by_daemon(
     }
 }
 
-pub fn cmd_archive(o: &Opened, repo: &str, to: Option<&str>, apply: bool) -> Result<()> {
+fn print_archive(plan: &archive::ArchivePlan) {
+    println!(
+        "Archiving {} to the archive {} ({}) does this:",
+        plan.repo, plan.archive_name, plan.archive
+    );
+    if plan.deactivate.is_empty() {
+        println!("Remove it from no app: it is in none.");
+    }
+    for step in &plan.deactivate {
+        print_unplace(step, None);
+    }
+    if plan.copy_files > 0 {
+        println!(
+            "Copy {} files ({}) to the archive first, because it does not have them yet.",
+            plan.copy_files,
+            human(plan.copy_bytes)
+        );
+    }
+    println!(
+        "Remove {} stored files ({}) from the internal disk, after reading each copy in the archive in full.",
+        plan.remove.len(),
+        human(plan.bytes)
+    );
+    print_kept(&plan.keep);
+}
+
+fn print_kept(keep: &[dedupd_api::moves::KeptStored]) {
+    for kept in keep {
+        println!(
+            "  stays: {} {} ({})",
+            human(kept.size),
+            kept.sha256.get(..12).unwrap_or(&kept.sha256),
+            kept.why
+        );
+    }
+}
+
+pub fn cmd_archive(o: &Opened, typed: &str, to: Option<&str>, change: Change) -> Result<()> {
+    let repo = named::whole(o, typed, "archive")?;
+    let repo = repo.as_str();
     let e = &o.engine;
     let plan = archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, repo, to)?;
-    if !apply {
-        println!(
-            "Archiving {repo} to the archive {} ({}) would:",
-            plan.archive_name, plan.archive
-        );
-        if plan.deactivate.is_empty() {
-            println!("Take it out of no app: it is in none.");
-        }
-        for step in &plan.deactivate {
-            print_unplace(step, None);
-        }
-        if plan.copy_files > 0 {
-            println!(
-                "Copy {} files ({}) to the archive disk first, because it does not have them yet.",
-                plan.copy_files,
-                human(plan.copy_bytes)
-            );
-        }
-        println!(
-            "Remove {} stored files ({}) from the internal disk, after reading each copy on the archive disk in full.",
-            plan.remove.len(),
-            human(plan.bytes)
-        );
-        for kept in &plan.keep {
-            println!(
-                "  stays: {} {} ({})",
-                human(kept.size),
-                kept.sha256.get(..12).unwrap_or(&kept.sha256),
-                kept.why
-            );
-        }
-        println!("Nothing was changed. Run again with --apply to archive the model.");
+    if change.json {
+        println!("{}", serde_json::to_string_pretty(&plan.answer())?);
+        return Ok(());
+    }
+    print_archive(&plan);
+    if !change.agreed(&format!("Archive {repo}?"))? {
         return Ok(());
     }
     let started = Instant::now();
@@ -242,31 +281,30 @@ pub fn cmd_archive(o: &Opened, repo: &str, to: Option<&str>, apply: bool) -> Res
             n => format!("; {n} were copied to the archive disk first"),
         }
     );
-    for kept in &report.keep {
-        println!(
-            "  stays: {} {} ({})",
-            human(kept.size),
-            kept.sha256.get(..12).unwrap_or(&kept.sha256),
-            kept.why
-        );
-    }
+    print_kept(&report.keep);
     println!("`dedupd restore {repo}` copies it back.");
     Ok(())
 }
 
-/// Say what deleting a model for good would remove, and with `apply` do it.
-pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
+/// Say what deleting a model for good removes, and with the owner's word do it.
+pub fn cmd_delete(o: &Opened, typed: &str, change: Change) -> Result<()> {
+    let repo = named::whole(o, typed, "delete")?;
+    let repo = repo.as_str();
     let e = &o.engine;
     let plan = delete::delete_plan(&e.db, &e.store, &e.dirs, repo)?;
+    if change.json {
+        println!("{}", serde_json::to_string_pretty(&plan.answer())?);
+        return Ok(());
+    }
     for step in &plan.deactivate {
         println!(
-            "{}: {} files would be removed.",
-            step.app,
-            step.remove.len()
+            "Deleting {repo} removes {} files from {}.",
+            step.remove.len(),
+            step.app
         );
     }
     println!(
-        "Deleting {repo} removes {} stored files ({}) from every store.",
+        "It removes {} stored files ({}) from every store.",
         plan.remove.len(),
         human(plan.bytes())
     );
@@ -280,7 +318,7 @@ pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
     }
     for name in &plan.away {
         println!(
-            "  {name} is not attached: copies on it stay until `dedupd gc --apply` runs with it attached"
+            "  {name} is not attached: copies on it stay until `dedupd cleanup` runs with it attached"
         );
     }
     if !plan.keep.is_empty() {
@@ -292,8 +330,7 @@ pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
     if let Some(why) = &plan.blocked {
         bail!("{why}. Nothing was deleted.");
     }
-    if !apply {
-        println!("This cannot be undone. `dedupd delete {repo} --apply` does it.");
+    if !change.agreed(&format!("Delete {repo}? This cannot be undone."))? {
         return Ok(());
     }
     if moved_by_daemon(o, repo, MoveKind::Delete, None)?.is_none() {
@@ -303,9 +340,37 @@ pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn cmd_restore(o: &Opened, repo: &str, into: Option<&str>) -> Result<()> {
+pub fn cmd_restore(
+    o: &Opened,
+    typed: &str,
+    into: Option<&str>,
+    dry_run: bool,
+    json: bool,
+) -> Result<()> {
+    let repo = named::whole(o, typed, "restore")?;
+    let repo = repo.as_str();
     let e = &o.engine;
     let plan = archive::restore_plan(&e.db, &e.sources(), &e.store, repo, into)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&plan.answer())?);
+        return Ok(());
+    }
+    if dry_run {
+        println!(
+            "Restoring {repo} copies {} files ({}) into the store {}.",
+            plan.copy.len(),
+            human(plan.bytes),
+            plan.store
+        );
+        if !plan.missing.is_empty() {
+            println!(
+                "{} files are in no store and no attached archive.",
+                plan.missing.len()
+            );
+        }
+        println!("Nothing was changed.");
+        return Ok(());
+    }
     if plan.copy.is_empty() && plan.missing.is_empty() {
         archive::restore(
             &e.db,

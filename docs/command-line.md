@@ -5,12 +5,14 @@ description: "Reference for the dedupd command: every command, its options and t
 
 # The command line
 
-`dedupd` is one command. `cargo build --release` leaves it at `target/release/dedupd`; `dedupd install` copies it to
-`~/.dedupd/bin/dedupd` and runs the daemon from there. The macOS app carries the same command inside it.
+`dedupd` is one command. The macOS app carries it, and `cargo build --release` leaves it at `target/release/dedupd`.
+`dedupd --help` lists the commands and `dedupd <command> --help` a command's options.
 
-The command line works on the store directly, also while the daemon runs. `pull` and `activate` are handed to the
-daemon when one is running, so one process does the downloading. `archive --apply` and `restore` are also handed
-over, because the daemon must not download a model while its files are being moved.
+A verb acts on models: `dedupd list`, `dedupd pull`, `dedupd delete`. The daemon and the tools have commands of their
+own: `dedupd daemon start`, `dedupd scanner update`.
+
+Version 0.9.0 and earlier used other names for some commands. [Earlier names](#earlier-names) lists them; they still
+work.
 
 ## Model names
 
@@ -28,60 +30,58 @@ out; `--include` takes them. A draft model (`mtp-…`, `…-draft`) is chosen by
 In zsh, put the name in quotes when it comes from a variable: `"${repo}:Q4_K_M"`. Without them `:Q` is read as a
 zsh modifier and the tag is lost.
 
-`dedupd apps` prints the Mac's chip and memory. For a stored model, `dedupd apps org/repo` also prints its
-[memory fit](app.md#memory-fit) and its [estimated memory use](app.md#estimated-memory-use).
+A command that works on every file of a model (`deactivate`, `archive`, `restore`, `delete`) takes `org/repo` and refuses
+a quantization or a revision. A model that is not in the library is an error.
 
 The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` and `llama.cpp` mean the same).
 
-## Download and activation
+## Models
 
 | Command | What it does |
 |---|---|
+| `dedupd list` (or `ls`) | The models in the library: format, size, the apps that have them, and whether they are active, stored only or archived. `--app ollama` lists the models of one app, `--archived` the archived ones. |
+| `dedupd show <model>` | One model: its source and commit, the apps that have it, the result of comparing its files with the source, and for each stored version the [memory fit](app.md#memory-fit) and which apps can take it. `--all` adds the quantizations that are not stored. |
 | `dedupd pull <model> --for <apps>` | Download a model into the store once and activate it in the apps, as clones. `--include '*Q8_0*.gguf'` takes only matching files. A forbidden finding in the [safety check](safety.md) stops the command. An [override](safety.md#override) is available only in the app. |
-| `dedupd activate <model> --for <apps>` | Activate a stored model in apps, without contacting Hugging Face. |
-| `dedupd deactivate <repo> [--from <apps>]` | Remove a model from apps; the stored copy remains. Lists what it would remove; `--apply` removes it. |
-| `dedupd adopt` | Take the models the apps already hold into the store, without changing the apps' files. `--dry-run` writes nothing. |
-| `dedupd reclaim` | Replace app files that duplicate stored content with clones, which frees their space. `--dry-run` only shows. |
+| `dedupd activate <model> --for <apps>` | Activate a stored model in apps, without downloading it. |
+| `dedupd deactivate <model> [--from <apps>]` | Remove a model from apps; the stored copy remains. |
+| `dedupd archive <model> [--to <name>]` | Move one model to an archive: out of every app and off the internal disk. Without `--to`, the backup archive, or the only archive there is. |
+| `dedupd restore <model> [--to <name>]` | Copy an archived model back into the store named, from another store or any attached archive that holds it. Without `--to`, the store in dedupd's home. |
+| `dedupd delete <model>` (or `rm`) | Permanently delete a model from every app, the library, every store and every attached archive. A file another model uses stays. |
 
-## Status and verification
+## Storage
 
 | Command | What it does |
 |---|---|
-| `dedupd status` | What the store holds and which app files it covers. `--json` for scripts. |
-| `dedupd models` | The models in the library, each with its editions (the repositories that hold it in some format), their size and the apps that have them. `--json` for scripts. |
-| `dedupd apps` | The formats and placement methods of each app. With `org/repo`: the compatibility of that stored model with each app. |
+| `dedupd status` | The daemon, the stores, the archives, the space the apps' files share with the store, the virus scanner, and what needs your attention. |
+| `dedupd adopt` | Add the models the apps already hold to the store, without changing the apps' files. `--from` names the apps to read. |
+| `dedupd dedupe` | Replace app files that duplicate stored content with clones, which frees their space. |
+| `dedupd cleanup` | Remove stored files that no model uses, here and in every archive. While the disk of a store or an archive is away, or a copy cannot be removed, their records stay so a later `cleanup` removes the copies there. `--offload` also removes local copies of files that are in the backup archive and in no app. |
+| `dedupd backup [dir]` | Copy the store and the database to the backup archive. |
 | `dedupd verify` | Hash every stored file and compare it with its name. `--archive` checks the copies in the backup archive. A file that is not on this Mac while its archive's disk is away is reported as not checked, not as missing. |
 
-## Archives
+## Confirmation and scripts
+
+`deactivate`, `archive`, `delete` and `cleanup` list what they will change and ask before they do it.
+
+| Option | What it does |
+|---|---|
+| `-n`, `--dry-run` | Show the list and change nothing. `restore`, `adopt` and `dedupe`, which do not ask, have it too. |
+| `-y`, `--yes` | Do it without asking. |
+| `--json` | Print JSON. Available for `list`, `show`, `status`, `apps`, `verify`, `dedupe`, `daemon status`, `scanner status` and `shell-command`, and together with `--dry-run` for `deactivate`, `archive`, `delete`, `cleanup` and `restore`. |
+
+Outside a terminal nobody can answer the question. The command then changes nothing without `--yes` and exits with
+status 1.
+
+## Tools
 
 | Command | What it does |
 |---|---|
-| `dedupd backup [dir]` | Copy the store and the database to the backup archive. |
-| `dedupd archive <repo> [--to <name>]` | Move one model to an archive: out of every app and off the internal disk. Without `--to`, the backup archive, or the only archive there is. Lists what would happen; `--apply` does it. |
-| `dedupd restore <repo> [--to <name>]` | Copy an archived model back into the store named, from another store or any attached archive that holds it. Without `--to`, the store in dedupd's home. |
-
-## Removal
-
-| Command | What it does |
-|---|---|
-| `dedupd forget <repo>` | Remove a model's records from the library, so that `gc` can remove its files. Lists them first; `--apply` removes them. Refused while an app holds the model. |
-| `dedupd delete <repo>` | Permanently delete a model from every app, the library, every store and every attached archive. A file another model uses stays. Lists what it would remove; `--apply` removes it. |
-| `dedupd gc` | Show stored files nothing refers to; `--apply` removes them, here and in every archive (while the disk of a store or an archive is away, or a copy cannot be removed, their records stay so a later `gc` removes the copies there). `--offload` also lists local copies of files that are in the backup archive and in no app, each with the model and path it is kept under where a kept model lists it. |
-
-## The daemon
-
-| Command | What it does |
-|---|---|
-| `dedupd serve` | Run the daemon in the foreground. One daemon runs on a home; a second one is refused. |
-| `dedupd install` | Run the daemon at login, as a launchd agent. `--env` also points apps started from the Dock or Finder at it. |
-| `dedupd uninstall` | Stop the daemon and remove the agent. The store stays. |
-| `dedupd stop` / `dedupd start` | Stop the daemon until the next login, and start it again. `stop` and `uninstall` also take `HF_ENDPOINT` out of the login session when it names the daemon's address. |
-| `dedupd agent` | Whether the agent is installed and running. `--json` for scripts. |
-| `dedupd env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
-| `dedupd docs` | Describe the command line as a skill for a language model: `dedupd docs` prints the skill (what dedupd is, how to use it safely, and an index of every command), `dedupd docs <command>` one command's arguments, options, defaults and values, `dedupd docs --all` every command, and `dedupd docs --install` writes the skill into `~/.claude/skills/dedupd/` (`--dir` names another skills folder). It needs no home and no daemon. |
-| `dedupd shell-command install` | Put `dedupd` on your search path: a symbolic link, `~/.local/bin/dedupd` unless `--dir` names another folder, to the program inside the app. `remove` takes the link away and `status` says where it leads (`--json` for scripts). |
+| `dedupd apps` | The Mac's chip and memory, and for each app the installed version, the formats it takes and the placement methods. |
 | `dedupd scanner status` | Whether ClamAV is on this Mac, whether dedupd has set it up, and the date of its signatures. |
 | `dedupd scanner update` | Fetch signatures with your ClamAV's `freshclam` into dedupd's own folder (`<home>/scanners/clamav`). The first time this sets ClamAV up for dedupd (about 115 MB); the daemon then does it about once a day. dedupd installs nothing. |
+| `dedupd skill show` | Print this command line's reference as a [skill for language models](#skill-for-language-models). |
+| `dedupd skill install` | Write the skill into `~/.claude/skills/dedupd/`. `--dir` names another skills folder. |
+| `dedupd shell-command install` | Put `dedupd` on your search path: a symbolic link, `~/.local/bin/dedupd` unless `--dir` names another folder, to the program inside the app. `uninstall` removes the link and `status` says where it leads. |
 
 The app's Settings (General, Command line) does the same as `dedupd shell-command install`. The link points at the
 program inside the app (`Dedupd.app/Contents/Helpers/dedupd`), so it stays valid when the app is updated. The folder
@@ -90,21 +90,33 @@ and never overwrites or removes a file it did not create. If the shell does not 
 folder to the search path (`export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`); the command prints the line when the
 folder is not on the path it was run with.
 
-When the daemon runs, `pull`, `activate`, `deactivate --apply`, `archive --apply`, `restore`, `delete --apply`,
-`forget --apply` and `gc --apply` are sent to it, so one process downloads and removes. Without a daemon the command
-does the work itself.
+## Daemon
+
+| Command | What it does |
+|---|---|
+| `dedupd daemon install` | Copy `dedupd` to `~/.dedupd/bin/dedupd` and run the daemon from there, now and at every login, as a launchd agent. `--env` also points apps started from the Dock or Finder at it. |
+| `dedupd daemon uninstall` | Stop the daemon and remove the agent. The store stays. |
+| `dedupd daemon stop` / `start` | Stop the daemon until the next login, and start it again. `stop` and `uninstall` also take `HF_ENDPOINT` out of the login session when it names the daemon's address. |
+| `dedupd daemon restart` | Restart the running daemon, which makes it read `config.toml` again. Refused while a model is being archived, restored or deleted. |
+| `dedupd daemon status` | Whether the daemon is installed and running. |
+| `dedupd daemon env` | Print the settings that point Hugging Face tools and Ollama at the daemon. |
+| `dedupd serve` | Run the daemon in this terminal. One daemon runs on a home; a second one is refused. |
+
+The command line works on the store directly, also while the daemon runs. The commands that download or remove
+(`pull`, `activate`, `deactivate`, `archive`, `restore`, `delete`, `cleanup`) are sent to the daemon when it runs, so
+one process does that work. Without a daemon the command does it itself.
 
 The daemon cuts its log (`~/.dedupd/daemon.log`) back to the last megabyte when it starts and finds it larger than
 16 MB.
 
-`dedupd env` prints:
+`dedupd daemon env` prints:
 
 ```sh
 # Hugging Face tools (hf, huggingface_hub, mlx_lm, llama.cpp): add to ~/.zshrc
 export HF_ENDPOINT=http://127.0.0.1:8642
 
 # Apps started from the Dock or Finder: run once per login, or use
-# `dedupd install --env` to have the daemon do it.
+# `dedupd daemon install --env` to have the daemon do it.
 launchctl setenv HF_ENDPOINT http://127.0.0.1:8642
 
 # Ollama has no endpoint setting. Either let dedupd place the model:
@@ -118,7 +130,7 @@ ollama pull --insecure 127.0.0.1:8642/org/repo:Q4_K_M
 | Option | What it does |
 |---|---|
 | `--home <dir>` (or `DEDUPD_HOME`) | Where dedupd keeps its store and database. Default `~/.dedupd`. |
-| `--endpoint <url>` (or `DEDUPD_HF_ENDPOINT`) | The Hugging Face endpoint. Default `https://huggingface.co`. |
+| `--hf-endpoint <url>` (or `DEDUPD_HF_ENDPOINT`) | The Hugging Face endpoint. Default `https://huggingface.co`. |
 
 ## Settings
 
@@ -133,11 +145,11 @@ archive = "/Volumes/Archive/dedupd"
 listen = "127.0.0.1:8642"
 
 # The Hugging Face endpoint the daemon fetches from. Default https://huggingface.co.
-# --endpoint and DEDUPD_HF_ENDPOINT take precedence.
+# --hf-endpoint and DEDUPD_HF_ENDPOINT take precedence.
 hf_endpoint = "https://huggingface.co"
 
 # Set HF_ENDPOINT to the daemon's address for apps started from the Dock or Finder,
-# through launchctl setenv when the daemon starts. Default false; `dedupd install --env` sets it to true.
+# through launchctl setenv when the daemon starts. Default false; `dedupd daemon install --env` sets it to true.
 set_env = false
 
 # The app folders, when they are not in the usual place.
@@ -145,7 +157,7 @@ bionic_models = "/Users/you/.lmstudio/models"
 ollama_models = "/Users/you/.ollama/models"
 hf_cache = "/Users/you/.cache/huggingface/hub"
 
-# Replace duplicate app files with clones in the background. Default true.
+# Replace duplicate app files with clones in the background, as `dedupd dedupe` does. Default true.
 reclaim = true
 
 # Days between full checks of the store; 0 turns them off. Default 7.
@@ -209,11 +221,37 @@ dedupd --home /tmp/dedupd-trial status
 
 ## Skill for language models
 
-`dedupd docs` prints a reference of the command line as a skill for assistants such as Claude Code. It is generated from
-the command definitions, so it always matches the installed version. The first lines name that version.
+`dedupd skill show` prints a reference of the command line as a skill for assistants such as Claude Code. It is
+generated from the command definitions, so it always matches the installed version. The first lines name that version.
+`dedupd skill show <command>` prints one command's reference and `dedupd skill show --all` every command's.
 
-`dedupd docs --install` writes `SKILL.md` and `references/commands.md` to a folder named `dedupd` under the skills
+`dedupd skill install` writes `SKILL.md` and `references/commands.md` to a folder named `dedupd` under the skills
 folder. The installed copy is a snapshot; run the command again after an update.
 
-The skill states that commands that change files list their effects and require `--apply`, that the command line cannot
+The skill states that commands that remove something need the owner's confirmation, that the command line cannot
 override the safety check, and that a scratch home is available for evaluation.
+
+## Earlier names
+
+The names of version 0.9.0 and earlier still work until 1.0. Each prints a line on standard error that says the
+current name.
+
+| Earlier | Now |
+|---|---|
+| `models` | `list` |
+| `apps <repo>` | `show <model> --all` |
+| `place` | `activate` |
+| `reclaim` | `dedupe` |
+| `gc` (without `--apply`) | `cleanup --dry-run` |
+| `gc --apply` | `cleanup --yes` |
+| `--apply` | `--yes` |
+| `forget` | `delete`, which also removes the files |
+| `install`, `uninstall`, `start`, `stop`, `env` | `daemon install`, `daemon uninstall`, and so on |
+| `agent` | `daemon status` |
+| `docs`, `docs --install` | `skill show`, `skill install` |
+| `shell-command remove` | `shell-command uninstall` |
+| `adopt --app` | `adopt --from` |
+| `--endpoint` | `--hf-endpoint` |
+
+`deactivate`, `archive` and `delete` without `--apply` only listed what they would change and exited with status 0. They
+now ask, and outside a terminal they exit with status 1; use `--dry-run` for the list.

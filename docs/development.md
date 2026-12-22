@@ -51,7 +51,7 @@ target/release/dedupd --home <scratch> status
 target/release/dedupd --home <scratch> serve
 ```
 
-`--endpoint` (or `DEDUPD_HF_ENDPOINT`) sends upstream calls somewhere else. `dedupd install --label <other>`
+`--hf-endpoint` (or `DEDUPD_HF_ENDPOINT`) sends upstream calls somewhere else. `dedupd daemon install --label <other>`
 installs the agent under another label for a trial. A small model for testing:
 `bartowski/SmolLM2-135M-Instruct-GGUF` (105 MB).
 
@@ -82,7 +82,7 @@ each module does.
 - A weights file in the store is never changed. Its sha256 is the Hub's `lfs.oid`, the Ollama layer digest and the
   Hugging Face cache's blob name, so one store can serve every app.
 - Placement is by clones. No symlinks, no hard links, no copies.
-- Nothing is deleted without an explicit `--apply`.
+- Nothing is deleted without the owner's explicit confirmation (`--yes` in a script).
 - A Hugging Face token goes to Hugging Face only, never to a download server.
 - User input is untrusted. The app parses it in one place (`ModelSpec`), and the daemon checks
   a model's name again before it asks Hugging Face.

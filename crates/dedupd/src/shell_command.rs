@@ -21,7 +21,7 @@ pub enum Action {
     /// Put `dedupd` on your search path, as a link to the program inside the app
     Install(Where),
     /// Remove the link, when dedupd made it
-    Remove(Where),
+    Uninstall(Where),
     /// Say whether the link is there and where it leads
     Status(Where),
 }
@@ -47,7 +47,7 @@ pub fn cmd_shell_command(action: &Action) -> Result<()> {
             let state = state(&program, &made, &dir);
             report(&state, w.json, "Put `dedupd` on your search path.")
         }
-        Action::Remove(w) => {
+        Action::Uninstall(w) => {
             let dir = folder(w.dir.as_deref())?;
             let said = if remove(&dir.join(NAME))? {
                 "Removed the link."

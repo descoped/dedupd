@@ -7,7 +7,7 @@
 #
 # What it changes: /Applications/Dedupd.app is replaced. When a daemon is
 # installed and is another build than the one inside the app, the app's own
-# `dedupd install` replaces it and starts it again (a download that was
+# `dedupd daemon install` replaces it and starts it again (a download that was
 # running goes on from the queue). When no daemon is installed, none is
 # installed here: that stays the owner's click on the Daemon screen.
 set -eu
@@ -27,7 +27,7 @@ rm -rf "$target"
 ditto "$built" "$target"
 
 helper=$target/Contents/Helpers/dedupd
-state=$("$helper" agent --json)
+state=$("$helper" daemon status --json)
 says() { printf '%s' "$state" | grep -q "\"$1\": $2"; }
 
 echo "== The daemon"
@@ -38,9 +38,9 @@ elif says same_build true && says running true; then
 else
   # Keep the owner's choice about HF_ENDPOINT for apps started from the Dock.
   if [ -n "$(launchctl getenv HF_ENDPOINT)" ]; then
-    "$helper" install --env
+    "$helper" daemon install --env
   else
-    "$helper" install
+    "$helper" daemon install
   fi
 fi
 

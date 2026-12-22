@@ -148,13 +148,13 @@ pub async fn cmd_serve(o: &Opened, listen: Option<String>) -> Result<()> {
     std::process::exit(0)
 }
 
-pub fn cmd_env(o: &Opened) -> Result<()> {
+pub fn cmd_env(o: &Opened) {
     let url = format!("http://{}", o.config.listen());
     println!("# Hugging Face tools (hf, huggingface_hub, mlx_lm, llama.cpp): add to ~/.zshrc");
     println!("export HF_ENDPOINT={url}");
     println!();
     println!("# Apps started from the Dock or Finder: run once per login, or use");
-    println!("# `dedupd install --env` to have the daemon do it.");
+    println!("# `dedupd daemon install --env` to have the daemon do it.");
     println!("launchctl setenv HF_ENDPOINT {url}");
     println!();
     println!("# Ollama has no endpoint setting. Either let dedupd place the model:");
@@ -164,7 +164,6 @@ pub fn cmd_env(o: &Opened) -> Result<()> {
         "ollama pull --insecure {}/org/repo:Q4_K_M",
         url.trim_start_matches("http://")
     );
-    Ok(())
 }
 
 #[cfg(test)]

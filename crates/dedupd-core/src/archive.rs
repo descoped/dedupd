@@ -248,7 +248,7 @@ pub fn archive_to(store: &Store, to: Option<&str>) -> Result<Archive> {
     };
     let Some(archive) = chosen else {
         match (to, all.is_empty()) {
-            (_, true) => bail!("no archive is set; add one under Settings, Storage"),
+            (_, true) => bail!("no archive is set; add one on the Storage screen of the app"),
             (Some(name), false) => bail!(
                 "there is no archive named {name}; the archives are {}",
                 names()
@@ -699,7 +699,7 @@ pub fn restore_plan(
     let all = store.archives();
     if !plan.missing.is_empty() {
         if all.is_empty() {
-            bail!("no archive is set; add one under Settings, Storage");
+            bail!("no archive is set; add one on the Storage screen of the app");
         }
         if store.attached_archives().is_empty() {
             let names: Vec<_> = all.iter().map(|a| a.name.as_str()).collect();

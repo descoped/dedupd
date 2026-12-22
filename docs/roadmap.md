@@ -62,9 +62,9 @@ Target systems: Linux workstations and servers with NVIDIA GPUs, from RTX cards 
 ### Deliverable
 
 The dedupd daemon and command line for Linux. No graphical application is planned for Linux; a system is administered
-through the command line and the control API. The command line covers the complete workflow: `pull`, `activate`,
-`deactivate`, `adopt`, `status`, `apps`, `archive`, `restore`, `delete`, `verify` and `gc`, with `--json` output for
-automation.
+through the command line and the control API. The command line covers the complete workflow: `list`,
+`show`, `pull`, `activate`, `deactivate`, `archive`, `restore`, `delete`, `status`, `adopt`, `cleanup`, `verify` and
+`apps`, with `--json` output for automation.
 
 ### Prerequisites
 
@@ -100,7 +100,7 @@ following work:
 |---|---|
 | Cloning | Cloning is isolated in one module. The Linux variant issues `FICLONE` and keeps the existing contract: clone into a temporary name, then rename into place atomically |
 | Prerequisite verification | At installation and at start, dedupd attempts a clone within the store's file system and between the store and each app directory. A directory that fails is reported by name and excluded from placement; nothing is copied instead |
-| Service management | `dedupd install`, `uninstall`, `start`, `stop` and `agent` manage a systemd unit. Whether this is a user unit or a system unit is open; see the open points |
+| Service management | `dedupd daemon` (`install`, `uninstall`, `start`, `stop`, `restart` and `status`) manages a systemd unit. Whether this is a user unit or a system unit is open; see the open points |
 | Directory monitoring | The background pass watches the app directories through inotify, with the existing periodic scan as fallback. Recursive watches on large model directories are subject to the kernel's inotify watch limit |
 | App profiles | Profiles gain per-platform entries: the directories each app uses on Linux, how its installed version is detected, and which placement methods apply |
 | Testing | The test suite creates real clones. On Linux it runs against Btrfs and XFS volumes, in continuous integration as well |
@@ -111,7 +111,7 @@ following work:
 The intended operation on a Linux system:
 
 1. The models volume is Btrfs or XFS and holds the dedupd home directory and the apps' model directories.
-2. `dedupd install` verifies the prerequisites and registers the daemon as a systemd service.
+2. `dedupd daemon install` verifies the prerequisites and registers the daemon as a systemd service.
 3. `dedupd adopt` takes the models already present in the app directories into the store. Duplicate copies are
    then replaced by clones.
 4. New models are obtained with `dedupd pull <model> --for <apps>`, which downloads once and activates the model

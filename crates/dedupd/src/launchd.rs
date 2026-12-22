@@ -2,6 +2,9 @@
 
 use crate::Opened;
 use anyhow::{Context, Result, bail};
+use clap::Subcommand;
+use dedupd_core::Home;
+use dedupd_core::config::Config;
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
@@ -14,6 +17,65 @@ pub const LABEL: &str = "io.descoped.dedupd.daemon";
 /// icon. Without it macOS shows the name of whoever signed the binary. It has
 /// no effect on a Mac that does not have the app.
 const APP_BUNDLE_ID: &str = "io.descoped.dedupd.app";
+
+#[derive(Subcommand)]
+pub enum Action {
+    /// Run the daemon now and at every login, as a launchd agent
+    Install {
+        /// Also point apps started from the Dock or Finder at the daemon (HF_ENDPOINT)
+        #[arg(long)]
+        env: bool,
+        #[arg(long, hide = true, default_value = LABEL)]
+        label: String,
+    },
+    /// Stop the daemon and remove the launchd agent; the store stays
+    Uninstall {
+        #[arg(long, hide = true, default_value = LABEL)]
+        label: String,
+    },
+    /// Start the installed daemon
+    Start {
+        #[arg(long, hide = true, default_value = LABEL)]
+        label: String,
+    },
+    /// Stop the daemon until the next login or `start`
+    Stop {
+        #[arg(long, hide = true, default_value = LABEL)]
+        label: String,
+    },
+    /// Restart the running daemon, which makes it read config.toml again
+    Restart,
+    /// Show whether the daemon is installed and running
+    Status {
+        /// Print machine-readable JSON
+        #[arg(long)]
+        json: bool,
+        #[arg(long, hide = true, default_value = LABEL)]
+        label: String,
+    },
+    /// Print the settings that point Hugging Face tools and Ollama at the daemon
+    Env,
+}
+
+impl Action {
+    /// Whether the store has to be open for it.
+    pub const fn needs_store(&self) -> bool {
+        matches!(self, Self::Install { .. } | Self::Env)
+    }
+}
+
+/// The actions that look at the daemon or change whether it runs. The ones
+/// that need the store are run by `main`.
+pub fn cmd_daemon(home: &Path, action: &Action) -> Result<()> {
+    match action {
+        Action::Uninstall { label } => cmd_uninstall(home, label),
+        Action::Start { label } => cmd_start(label),
+        Action::Stop { label } => cmd_stop(home, label),
+        Action::Restart => cmd_restart(home),
+        Action::Status { json, label } => cmd_status(home, label, *json),
+        Action::Install { .. } | Action::Env => unreachable!("these need the store"),
+    }
+}
 
 pub fn launchctl(args: &[&str]) -> Result<std::process::Output> {
     Process::new("/bin/launchctl")
@@ -88,7 +150,7 @@ fn our_plist(label: &str) -> Result<PathBuf> {
 /// daemon's address. One the owner set himself, or another daemon's, stays.
 /// True when it was taken out.
 fn unset_endpoint(home: &Path) -> bool {
-    let Ok(config) = dedupd_core::config::Config::load(&dedupd_core::Home::new(home)) else {
+    let Ok(config) = Config::load(&Home::new(home)) else {
         return false;
     };
     let ours = format!("http://{}", config.listen());
@@ -221,7 +283,7 @@ pub fn cmd_install(o: &Opened, env: bool, label: &str) -> Result<()> {
             dedupd_api::daemon::Setting::SetEnv,
             serde_json::Value::Bool(true),
         )]);
-        dedupd_core::config::Config::update(&o.home, &changes)?;
+        Config::update(&o.home, &changes)?;
     }
     let domain = format!("gui/{}", uid());
     let _ = launchctl(&["bootout", &format!("{domain}/{label}")]);
@@ -245,11 +307,11 @@ pub fn cmd_install(o: &Opened, env: bool, label: &str) -> Result<()> {
     }
     println!("Installed {} and started the daemon.", path.display());
     println!("It runs {} and logs to {}.", exe.display(), log.display());
-    println!("Run `dedupd env` to see how to point tools at it.");
+    println!("Run `dedupd daemon env` to see how to point tools at it.");
     Ok(())
 }
 
-pub fn cmd_uninstall(home: &Path, label: &str) -> Result<()> {
+fn cmd_uninstall(home: &Path, label: &str) -> Result<()> {
     let path = our_plist(label)?;
     // launchd is asked to let go also when the file is gone already.
     let _ = launchctl(&["bootout", &format!("gui/{}/{label}", uid())]);
@@ -266,15 +328,30 @@ pub fn cmd_uninstall(home: &Path, label: &str) -> Result<()> {
     Ok(())
 }
 
+/// Whether the agent that runs the daemon of `home` is installed.
+pub fn installed_for(home: &Path) -> bool {
+    plist_path(LABEL)
+        .ok()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .is_some_and(|text| is_ours(&text) && names_home(&text, home))
+}
+
+fn names_home(plist: &str, home: &Path) -> bool {
+    plist.contains(&format!(
+        "<string>{}</string>",
+        xml(&home.to_string_lossy())
+    ))
+}
+
 fn loaded(label: &str) -> bool {
     launchctl(&["print", &format!("gui/{}/{label}", uid())]).is_ok_and(|out| out.status.success())
 }
 
 /// Start the installed agent's daemon.
-pub fn cmd_start(label: &str) -> Result<()> {
+fn cmd_start(label: &str) -> Result<()> {
     let path = our_plist(label)?;
     if !path.is_file() {
-        bail!("no agent is installed; run `dedupd install` first");
+        bail!("no agent is installed; run `dedupd daemon install` first");
     }
     if loaded(label) {
         println!("The daemon is already running.");
@@ -297,7 +374,7 @@ pub fn cmd_start(label: &str) -> Result<()> {
 
 /// Stop the daemon and leave the agent installed, so it starts again at the
 /// next login.
-pub fn cmd_stop(home: &Path, label: &str) -> Result<()> {
+fn cmd_stop(home: &Path, label: &str) -> Result<()> {
     our_plist(label)?;
     if !loaded(label) {
         println!("The daemon is not running.");
@@ -310,12 +387,26 @@ pub fn cmd_stop(home: &Path, label: &str) -> Result<()> {
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
-    println!("Stopped the daemon. It starts again at the next login, or with `dedupd start`.");
+    println!(
+        "Stopped the daemon. It starts again at the next login, or with `dedupd daemon start`."
+    );
     // Apps would otherwise be pointed at an address nobody answers on;
     // the daemon sets it again when it starts.
     if unset_endpoint(home) {
         println!("{ENDPOINT_UNSET}");
     }
+    Ok(())
+}
+
+/// Have the running daemon stop and start again.
+fn cmd_restart(home: &Path) -> Result<()> {
+    let home = Home::new(home);
+    let config = Config::load(&home)?;
+    let Some((daemon, _)) = crate::daemon_on(&home, &config) else {
+        bail!("the daemon is not running; `dedupd daemon start` starts it");
+    };
+    dedupd_client::restart(daemon)?;
+    println!("The daemon is restarting.");
     Ok(())
 }
 
@@ -353,9 +444,9 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 /// Say whether the agent is installed and running, and which dedupd it runs.
-pub fn cmd_agent(home: &Path, label: &str, json: bool) -> Result<()> {
+fn cmd_status(home: &Path, label: &str, json: bool) -> Result<()> {
     let plist = plist_path(label)?;
-    let home = dedupd_core::Home::new(home);
+    let home = Home::new(home);
     let program = home.program_path();
     let installed = plist.is_file();
     let running = loaded(label);
@@ -381,11 +472,20 @@ pub fn cmd_agent(home: &Path, label: &str, json: bool) -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&state)?);
         return Ok(());
     }
+    let in_a_terminal = !running
+        && Config::load(&home).is_ok_and(|config| crate::daemon_on(&home, &config).is_some());
     match (installed, running) {
-        (true, true) => println!("The agent is installed and the daemon is running."),
-        (true, false) => println!("The agent is installed; the daemon is stopped."),
+        (true, true) => println!("The daemon is installed and running."),
+        (true, false) => {
+            println!("The daemon is installed and stopped; `dedupd daemon start` starts it.");
+        }
         (false, true) => println!("The daemon is running, but its agent file is gone."),
-        (false, false) => println!("No agent is installed."),
+        (false, false) if in_a_terminal => {
+            println!("The daemon is running from `dedupd serve`; it is not installed.");
+        }
+        (false, false) => {
+            println!("The daemon is not installed; `dedupd daemon install` installs it.");
+        }
     }
     println!("  agent    {}", plist.display());
     match installed_version {
@@ -470,6 +570,9 @@ mod tests {
             plist(LABEL, "/h/bin/dedupd", "/h", "/l").replace("<string>serve</string>", "");
         assert!(!is_ours(&no_serve));
         assert!(!is_ours("not a plist"));
+        let ours = plist(LABEL, "/h/bin/dedupd", "/h&m", "/l");
+        assert!(names_home(&ours, Path::new("/h&m")));
+        assert!(!names_home(&ours, Path::new("/h")));
     }
 
     #[test]

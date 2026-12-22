@@ -82,15 +82,16 @@ each file once, verifies it, stores it and activates the model in the named appl
 **Adoption.** A background pass scans the application directories when they change and every 300 seconds. A new
 file that has been unmodified for 20 seconds is hashed and adopted: cloned into the store, with the application's
 file left untouched. The same pass records files that are in the store but not in the database, if their content matches
-their name and a known model refers to them. `gc` does not list other unrecorded files.
+their name and a known model refers to them. `cleanup` does not list other unrecorded files.
 
-**Reclaim.** When an application holds a full copy of content that is already in the store, the copy is replaced by
-a clone, which releases its space. Reclaim is the only modification dedupd makes to an application's files without
+**Deduplication.** When an application holds a full copy of content that is already in the store, the copy is replaced
+by a clone, which releases its space. The background pass does this (`reclaim` in `config.toml`), and `dedupd dedupe`
+does it on request. It is the only modification dedupd makes to an application's files without
 a request, and it only replaces a file with one of identical content.
 
 **Download through the daemon.** Hugging Face tools and Ollama can use the daemon as their endpoint. It implements
 the Hugging Face Hub API and the Ollama registry API on `127.0.0.1:8642`, serves from the store and fetches from
-the source what it does not hold. `dedupd env` prints the required settings.
+the source what it does not hold. `dedupd daemon env` prints the required settings.
 
 ## Retention and integrity
 
@@ -139,12 +140,12 @@ All other functions operate with the archives' disks detached.
 | activate | Place a stored model into an application, as clones |
 | deactivate | Remove it from an application; the stored copy remains |
 | adopt | Take a model an application already holds into the store |
-| reclaim | Replace an application's duplicate copy with a clone |
+| dedupe | Replace an application's duplicate copy with a clone |
 | backup | The copy of every stored file in the backup archive |
 | store | A content-addressed folder on one APFS volume, the source of the clones on that volume |
 | archive | Move one model out of every store to an archive |
 | restore | Copy an archived model back into a store |
-| forget | Remove a model from the library, so that `gc` can remove its files |
+| clean up | Remove stored files that no model uses |
 | delete | Permanently remove a model from the applications, the library, the stores and the attached archives |
 
 ## Scope and guarantees
@@ -152,8 +153,8 @@ All other functions operate with the archives' disks detached.
 - **dedupd does not load or run models.** It places files where the applications expect them.
 - **dedupd does not convert between formats.** A GGUF edition and an MLX edition of a model are different files and
   do not share disk space.
-- **Removal is explicit.** `gc`, `deactivate`, `archive` and `delete` list what they would remove and act only with
-  `--apply`, or in the app after confirmation.
+- **Removal is explicit.** `cleanup`, `deactivate`, `archive` and `delete` list what they would remove and ask before
+  they do it. A script confirms with `--yes`.
 - **Local only.** The daemon binds to `127.0.0.1` and `localhost` and uses plain HTTP. It refuses
   requests from web pages: every route rejects a request with an `Origin` header or a `Host` that is not a loopback
   name.

@@ -7,7 +7,7 @@ description: "Compatibility of apps and model formats in dedupd: the placement m
 
 Each application has a profile in `crates/dedupd-core/profiles/` that defines the formats it supports, the placement
 method and the additional disk space. `dedupd apps` prints the profiles,
-`dedupd apps org/repo` prints each application's result for a stored model, and the app shows the same result next
+`dedupd show org/repo` prints each application's result for a stored model, and the app shows the same result next
 to each Activate button.
 
 ## Compatibility
