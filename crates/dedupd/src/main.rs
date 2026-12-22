@@ -10,6 +10,7 @@ use dedupd_core::engine::Engine;
 use dedupd_core::fetch::{Fetcher, Progress};
 use dedupd_core::governor::Governor;
 use dedupd_core::hub::HubClient;
+use dedupd_core::modelscope::ModelScope;
 use dedupd_core::place::AppDirs;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::store::Store;
@@ -286,6 +287,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         hub: HubClient::new(endpoint.clone(), None)?
             .with_token(token.clone())
             .with_governor(governor.clone()),
+        modelscope: ModelScope::new(config.modelscope_endpoint())?,
         fetcher: Fetcher::new(endpoint, None)?
             .with_token(token)
             .with_governor(governor.clone()),

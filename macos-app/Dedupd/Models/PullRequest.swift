@@ -17,7 +17,8 @@ struct PullRequest: Equatable, Sendable {
 
 /// What a piece of typed or pasted text says a model is.
 enum ModelAddress: Equatable, Sendable {
-    /// A repository on Hugging Face, as `org/name`.
+    /// A repository, as the library names it: `org/name` on Hugging Face,
+    /// `modelscope.cn/org/name` on ModelScope.
     case repository(String)
     /// An address at a source dedupd cannot download from yet; the text is
     /// the source's name.
@@ -37,7 +38,7 @@ enum TypedText: Equatable, Sendable {
 /// Reading a model's name or address out of text a person typed or pasted.
 ///
 /// The text is not trusted. The only thing that ever leaves this type is an
-/// `org/name` made of letters, digits, `-`, `_` and `.`, checked the way
+/// `org/name`, with `modelscope.cn/` in front for a model there, made of letters, digits, `-`, `_` and `.`, checked the way
 /// Hugging Face checks a repository's name. Nothing else of the text is
 /// used: not its host (it is compared with a fixed list and then dropped),
 /// not the rest of its path, not its query. A text that is anything but a
@@ -65,10 +66,11 @@ enum ModelSpec {
     private static let huggingFaceHosts: Set<String> = [
         "huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co",
     ]
+    /// The hosts whose addresses name a repository on ModelScope.
+    private static let modelScopeHosts: Set<String> = [ModelSource.modelScopeHost, "www." + ModelSource.modelScopeHost]
     /// Hosts of sources that are known and not built yet, with their names.
     private static let laterHosts: [String: String] = [
-        "modelscope.cn": "ModelScope", "www.modelscope.cn": "ModelScope",
-        "modelscope.ai": "ModelScope", "www.modelscope.ai": "ModelScope",
+        "modelscope.ai": "ModelScope's international site", "www.modelscope.ai": "ModelScope's international site",
     ]
     /// What an address on huggingface.co can start with that is not an
     /// organisation: its other kinds of repository and its own pages.
@@ -96,15 +98,17 @@ enum ModelSpec {
         return !part.contains("--") && !part.contains("..") && !part.hasSuffix(".git")
     }
 
-    /// Whether the text is `org/name` and nothing else. A host's name is
+    /// Whether the text names a model as the library does: `org/name`, with
+    /// `modelscope.cn/` in front for one from ModelScope. A host's name is
     /// not an organisation: `hf.co/org` is half an address, not a model.
     static func isRepository(_ text: String) -> Bool {
-        let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+        let parts = ModelSource.name(text).split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, parts.allSatisfy({ isNamePart($0) }) else {
             return false
         }
         let first = parts[0].lowercased()
-        return !notOrganisations.contains(first) && !huggingFaceHosts.contains(first) && laterHosts[first] == nil
+        return !notOrganisations.contains(first) && !huggingFaceHosts.contains(first)
+            && !modelScopeHosts.contains(first) && laterHosts[first] == nil
     }
 
     /// What the text names: a repository, by `org/name` or by its address on
@@ -142,7 +146,8 @@ enum ModelSpec {
         if let source = laterHosts[host] {
             return .unsupported(source)
         }
-        guard huggingFaceHosts.contains(host) else {
+        let fromModelScope = modelScopeHosts.contains(host)
+        guard fromModelScope || huggingFaceHosts.contains(host) else {
             return nil
         }
         // The first two parts of the path, as they are written: nothing
@@ -151,14 +156,21 @@ enum ModelSpec {
         // first two parts say, so such an address is not read.
         let path = parts.percentEncodedPath
         let all = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
-        let names = all.prefix(2)
+        // A model's page on ModelScope is under `/models`.
+        guard !fromModelScope || all.first == "models" else {
+            return nil
+        }
+        let names = all.dropFirst(fromModelScope ? 1 : 0).prefix(2)
         guard path.hasPrefix("/"), !path.contains("%"), names.count == 2,
               !all.contains(where: { $0 == "." || $0 == ".." })
         else {
             return nil
         }
         let repo = names.joined(separator: "/")
-        return isRepository(repo) ? .repository(repo) : nil
+        guard isRepository(repo) else {
+            return nil
+        }
+        return .repository(fromModelScope ? "\(ModelSource.modelScopeHost)/\(repo)" : repo)
     }
 
     /// The longest text that is searched for, in characters as a person
@@ -178,8 +190,8 @@ enum ModelSpec {
             return .model(repo)
         case let .unsupported(source):
             return .refused(
-                "\(source) is not supported yet. dedupd downloads from Hugging Face: "
-                    + "paste a model's address on huggingface.co, or its name as org/name."
+                "\(source) is not supported. dedupd downloads from Hugging Face and modelscope.cn: "
+                    + "paste a model's address there, or its name on Hugging Face as org/name."
             )
         case nil:
             break
@@ -189,7 +201,7 @@ enum ModelSpec {
         }
         if text.contains("/") || text.contains("\\") {
             return .refused(
-                "That is not a model's name or an address on huggingface.co. "
+                "That is not a model's name or an address on huggingface.co or modelscope.cn. "
                     + "Paste an address like https://huggingface.co/org/name, or the name as org/name."
             )
         }

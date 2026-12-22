@@ -4,6 +4,28 @@
 
 use anyhow::{Result, bail};
 
+/// The host in front of the name of a model from ModelScope.
+pub const MODELSCOPE_HOST: &str = "modelscope.cn";
+
+/// The model's name at ModelScope, `org/repo`, when `repo` is a name of a
+/// model from there.
+pub fn at_modelscope(repo: &str) -> Option<&str> {
+    repo.strip_prefix(MODELSCOPE_HOST)?.strip_prefix('/')
+}
+
+/// `org/repo` of a model of either source: the name its publisher gave it.
+pub fn without_host(repo: &str) -> &str {
+    at_modelscope(repo).unwrap_or(repo)
+}
+
+/// What the source of `repo` is called.
+pub fn source_name(repo: &str) -> &'static str {
+    match at_modelscope(repo) {
+        Some(_) => "ModelScope",
+        None => "Hugging Face",
+    }
+}
+
 /// One half of `org/name`, by Hugging Face's own rule: up to 96 letters,
 /// digits, `-`, `_` and `.`; it starts and ends with a letter, a digit or
 /// `_`; no `--`, no `..`, and it does not end in `.git`.
@@ -92,14 +114,26 @@ pub fn is_file_path(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+/// Whether the text names a model as the library does: `org/name` for one
+/// from Hugging Face, `modelscope.cn/org/name` for one from ModelScope.
+pub fn is_library_name(repo: &str) -> bool {
+    is_repo_name(without_host(repo))
+}
+
 /// Split `org/repo[:quant][@revision]` as typed on the command line. Every
 /// part is checked: a quantization is a short word, and a revision is a
-/// branch, tag or commit with nothing in it that climbs out of a path.
+/// branch, tag or commit with nothing in it that climbs out of a path. A
+/// model from ModelScope is written with its host, `modelscope.cn/org/repo`,
+/// or as the address of its page, and its name keeps the host.
 pub fn parse_model(spec: &str) -> Result<(String, Option<String>, String)> {
     // Each prefix once: `hf.co` is also a name an organisation can have.
     let spec = spec.trim();
     let spec = spec.strip_prefix("https://huggingface.co/").unwrap_or(spec);
     let spec = spec.strip_prefix("hf.co/").unwrap_or(spec);
+    let (from_modelscope, spec) = match modelscope_name(spec) {
+        Some(rest) => (true, rest),
+        None => (false, spec),
+    };
     let (rest, revision) = match spec.split_once('@') {
         Some((r, rev)) => (r, rev.to_string()),
         None => (spec, "main".to_string()),
@@ -112,7 +146,32 @@ pub fn parse_model(spec: &str) -> Result<(String, Option<String>, String)> {
     if !is_repo_name(repo) || !quant_ok || !is_revision(&revision) {
         bail!("{spec} is not a model name; use org/repo, org/repo:Q4_K_M or org/repo@revision");
     }
-    Ok((repo.to_string(), quant, revision))
+    let repo = match from_modelscope {
+        true => format!("{}/{repo}", MODELSCOPE_HOST),
+        false => repo.to_string(),
+    };
+    Ok((repo, quant, revision))
+}
+
+/// What follows ModelScope's address in `spec`, if it starts with it:
+/// `modelscope.cn/org/repo`, or `https://modelscope.cn/models/org/repo` with
+/// or without `www.` and the page's last part.
+fn modelscope_name(spec: &str) -> Option<&str> {
+    let https = spec.strip_prefix("https://");
+    let rest = https.unwrap_or(spec);
+    let rest = rest.strip_prefix("www.").unwrap_or(rest);
+    let rest = at_modelscope(rest)?;
+    match https {
+        None => Some(rest),
+        Some(_) => {
+            let rest = rest.strip_prefix("models/")?;
+            Some(
+                rest.strip_suffix("/summary")
+                    .unwrap_or(rest)
+                    .trim_end_matches('/'),
+            )
+        }
+    }
 }
 
 #[cfg(test)]
@@ -175,6 +234,22 @@ mod tests {
         // A prefix is taken off once: `hf.co` is also a name.
         assert_eq!(ok("hf.co/hf.co/repo").0, "hf.co/repo");
         assert!(parse_model("hf.co/hf.co/org/repo").is_err());
+        for from_modelscope in [
+            "modelscope.cn/org/repo:Q8_0",
+            "https://modelscope.cn/models/org/repo:Q8_0",
+            "https://www.modelscope.cn/models/org/repo:Q8_0",
+        ] {
+            let (repo, quant, revision) = ok(from_modelscope);
+            assert_eq!(repo, "modelscope.cn/org/repo");
+            assert_eq!(
+                (quant.as_deref(), revision.as_str()),
+                (Some("Q8_0"), "main")
+            );
+        }
+        let page = "https://modelscope.cn/models/org/repo/summary";
+        assert_eq!(ok(page).0, "modelscope.cn/org/repo");
+        assert!(is_library_name("modelscope.cn/org/repo") && is_library_name("org/repo"));
+        assert!(!is_library_name("example.net/org/repo") && !is_library_name("modelscope.cn/x"));
         assert!(is_model_name("gpt2") && is_model_name("org/repo"));
         assert!(!is_model_name("a/b/c") && !is_model_name("..") && !is_model_name(""));
 
@@ -203,6 +278,11 @@ mod tests {
             "org/repo@-x",
             "org/repo@main?x=1",
             "https://evil.example/org/repo",
+            "https://modelscope.cn/org/repo",
+            "https://modelscope.cn/models/org/../x",
+            "http://modelscope.cn/models/org/repo",
+            "modelscope.cn/repo",
+            "modelscope.cn.example/org/repo",
             "org/rep\u{43e}",
         ] {
             assert!(parse_model(hostile).is_err(), "{hostile:?} was taken");

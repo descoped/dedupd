@@ -1,0 +1,348 @@
+//! ModelScope as a source: its own API in, the same store and apps out.
+
+mod common;
+
+use common::{COMMIT, Ranged, engine, sha256};
+use dedupd_api::app::App;
+use dedupd_api::library::UpstreamState;
+use dedupd_core::engine::Engine;
+use dedupd_core::hub::HubError;
+use dedupd_core::profile::Installed;
+use dedupd_core::pull::{self, PullRequest};
+use dedupd_core::{Home, adopt, archive, delete, library};
+use serde_json::{Value, json};
+use std::fs;
+use std::sync::Arc;
+use wiremock::matchers::{header_exists, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const NAME: &str = "Org/Repo-GGUF";
+const REPO: &str = "modelscope.cn/Org/Repo-GGUF";
+const WEIGHTS: &str = "model-q4_k_m.gguf";
+
+struct Source {
+    server: MockServer,
+    weights: Vec<u8>,
+}
+
+async fn answer(server: &MockServer, at: &str, body: Value) {
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(server)
+        .await;
+}
+
+/// ModelScope with one GGUF model, answering as the real one did on
+/// 2026-12-22 (its fields, cut down to those that are read).
+async fn modelscope() -> Source {
+    let server = MockServer::start().await;
+    let weights = common::gguf(400_000);
+    let readme = b"# Repo\n".to_vec();
+    let file = |path: &str, body: &[u8], lfs: bool| {
+        json!({"Path": path, "Name": path, "Type": "blob", "IsLFS": lfs,
+               "Size": body.len(), "Sha256": sha256(body), "Revision": COMMIT})
+    };
+    // In any capitals, as the real one takes a name.
+    for name in [NAME, "org/repo-gguf"] {
+        answer(
+            &server,
+            &format!("/api/v1/models/{name}/revisions"),
+            json!({"Code": 200, "Data": {"RevisionMap": {
+                "Branches": [{"Revision": "master", "Sha": COMMIT}], "Tags": []}}}),
+        )
+        .await;
+        answer(
+            &server,
+            &format!("/openapi/v1/models/{name}"),
+            json!({"success": true, "data": {
+                "id": NAME, "license": "apache-2.0", "tasks": ["text-generation"],
+                "tags": ["license:apache-2.0", "library:gguf"], "params": 630_167_424u64,
+                "downloads": 5, "likes": 2, "private": false, "gated": false, "readme": "# Repo"}}),
+        )
+        .await;
+        answer(
+            &server,
+            &format!("/api/v1/models/{name}"),
+            json!({"Code": 200, "Data": {"BaseModel": ["Org/Repo"],
+                   "BaseModelRelation": "quantized"}}),
+        )
+        .await;
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v1/models/{name}/repo/files")))
+            .and(query_param("Revision", COMMIT))
+            .and(query_param("Recursive", "true"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({"Code": 200, "Data": {"Files": [
+                    file("README.md", &readme, false),
+                    {"Path": "sub", "Type": "tree", "Size": 0, "Sha256": ""},
+                    file(WEIGHTS, &weights, true)]}}),
+            ))
+            .mount(&server)
+            .await;
+    }
+    for (file, body) in [("README.md", &readme), (WEIGHTS, &weights)] {
+        Mock::given(method("GET"))
+            .and(path(format!("/models/{NAME}/resolve/{COMMIT}/{file}")))
+            .respond_with(Ranged(body.clone()))
+            .mount(&server)
+            .await;
+    }
+    let config = b"{\"model_format\":\"gguf\"}".to_vec();
+    let template = b"{{ .Prompt }}".to_vec();
+    Mock::given(method("GET"))
+        .and(path(format!("/v2/{NAME}/manifests/Q4_K_M")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(common::ollama_manifest(&config, &weights, &template)),
+        )
+        .mount(&server)
+        .await;
+    for body in [config, template] {
+        Mock::given(method("GET"))
+            .and(path(format!("/v2/{NAME}/blobs/sha256:{}", sha256(&body))))
+            .respond_with(Ranged(body))
+            .mount(&server)
+            .await;
+    }
+    Source { server, weights }
+}
+
+struct Fixture {
+    source: Source,
+    dir: tempfile::TempDir,
+    e: Arc<Engine>,
+}
+
+async fn fixture() -> Fixture {
+    let source = modelscope().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    fs::create_dir_all(dir.path().join("trunk")).unwrap();
+    let trunk = Home::new(dir.path().join("trunk/dedupd"));
+    let e = engine(
+        &home,
+        &source.server.uri(),
+        &dir.path().join("apps"),
+        Some(trunk),
+    );
+    Fixture { source, dir, e }
+}
+
+fn request(spec: &str, apps: &[App]) -> PullRequest {
+    PullRequest::from_spec(spec, vec![], apps.to_vec(), false, 4).unwrap()
+}
+
+async fn pulled(f: &Fixture, spec: &str, apps: &[App]) -> dedupd_api::jobs::PullResult {
+    pull::pull(&f.e, &request(spec, apps), &Arc::default())
+        .await
+        .unwrap()
+}
+
+fn names(e: &Engine) -> Vec<String> {
+    let rows = e.db().repo_rows(None).unwrap();
+    rows.into_iter().map(|r| r.name).collect()
+}
+
+#[tokio::test]
+async fn a_model_from_modelscope_is_stored_and_put_into_the_apps() {
+    let f = fixture().await;
+    let e = &f.e;
+    // Asked for in other capitals; it is kept as ModelScope spells it.
+    let done = pulled(&f, "modelscope.cn/org/repo-gguf:Q4_K_M", &App::ALL).await;
+    let placed: Vec<App> = done.placed.iter().map(|p| p.app).collect();
+    assert_eq!(placed, [App::Bionic, App::Ollama], "{done:?}");
+    assert_eq!(done.skipped.len(), 1);
+    assert!(done.skipped[0].reason.contains("from ModelScope"));
+    assert!(!done.skipped[0].temporary);
+
+    let sha = sha256(&f.source.weights);
+    assert!(e.store.contains(&sha));
+    let bionic = e.dirs.bionic.join(NAME).join(WEIGHTS);
+    assert_eq!(fs::read(bionic).unwrap(), f.source.weights);
+    let manifest = e.dirs.ollama.join("manifests").join(REPO).join("Q4_K_M");
+    assert!(manifest.is_file());
+    assert_eq!(names(e), [REPO]);
+
+    let installed = Installed::detect(&e.dirs);
+    let model = library::model(&e.db, &e.store, &e.dirs, REPO, &installed)
+        .unwrap()
+        .unwrap()
+        .model;
+    assert_eq!(model.meta.license.as_deref(), Some("apache-2.0"));
+    assert_eq!(model.meta.parameters, Some(630_167_424));
+    assert_eq!(model.meta.author.as_deref(), Some("Org"));
+    // The app is told beforehand what cannot take it.
+    let detail = library::model(&e.db, &e.store, &e.dirs, REPO, &installed)
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.variants[0].usable_by, [App::Bionic, App::Ollama]);
+    // An edition of the same model as the publisher's on Hugging Face.
+    let there = dedupd_api::family::of(NAME, &model.meta);
+    assert_eq!(model.family.key, there.key);
+}
+
+#[tokio::test]
+async fn what_the_apps_hold_stays_modelscopes_after_a_scan() {
+    let f = fixture().await;
+    let e = &f.e;
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Bionic, App::Ollama]).await;
+    // A file the owner adds to the folder belongs to the same model.
+    fs::write(e.dirs.bionic.join(NAME).join("note.txt"), "x").unwrap();
+    let found = adopt::scan_apps(&e.db, &e.dirs, &App::ALL).unwrap();
+    adopt::adopt(
+        &e.db,
+        &e.store,
+        Some(&e.hub),
+        found,
+        &Default::default(),
+        &mut |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(names(e), [REPO]);
+}
+
+#[tokio::test]
+async fn a_modelscope_model_is_archived_restored_and_deleted_like_another() {
+    let f = fixture().await;
+    let e = &f.e;
+    let sha = sha256(&f.source.weights);
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Bionic, App::Ollama]).await;
+    archive::archive_apply(&e.db, &e.store, &e.dirs, REPO, None, &mut |_| {}).unwrap();
+    assert!(!e.store.contains(&sha));
+    assert!(!e.dirs.bionic.join(NAME).join(WEIGHTS).exists());
+    archive::restore(&e.db, &e.store, REPO, None, &mut |_| {}).unwrap();
+    assert!(e.store.contains(&sha));
+    delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
+    assert!(!e.store.contains(&sha) && names(e).is_empty());
+    let left = f.dir.path().join("trunk/dedupd");
+    assert!(!Home::new(left).blob_path(&sha).exists());
+}
+
+#[tokio::test]
+async fn bionic_is_not_given_the_same_folder_twice() {
+    let f = fixture().await;
+    let e = &f.e;
+    // The same name from Hugging Face is in Bionic already.
+    let file = e.dirs.bionic.join(NAME).join(WEIGHTS);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, &f.source.weights).unwrap();
+    let found = adopt::scan_apps(&e.db, &e.dirs, &[App::Bionic]).unwrap();
+    adopt::adopt(
+        &e.db,
+        &e.store,
+        None,
+        found,
+        &Default::default(),
+        &mut |_| {},
+    )
+    .await
+    .unwrap();
+    let done = pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Bionic]).await;
+    assert!(done.placed.is_empty());
+    let why = &done.skipped[0].reason;
+    assert!(
+        why.contains("already has this model from Hugging Face"),
+        "{why}"
+    );
+    // The weights were in the store: only the README came over the network.
+    assert_eq!(done.downloaded, 1);
+    let owners: Vec<String> = e
+        .db()
+        .placements()
+        .unwrap()
+        .into_iter()
+        .map(|p| p.repo)
+        .collect();
+    assert_eq!(owners, [NAME]);
+}
+
+#[tokio::test]
+async fn the_hugging_face_token_is_never_sent_to_modelscope() {
+    let f = fixture().await;
+    let hf = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let mut e = common::engine_with_token(
+        &home,
+        &hf.uri(),
+        &dir.path().join("apps"),
+        None,
+        Some("secret"),
+    );
+    Arc::get_mut(&mut e).unwrap().modelscope =
+        dedupd_core::modelscope::ModelScope::new(f.source.server.uri()).unwrap();
+    Mock::given(header_exists("authorization"))
+        .respond_with(ResponseTemplate::new(500))
+        .with_priority(1)
+        .expect(0)
+        .mount(&f.source.server)
+        .await;
+    let done = pull::pull(
+        &e,
+        &request(&format!("{REPO}:Q4_K_M"), &[App::Ollama]),
+        &Arc::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.placed.len(), 1, "{done:?}");
+    // And Hugging Face is asked nothing about ModelScope's model.
+    assert!(hf.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn modelscopes_answers_are_checked() {
+    let f = fixture().await;
+    let e = &f.e;
+    let gone = e.snapshot("modelscope.cn/nobody/nothing", "main").await;
+    assert!(matches!(
+        gone,
+        Err(HubError::NotAvailable { status: 404, .. })
+    ));
+    let branch = e.snapshot(REPO, "dev").await;
+    assert!(matches!(
+        branch,
+        Err(HubError::NotAvailable { status: 404, .. })
+    ));
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[]).await;
+    let check = library::check_upstream(e, REPO).await.unwrap();
+    assert_eq!((check.upstream, check.changed), (UpstreamState::Ok, false));
+
+    // A listing with a path that climbs out of its folder is refused whole.
+    let bad = MockServer::start().await;
+    answer(
+        &bad,
+        "/api/v1/models/Org/Bad/repo/files",
+        json!({"Data": {"Files": [{"Path": "../x.gguf", "Type": "blob", "Size": 1,
+                                   "Sha256": "a".repeat(64)}]}}),
+    )
+    .await;
+    answer(
+        &bad,
+        "/openapi/v1/models/Org/Bad",
+        json!({"data": {"id": "Org/Bad"}}),
+    )
+    .await;
+    let client = dedupd_core::modelscope::ModelScope::new(bad.uri()).unwrap();
+    let refused = client.snapshot("Org/Bad", COMMIT).await;
+    assert!(
+        matches!(refused, Err(HubError::Malformed(_))),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_model_an_older_build_took_for_ollamas_goes_on_under_its_source() {
+    use dedupd_core::db::{PROVIDER_MODELSCOPE, PROVIDER_OLLAMA};
+    let f = fixture().await;
+    let e = &f.e;
+    let id = e
+        .db()
+        .upsert_repo(PROVIDER_OLLAMA, "modelscope.cn/org/repo-gguf")
+        .unwrap();
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Ollama]).await;
+    assert_eq!(names(e), [REPO]);
+    let now = e.db().repo_id(PROVIDER_MODELSCOPE, REPO).unwrap();
+    assert_eq!(now, Some(id));
+}

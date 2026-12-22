@@ -13,7 +13,7 @@ enum RepoName {
     }
 
     static func organisation(_ repo: String) -> String {
-        repo.split(separator: "/").first.map(String.init) ?? ""
+        ModelSource.name(repo).split(separator: "/").first.map(String.init) ?? ""
     }
 }
 
@@ -55,13 +55,15 @@ extension Placement {
 }
 
 extension UpstreamCheck {
-    /// The answer to "Check Hugging Face", in a sentence.
-    var words: String {
+    /// The answer to "Check Hugging Face", or the model's other source, in a
+    /// sentence.
+    func words(for repo: String) -> String {
+        let source = ModelSource(repo: repo).title
         if upstream == .gone {
-            return "Hugging Face no longer has this model. Your stored copy still works."
+            return "\(source) no longer has this model. Your stored copy still works."
         }
         if changed, let latest {
-            return "Hugging Face has a newer revision, \(latest.prefix(12)). Download it from Discover."
+            return "\(source) has a newer revision, \(latest.prefix(12)). Download it from Discover."
         }
         return "This is the latest revision."
     }

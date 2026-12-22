@@ -4,8 +4,9 @@
 use crate::db::{self, Db};
 use crate::fetch::Fetcher;
 use crate::governor::Governor;
-use crate::hub::HubClient;
+use crate::hub::{HubClient, HubError, Snapshot};
 use crate::machine::FitLimits;
+use crate::modelscope::ModelScope;
 use crate::place::AppDirs;
 use crate::store::Store;
 use anyhow::Result;
@@ -17,6 +18,7 @@ pub struct Engine {
     pub db: Mutex<Db>,
     pub store: Store,
     pub hub: HubClient,
+    pub modelscope: ModelScope,
     pub fetcher: Fetcher,
     pub dirs: AppDirs,
     /// The Macs models can be run on, this one first, as they were read.
@@ -52,6 +54,31 @@ impl Engine {
             .fit_limits
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = limits;
+    }
+
+    /// What the source of `repo` says of a revision of it. This and the
+    /// addresses below are the only places that know which source that is.
+    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, HubError> {
+        match crate::names::at_modelscope(repo) {
+            Some(name) => self.modelscope.snapshot(name, revision).await,
+            None => self.hub.snapshot(repo, revision).await,
+        }
+    }
+
+    /// The address of a file of `repo` at a commit, at its source.
+    pub fn file_url(&self, repo: &str, commit: &str, path: &str) -> String {
+        match crate::names::at_modelscope(repo) {
+            Some(name) => self.modelscope.file_url(name, commit, path),
+            None => self.fetcher.resolve_url(repo, commit, path),
+        }
+    }
+
+    /// The address of `repo` in its source's Ollama registry.
+    pub fn registry_url(&self, repo: &str) -> String {
+        match crate::names::at_modelscope(repo) {
+            Some(name) => format!("{}/v2/{name}", self.modelscope.endpoint()),
+            None => format!("{}/v2/{repo}", self.fetcher.endpoint()),
+        }
     }
 
     /// The database, locked until the guard is dropped. Not held across

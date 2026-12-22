@@ -59,8 +59,23 @@ Constraints:
 
 ## Model sources
 
-Hugging Face is the only supported source. The app recognises a ModelScope address and reports it as not yet
-supported; ModelScope is on the [roadmap](roadmap.md).
+dedupd downloads from Hugging Face and from ModelScope (modelscope.cn).
+
+A ModelScope model is named with its host in front, `modelscope.cn/org/name`, or by the address of its page:
+
+```sh
+dedupd pull modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q2_K --for bionic,ollama
+```
+
+A file that both sources publish has the same sha256 and is stored once. The differences from a Hugging Face model:
+
+- It is not placed into the Hugging Face cache, which names a model by its commit on Hugging Face.
+- Bionic names a folder by `org/name` only. If it already holds the model of that name from the other source, the
+  second one is not activated there.
+- Models that require a login or accepted terms on ModelScope are not supported. No token is sent to ModelScope.
+- Discover does not search ModelScope yet. Paste the model's address or its name with the host.
+- The daemon's endpoints for Hugging Face tools and Ollama serve Hugging Face models only.
+- ModelScope's international site, modelscope.ai, is not supported.
 
 Models that are published only in Ollama's own library, such as some speech models, cannot be downloaded or shared by
 dedupd. Pull them with Ollama. dedupd stores what Ollama holds and can delete such a model, but does not archive it,

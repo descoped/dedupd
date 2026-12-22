@@ -16,7 +16,7 @@ struct DiscoverInspector: View {
                 description: Text("Select a model to see its variants, files and description, and to download it.")
             )
         case .idle, .loading:
-            ProgressView("Asking Hugging Face…")
+            ProgressView("Asking \(ModelSource(repo: discover.selection ?? "").title)…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(message):
             ContentUnavailableView {
@@ -99,7 +99,10 @@ private struct HubLocalState: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if model.fromArchive {
-                Label("Hugging Face did not answer. This is the description dedupd kept of the model.", systemImage: "archivebox")
+                Label(
+                    "\(ModelSource(repo: model.id).title) did not answer. This is the description dedupd kept of the model.",
+                    systemImage: "archivebox"
+                )
                     .foregroundStyle(.orange)
             }
             if model.downloading {

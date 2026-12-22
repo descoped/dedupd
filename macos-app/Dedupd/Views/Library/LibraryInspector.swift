@@ -61,7 +61,7 @@ struct LibraryInspector: View {
             if let json = library.detail.value?.infoJson {
                 RawJSONView(json: json)
             } else if library.detail.value != nil {
-                Text("Hugging Face's description of this model was not kept. It is kept the next time the model is checked.")
+                Text("The source's description of this model was not kept. It is kept the next time the model is checked.")
                     .foregroundStyle(.secondary)
             } else {
                 loading
@@ -194,18 +194,18 @@ private struct LibraryOverview: View {
 
     @ViewBuilder private var upstream: some View {
         HStack(spacing: 8) {
-            Button("Check Hugging Face") {
+            Button("Check \(ModelSource(repo: model.repo).title)") {
                 Task { await library.checkUpstream() }
             }
             .disabled(library.isChecking)
-            .help("Ask Hugging Face whether the model changed or was removed")
+            .help("Ask \(ModelSource(repo: model.repo).title) whether the model changed or was removed")
             if library.isChecking {
                 ProgressView()
                     .controlSize(.small)
             }
         }
         if let check = library.upstream {
-            Label(check.words, systemImage: check.changed ? "arrow.down.circle" : "checkmark.circle")
+            Label(check.words(for: model.repo), systemImage: check.changed ? "arrow.down.circle" : "checkmark.circle")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("upstream-check")

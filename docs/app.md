@@ -74,7 +74,8 @@ In a narrow window, the table hides the Added, Format, Size and Apps columns, in
 
 ## Discover
 
-Search Hugging Face, or paste a repository name or URL into the search field. Each result shows its memory fit and
+Search Hugging Face, or paste a repository name or URL into the search field. A ModelScope model opens by its URL or
+its name with the host (`modelscope.cn/org/name`); ModelScope is not searched yet. Each result shows its memory fit and
 whether it is installed. Favorites are marked with a star. The inspector lists the model's variants with their sizes.
 Download fetches one variant and activates it in the selected apps.
 

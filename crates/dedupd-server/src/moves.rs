@@ -69,7 +69,7 @@ pub(crate) async fn start(
 ) -> Result<(), String> {
     let started = begin(server, kind, repo.clone(), to).await;
     if let Err(why) = &started
-        && dedupd_core::names::is_repo_name(&repo)
+        && dedupd_core::names::is_library_name(&repo)
     {
         let action = match kind {
             MoveKind::Archive => ActivityAction::Archive,

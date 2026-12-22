@@ -3,7 +3,7 @@
 //! `check_upstream`, which notes what the provider answered.
 
 use crate::db::library::RepoRow;
-use crate::db::{Db, PROVIDER_HF};
+use crate::db::{Db, provider_of};
 use crate::engine::Engine;
 use crate::fit;
 use crate::hub::{HubError, TreeEntry, model_meta};
@@ -46,8 +46,10 @@ fn model_of(db: &Db, row: RepoRow, installed: &Installed) -> Result<LibraryModel
             meta.formats.push("safetensors".into());
         }
     }
-    if meta.author.is_none() && row.provider == PROVIDER_HF {
-        meta.author = row.name.split_once('/').map(|(org, _)| org.to_string());
+    if meta.author.is_none() && row.provider == provider_of(&row.name) {
+        meta.author = crate::names::without_host(&row.name)
+            .split_once('/')
+            .map(|(org, _)| org.to_string());
     }
     let fit = held_fit(
         db,
@@ -241,6 +243,7 @@ fn variants_of(
                 .find(|e| e.path == "config.json")
                 .and_then(|e| sha_of(&e.path));
             let asked = profile::Asked {
+                repo,
                 ggufs,
                 formats: &meta.formats,
                 kind,
@@ -656,23 +659,28 @@ pub async fn check_upstream(engine: &Arc<Engine>, repo: &str) -> Result<Upstream
     let note = |gone: bool| {
         let repo = repo.to_string();
         crate::engine::blocking(engine, move |engine| {
-            engine.db().set_upstream(PROVIDER_HF, &repo, gone)
+            engine.db().set_upstream(provider_of(&repo), &repo, gone)
         })
     };
-    let path = format!(
-        "/api/models/{}/revision/main",
-        dedupd_api::url::encode_path(repo)
-    );
-    let answer = match engine.hub.api(&path, repo).await {
-        Ok(resp) => resp
-            .json::<serde_json::Value>()
-            .await
-            .map_err(HubError::from),
-        Err(e) => Err(e),
+    let latest = match crate::names::at_modelscope(repo) {
+        Some(name) => engine.modelscope.commit(name, "main").await.map(Some),
+        None => {
+            let path = format!(
+                "/api/models/{}/revision/main",
+                dedupd_api::url::encode_path(repo)
+            );
+            match engine.hub.api(&path, repo).await {
+                Ok(resp) => resp
+                    .json::<serde_json::Value>()
+                    .await
+                    .map(|info| info.get("sha").and_then(|v| v.as_str()).map(str::to_string))
+                    .map_err(HubError::from),
+                Err(e) => Err(e),
+            }
+        }
     };
-    match answer {
-        Ok(info) => {
-            let latest = info.get("sha").and_then(|v| v.as_str()).map(str::to_string);
+    match latest {
+        Ok(latest) => {
             note(false).await?;
             Ok(UpstreamCheck {
                 upstream: UpstreamState::Ok,

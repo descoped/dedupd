@@ -22,6 +22,7 @@ pub mod kind;
 pub mod library;
 pub mod machine;
 pub mod maintain;
+pub mod modelscope;
 pub mod names;
 pub mod ollama;
 pub mod ollama_mlx;

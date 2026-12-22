@@ -29,6 +29,8 @@ pub struct Config {
     pub listen: Option<String>,
     /// Hugging Face endpoint to fetch from.
     pub hf_endpoint: Option<String>,
+    /// ModelScope's address, for a trial against another one.
+    pub modelscope_endpoint: Option<String>,
     /// App folders, when they are not in the default place.
     pub bionic_models: Option<PathBuf>,
     pub ollama_models: Option<PathBuf>,
@@ -206,6 +208,12 @@ impl Config {
     /// The address the daemon listens on: the setting, or the default.
     pub fn listen(&self) -> &str {
         self.listen.as_deref().unwrap_or(DEFAULT_LISTEN)
+    }
+
+    pub fn modelscope_endpoint(&self) -> &str {
+        self.modelscope_endpoint
+            .as_deref()
+            .unwrap_or(crate::modelscope::DEFAULT_ENDPOINT)
     }
 
     pub fn hf_endpoint(&self) -> &str {

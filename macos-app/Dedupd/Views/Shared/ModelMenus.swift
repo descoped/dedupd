@@ -5,7 +5,7 @@ import SwiftUI
 // clicked, where it was clicked. The stores are handed in, because a menu is
 // not given the window's environment.
 
-/// Copy a model's name, and its page on Hugging Face.
+/// Copy a model's name, and its page at its source.
 struct NameItems: View {
     let repo: String
 
@@ -13,8 +13,8 @@ struct NameItems: View {
         Button("Copy Name") {
             Pasteboard.copy(repo)
         }
-        if let page = HuggingFace.page(repo) {
-            Link("Show on Hugging Face", destination: page)
+        if let page = ModelSource.page(repo) {
+            Link("Show on \(ModelSource(repo: repo).title)", destination: page)
         }
     }
 }
@@ -83,7 +83,7 @@ struct LibraryModelMenu: View {
             }
             .disabled(daemon.moving?.running == true || !ArchiveWords.canMove(daemon.status))
         }
-        Button("Check Hugging Face") {
+        Button("Check \(ModelSource(repo: model.repo).title)") {
             onModel {
                 showDetails()
                 await library.checkUpstream()

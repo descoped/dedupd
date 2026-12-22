@@ -29,12 +29,12 @@ struct ModelHeader: View {
                     .foregroundStyle(.secondary)
                 FormatBadges(formats: meta.formats)
                 Spacer()
-                if let page = HuggingFace.page(repo) {
+                if let page = ModelSource.page(repo) {
                     Link(destination: page) {
-                        Label("Hugging Face", systemImage: "arrow.up.right.square")
+                        Label(ModelSource(repo: repo).title, systemImage: "arrow.up.right.square")
                             .font(.callout)
                     }
-                    .help("Open the model's page on huggingface.co")
+                    .help("Open the model's page on \(ModelSource(repo: repo).title)")
                 }
             }
         }

@@ -280,7 +280,7 @@ struct DiscoverStoreTests {
     @Test(
         "An address that is not a model's on Hugging Face is not sent to the daemon",
         arguments: [
-            ("https://modelscope.cn/models/Qwen/Qwen3.8-27B", "ModelScope is not supported yet."),
+            ("https://modelscope.ai/models/Qwen/Qwen3.8-27B", "ModelScope's international site is not supported."),
             ("https://evil.example/org/repo", "That is not a model's name"),
             ("https://huggingface.co@evil.example/org/repo", "That is not a model's name"),
         ]

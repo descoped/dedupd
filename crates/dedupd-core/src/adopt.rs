@@ -565,7 +565,22 @@ pub fn scan_apps(
     let mut repos = Vec::new();
     for app in apps {
         match app {
-            App::Bionic if dirs.bionic.is_dir() => repos.extend(bionic::scan(&dirs.bionic)?),
+            App::Bionic if dirs.bionic.is_dir() => {
+                let mut scanned = bionic::scan(&dirs.bionic)?;
+                // A folder says no source; what dedupd put there does.
+                let placed = lock(db).placements()?;
+                for repo in &mut scanned {
+                    let owner = placed.iter().find(|p| {
+                        crate::names::at_modelscope(&p.repo) == Some(&repo.name)
+                            && repo.files.iter().any(|f| f.abs_path == Path::new(&p.path))
+                    });
+                    if let Some(owner) = owner {
+                        repo.name.clone_from(&owner.repo);
+                        repo.provider = crate::db::PROVIDER_MODELSCOPE;
+                    }
+                }
+                repos.extend(scanned);
+            }
             App::Hf => {
                 // The cache records which commit each branch name was at.
                 let refs = hf_cache::refs(&dirs.hf_cache)?;
