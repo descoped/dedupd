@@ -109,7 +109,10 @@ private struct LibraryOverview: View {
             if let move = library.move {
                 MoveStatus(move: move)
             }
-            upstream
+            // A model from Ollama's own library has no site to ask.
+            if daemon.sources.source(of: model.repo) != nil {
+                upstream
+            }
         }
         InspectorSection(title: "Apps") {
             ForEach(ModelApp.allCases) { app in

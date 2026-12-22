@@ -54,10 +54,7 @@ fn print_model(o: &Opened, detail: &ModelDetail, others: &[String]) {
     let m = &detail.model;
     println!("{}", m.repo);
     let sources = o.engine.sources();
-    let source = match sources.of(&m.repo) {
-        Some((source, _)) if m.provider != "ollama" => source.title.to_string(),
-        _ => "Ollama's own library, or a source this dedupd does not have".to_string(),
-    };
+    let source = sources.title(&m.repo).to_string();
     match &m.commit {
         Some(commit) => line("source", format!("{source}, main at {}", short(commit))),
         None => line("source", source),

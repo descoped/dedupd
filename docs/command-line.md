@@ -39,7 +39,7 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 
 | Command | What it does |
 |---|---|
-| `dedupd list` (or `ls`) | The models in the library: format, size, the apps that have them, and whether they are active, stored only or archived. `--app ollama` lists the models of one app, `--archived` the archived ones. |
+| `dedupd list` (or `ls`) | The models in the library: the site each is from, format, size, the apps that have them, and whether they are active, stored only or archived. `--app ollama` lists the models of one app, `--archived` the archived ones. |
 | `dedupd show <model>` | One model: its source and commit, the apps that have it, the result of comparing its files with the source, and for each stored version the [memory fit](app.md#memory-fit) and which apps can take it. `--all` adds the quantizations that are not stored. |
 | `dedupd pull <model> --for <apps>` | Download a model into the store once and activate it in the apps, as clones. `--include '*Q8_0*.gguf'` takes only matching files. A forbidden finding in the [safety check](safety.md) stops the command. An [override](safety.md#override) is available only in the app. |
 | `dedupd activate <model> --for <apps>` | Activate a stored model in apps, without downloading it. |

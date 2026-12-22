@@ -8,6 +8,8 @@ enum TableWidth {
     static let format: CGFloat = 68
     /// A symbol and "Bionic · Ollama".
     static let runs: CGFloat = 148
+    /// "Ollama library", in the smaller type of the column.
+    static let source: CGFloat = 84
     /// "156.38 GB".
     static let size: CGFloat = 70
     /// The short names of up to three apps.
@@ -30,7 +32,7 @@ struct ModelNameCell: View {
     var fit: Fit?
     /// How many editions of the model the row stands for.
     var editions = 1
-    /// The site the model is from, when it is not Hugging Face.
+    /// The site the model is from, when no column says so.
     var source: String?
 
     var body: some View {
@@ -83,5 +85,26 @@ struct ModelNameCell: View {
                 .help("\(organisation)/\(name)")
             }
         }
+    }
+}
+
+/// The site a model is from, in a table's column; for editions from several
+/// sites their number, with the names in the tooltip.
+struct SourceCell: View {
+    let repos: [String]
+
+    @Environment(DaemonStore.self) private var daemon
+
+    var body: some View {
+        Text(verbatim: daemon.sources.label(of: repos))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .help(names)
+            .accessibilityLabel(names)
+    }
+
+    private var names: String {
+        daemon.sources.titles(of: repos).joined(separator: ", ")
     }
 }

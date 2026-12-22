@@ -19,19 +19,25 @@ struct LibraryTable: View {
 
     var body: some View {
         @Bindable var library = library
-        let hidden = LibraryColumn.hidden(width: width)
+        let hidden = LibraryColumn.hidden(width: width, unneeded: daemon.sources.needColumn ? [] : [.source])
         Table(of: LibraryRow.self, selection: $library.selection, sortOrder: $library.sortOrder) {
             // The name takes whatever width is left. The other columns have
             // one width each, as wide as what they show, and step aside in a
             // narrow window, so the table does not scroll sideways.
             TableColumn("Model", value: \.repo) { row in
-                name(row)
+                name(row, marked: hidden.contains(.source))
             }
             .width(min: LibraryColumn.modelMinimum, ideal: 360)
             TableColumn("Runs here") { row in
                 RunsHereCell(fit: row.lead.fit, formats: row.lead.meta.formats)
             }
             .width(TableWidth.runs)
+            if !hidden.contains(.source) {
+                TableColumn("Source") { row in
+                    SourceCell(repos: row.models.map(\.repo))
+                }
+                .width(TableWidth.source)
+            }
             if !hidden.contains(.format) {
                 TableColumn("Format") { row in
                     format(row)
@@ -90,7 +96,8 @@ struct LibraryTable: View {
         .accessibilityIdentifier("library-table")
     }
 
-    private func name(_ row: LibraryRow) -> some View {
+    /// `marked`: the source stands beside the name, as there is no column.
+    private func name(_ row: LibraryRow, marked: Bool) -> some View {
         let verdict = row.lead.fit.verdict(formats: row.lead.meta.formats)
         return ModelNameCell(
             name: row.name,
@@ -99,7 +106,7 @@ struct LibraryTable: View {
             comfortable: settings.density == .comfortable,
             fit: row.lead.fit,
             editions: row.models.count,
-            source: daemon.sources.mark(of: row.models.map(\.repo))
+            source: marked ? daemon.sources.mark(of: row.models.map(\.repo)) : nil
         )
         .background(RowShade(color: settings.rowColors.shade(verdict.tone)))
         .accessibilityIdentifier(row.isFamily ? row.id : "model-\(row.repo)")

@@ -107,11 +107,15 @@ impl Sources {
             .is_some_and(|(_, name)| names::is_repo_name(name))
     }
 
-    /// What the site of `repo` is called; its host when it is none of these.
+    /// What the site of `repo` is called. When it is none of these: Ollama's
+    /// own library by its name, any other by its host.
     pub fn title<'a>(&self, repo: &'a str) -> &'a str {
         match self.of(repo) {
             Some((site, _)) => site.title,
-            None => names::host(repo).unwrap_or("its source"),
+            None => match names::host(repo) {
+                Some("registry.ollama.ai") => "Ollama library",
+                host => host.unwrap_or("its source"),
+            },
         }
     }
 
@@ -166,6 +170,10 @@ mod tests {
         let one: Sources = [&HERE].into_iter().collect();
         assert_eq!(one.title("there.example/org/name"), "there.example");
         assert!(!one.has_name("there.example/org/name"));
+        // Ollama's own library by its name, any other registry by its host.
+        let library = one.title("registry.ollama.ai/library/tiny");
+        assert_eq!(library, "Ollama library");
+        assert_eq!(one.title("127.0.0.1:8643/org/name"), "127.0.0.1:8643");
         assert_eq!(Sources::default().title("org/name"), "its source");
     }
 

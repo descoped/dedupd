@@ -13,24 +13,55 @@ struct ModelSources: Equatable, Sendable {
 
     /// The source of a model, by its name in the library.
     func source(of repo: String) -> ModelSource? {
-        all.first { !$0.host.isEmpty && repo.hasPrefix($0.host + "/") } ?? all.first { $0.host.isEmpty }
+        if let named = all.first(where: { !$0.host.isEmpty && repo.hasPrefix($0.host + "/") }) {
+            return named
+        }
+        // A host in front that is none of these: Ollama's own library, or a
+        // source this daemon does not have.
+        return Self.host(repo) == nil ? all.first { $0.host.isEmpty } : nil
+    }
+
+    /// The host in front of `org/name`, if there is one.
+    private static func host(_ repo: String) -> String? {
+        let parts = repo.split(separator: "/")
+        return parts.count > 2 ? String(parts[0]) : nil
     }
 
     /// What the source of a model is called.
     func title(of repo: String) -> String {
-        source(of: repo)?.title ?? "the source"
+        if let source = source(of: repo) {
+            return source.title
+        }
+        let host = Self.host(repo)
+        return host == "registry.ollama.ai" ? "Ollama library" : host ?? "the source"
     }
 
-    /// What to mark these repositories of one model with in a list: the name
-    /// of their source when it is another than Hugging Face, whose models
-    /// have plain names; nil when they are not all from one.
+    /// The sources of these repositories, each once.
+    func titles(of repos: [String]) -> [String] {
+        var found: [String] = []
+        for title in repos.map(title(of:)) where !found.contains(title) {
+            found.append(title)
+        }
+        return found
+    }
+
+    /// Where the repositories of one model are from, in a table's cell.
+    func label(of repos: [String]) -> String {
+        let titles = titles(of: repos)
+        return titles.count == 1 ? titles[0] : "\(titles.count) sources"
+    }
+
+    /// The same as a mark beside the name, where there is no column for it;
+    /// nil when all are from Hugging Face, whose models have plain names.
     func mark(of repos: [String]) -> String? {
-        let found = Set(repos.compactMap { source(of: $0)?.id })
-        guard found.count == 1, let first = repos.first, let source = source(of: first), !source.host.isEmpty else {
+        guard !all.isEmpty, repos.contains(where: { source(of: $0)?.host.isEmpty != true }) else {
             return nil
         }
-        return source.title
+        return label(of: repos)
     }
+
+    /// Whether a list needs a column for it: not with one source only.
+    var needColumn: Bool { all.count > 1 }
 
     /// `org/name`, without the source.
     func name(_ repo: String) -> String {

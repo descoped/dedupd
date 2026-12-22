@@ -30,12 +30,18 @@ struct FavoritesList: View {
                             name: favorite.name,
                             organisation: favorite.organisation,
                             detail: favorite.from,
-                            comfortable: comfortable,
-                            source: daemon.sources.mark(of: [favorite.repo])
+                            comfortable: comfortable
                         )
                         .accessibilityIdentifier("favorite-\(favorite.repo)")
                     }
                     .width(min: 180, ideal: 360)
+                    if daemon.sources.needColumn {
+                        TableColumn("Source") { favorite in
+                            SourceCell(repos: [favorite.repo])
+                                .accessibilityIdentifier("source-\(favorite.repo)")
+                        }
+                        .width(TableWidth.source)
+                    }
                     TableColumn("From") { favorite in
                         Label(
                             favorite.from,
