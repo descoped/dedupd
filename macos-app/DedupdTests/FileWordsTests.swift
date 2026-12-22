@@ -37,10 +37,10 @@ struct FileWordsTests {
 
     @Test("A file's note says where it is and which apps have it")
     func revisionNotes() {
-        #expect(file(stored: true, archived: true).note == "stored")
-        #expect(file(stored: false, archived: true).note == "in an archive only")
-        #expect(file(stored: false, archived: false).note == "not downloaded")
-        #expect(file(stored: true, archived: false, apps: [.ollama]).note == "stored · in Ollama")
+        #expect(file(stored: true, archived: true).note(FixtureData.sources) == "stored")
+        #expect(file(stored: false, archived: true).note(FixtureData.sources) == "in an archive only")
+        #expect(file(stored: false, archived: false).note(FixtureData.sources) == "not downloaded")
+        #expect(file(stored: true, archived: false, apps: [.ollama]).note(FixtureData.sources) == "stored · in Ollama")
     }
 
     @Test("The time of the last update check is worded as such")

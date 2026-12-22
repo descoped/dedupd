@@ -17,7 +17,7 @@ struct Notice: Equatable, Sendable {
     /// is told about also when it was finished the first time it was seen
     /// (the daemon reports a change once it has settled, so a quick job is
     /// never seen running).
-    static func notices(from before: [Job]?, to after: [Job]) -> [Notice] {
+    static func notices(from before: [Job]?, to after: [Job], _ sources: ModelSources) -> [Notice] {
         guard let before else {
             return []
         }
@@ -33,12 +33,12 @@ struct Notice: Equatable, Sendable {
                 guard !job.missed.isEmpty else {
                     return nil
                 }
-                return Notice(id: "download-\(job.id)", title: job.repo, body: Self.sentence(job.outcomeText))
+                return Notice(id: "download-\(job.id)", title: job.repo, body: Self.sentence(job.outcomeText(sources)))
             case .done:
                 return Notice(
                     id: "download-\(job.id)",
                     title: "Downloaded \(job.model)",
-                    body: "\(ByteFormat.string(job.bytesTotal)). \(Self.sentence(job.outcomeText))"
+                    body: "\(ByteFormat.string(job.bytesTotal)). \(Self.sentence(job.outcomeText(sources)))"
                 )
             case .needsAttention:
                 return Notice(
@@ -72,8 +72,8 @@ final class Notifier {
         self.isLive = isLive
     }
 
-    func jobsChanged(from before: [Job]?, to after: [Job]) {
-        let notices = Notice.notices(from: before, to: after)
+    func jobsChanged(from before: [Job]?, to after: [Job], _ sources: ModelSources) {
+        let notices = Notice.notices(from: before, to: after, sources)
         guard isLive, !notices.isEmpty else {
             return
         }

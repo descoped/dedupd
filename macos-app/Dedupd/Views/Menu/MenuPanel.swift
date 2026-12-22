@@ -280,6 +280,8 @@ private struct MenuDownloadRow: View {
     /// press would ask for the same twice.
     @State private var busy = false
 
+    private var status: String { job.statusText(daemon.sources) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
@@ -294,7 +296,7 @@ private struct MenuDownloadRow: View {
                 ProgressView(value: fraction)
                     .controlSize(.small)
             }
-            Text(job.state == .downloading ? "\(job.progressText) · \(job.statusText)" : job.statusText)
+            Text(job.state == .downloading ? "\(job.progressText) · \(status)" : status)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 // A stopped job's reason is read whole: it says what to do.

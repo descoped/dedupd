@@ -104,7 +104,7 @@ struct LibraryStoreTests {
 
         await library.planArchive()
         let plan = try #require(library.archiving)
-        #expect(plan.appList == "Bionic")
+        #expect(plan.appList(FixtureData.sources) == "Bionic")
         #expect((plan.files, plan.bytes) == (13, 16_080_000_000))
         #expect(library.selected?.isArchived == false, "nothing is archived by asking")
 
@@ -147,12 +147,12 @@ struct LibraryStoreTests {
         await library.planDelete(FixtureData.smolGGUF)
         let plan = try #require(library.deleting)
         #expect(plan.deactivate.map(\.app) == [.bionic, .ollama])
-        #expect(plan.steps.first == "The model is taken out of Bionic and Ollama.")
-        #expect(plan.steps.last == "dedupd forgets the model. To have it again, download it again.")
+        #expect(plan.steps(FixtureData.sources).first == "The model is taken out of Bionic and Ollama.")
+        #expect(plan.steps(FixtureData.sources).last == "dedupd forgets the model. To have it again, download it again.")
         // Every file is another model's too.
         var shared = plan
         shared.files = 0
-        #expect(shared.steps[1] == "Other models use all of its stored files, so none is deleted.")
+        #expect(shared.steps(FixtureData.sources)[1] == "Other models use all of its stored files, so none is deleted.")
         // Asking changes nothing.
         #expect(library.models.count == 5)
         await library.applyDelete()
@@ -203,7 +203,7 @@ struct DiscoverStoreTests {
         #expect(discover.hasSearched)
         #expect(discover.hits.count == 7)
         #expect(discover.next == "page-2")
-        #expect(discover.hits.first?.localState == "In Bionic and Ollama")
+        #expect(discover.hits.first?.localState(FixtureData.sources) == "In Bionic and Ollama")
     }
 
     @Test("A model is starred and the star taken off, and the likes are read on request")
@@ -379,7 +379,7 @@ struct MaintenanceStoreTests {
         let storage = StorageStore(daemon: await startedDaemon())
         await storage.reload()
         let locations = try #require(storage.locations.value)
-        #expect(locations.apps.map(\.id) == ["bionic", "ollama", "hf"])
+        #expect(locations.apps.map(\.id) == ["bionic", "ollama", "hf", "source-cache"])
         #expect(storage.plan.value?.orphans.count == 2)
         #expect(storage.plan.value?.offload.isEmpty == true)
         #expect(storage.hasSomethingToClean)

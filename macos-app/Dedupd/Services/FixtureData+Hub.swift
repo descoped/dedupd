@@ -62,13 +62,14 @@ extension FixtureData {
         ModelSource(
             id: "huggingface", title: "Hugging Face", host: "",
             webHosts: ["huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co"], modelsUnder: "",
-            sorts: [.trending, .downloads, .likes, .modified, .created], ownOrder: "Trending", unsupported: []
+            sorts: [.trending, .downloads, .likes, .modified, .created], ownOrder: "Trending", unsupported: [], cache: nil
         ),
         ModelSource(
             id: "example", title: "Example Hub", host: "models.example",
             webHosts: ["models.example", "www.models.example"], modelsUnder: "models",
             sorts: [.trending, .downloads, .likes, .modified], ownOrder: "Default order",
-            unsupported: [UnsupportedSite(host: "old.models.example", title: "Example Hub's old site")]
+            unsupported: [UnsupportedSite(host: "old.models.example", title: "Example Hub's old site")],
+            cache: ToolCache(title: "Example cache", shortTitle: "EX cache", tools: "Example Hub's own tools")
         ),
     ])
 
@@ -416,7 +417,7 @@ extension FixtureData {
     /// An app's name inside one of the daemon's sentences ("Activated in
     /// the Hugging Face cache"), as `App::title` gives it.
     static func inSentence(_ app: ModelApp) -> String {
-        app == .huggingFace ? "the Hugging Face cache" : app.title
+        sources.inSentence(app)
     }
 
     /// A job's state in a sentence. Case by case, as `JobState::as_str`

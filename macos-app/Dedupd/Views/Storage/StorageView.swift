@@ -183,9 +183,11 @@ private struct LocationsCard: View {
 private struct LocationRow: View {
     let location: Location
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         GridRow {
-            Label(location.title, systemImage: location.symbol)
+            Label(location.title(daemon.sources), systemImage: location.symbol)
             VStack(alignment: .leading, spacing: 1) {
                 Text(location.path)
                     .font(.callout.monospaced())

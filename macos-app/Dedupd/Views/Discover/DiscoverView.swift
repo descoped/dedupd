@@ -205,14 +205,14 @@ struct DiscoverView: View {
                         Label("Downloading", systemImage: "arrow.down.circle")
                             .foregroundStyle(Color.accentColor)
                     } else if !hit.apps.isEmpty {
-                        AppBadges(apps: hit.apps)
+                        AppBadges(apps: hit.apps, sources: daemon.sources)
                     } else if hit.archived {
                         Tag(text: "Store")
                     }
                 }
-                .help(hit.localState ?? "Not on this Mac")
+                .help(hit.localState(daemon.sources) ?? "Not on this Mac")
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(hit.localState ?? "Not on this Mac")
+                .accessibilityLabel(hit.localState(daemon.sources) ?? "Not on this Mac")
             }
             .width(min: DiscoverColumn.installedMinimum, ideal: 110, max: 220)
             TableColumn("Format") { hit in

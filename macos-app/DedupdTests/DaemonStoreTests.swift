@@ -281,8 +281,8 @@ struct DaemonStoreTests {
             id: 1, request: request, state: .done,
             notTakenBy: [.ollama: "Ollama 0.40.16 can't run this model: no."]
         )
-        #expect(Notice.notices(from: [running], to: [took]).isEmpty)
-        #expect(Notice.notices(from: [running], to: [refused]) == [
+        #expect(Notice.notices(from: [running], to: [took], FixtureData.sources).isEmpty)
+        #expect(Notice.notices(from: [running], to: [refused], FixtureData.sources) == [
             Notice(
                 id: "download-1",
                 title: FixtureData.qwen,

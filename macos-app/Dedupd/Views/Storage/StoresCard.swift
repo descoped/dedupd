@@ -84,6 +84,8 @@ private struct StoreRow: View {
     let rename: () -> Void
     let remove: () -> Void
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: store.attached ? "internaldrive.fill" : "externaldrive.badge.xmark")
@@ -99,7 +101,7 @@ private struct StoreRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                Text(store.note)
+                Text(store.note(daemon.sources))
                     .font(.caption)
                     .foregroundStyle(store.attached ? Color.secondary : .orange)
                     .fixedSize(horizontal: false, vertical: true)

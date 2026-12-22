@@ -88,7 +88,7 @@ struct SettingsView: View {
                         LabeledContent(format.title) {
                             HStack(spacing: 12) {
                                 ForEach(apps) { app in
-                                    Toggle(app.shortTitle, isOn: binding(app, format))
+                                    Toggle(daemon.sources.shortTitle(app), isOn: binding(app, format))
                                         .toggleStyle(.checkbox)
                                 }
                             }

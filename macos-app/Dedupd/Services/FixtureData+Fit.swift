@@ -13,7 +13,7 @@ extension FixtureData {
 
     /// Of the apps that can take a variant, those that run models.
     static func running(_ apps: [ModelApp]) -> [ModelApp] {
-        apps.filter { $0 != .huggingFace }
+        apps.filter { !$0.isCache }
     }
 
     /// The weights and a quarter again for the context (`memory_for`).

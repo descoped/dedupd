@@ -22,8 +22,8 @@ extension ActivityEntry {
     }
 
     /// What did not happen, in front of the reason: "Not activated in Ollama".
-    var failureTitle: String {
-        let app = app.map { " in \($0.title)" } ?? ""
+    func failureTitle(_ sources: ModelSources) -> String {
+        let app = app.map { " in \(sources.inSentence($0))" } ?? ""
         return switch action {
         case .activate: "Not activated\(app)"
         case .deactivate: "Not deactivated\(app)"

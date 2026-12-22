@@ -6,6 +6,7 @@ struct ArchiveSheet: View {
     let plan: ArchivePlan
 
     @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
     /// The archive the owner picked, while the plan for it is asked for.
     /// Archive waits until the plan on screen is that archive's.
     @State private var picked: String?
@@ -39,7 +40,7 @@ struct ArchiveSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, step in
+                    ForEach(Array(plan.steps(daemon.sources).enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text("\(index + 1).")
                                 .monospacedDigit()
@@ -50,7 +51,7 @@ struct ArchiveSheet: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(plan.steps.joined(separator: " "))
+                .accessibilityLabel(plan.steps(daemon.sources).joined(separator: " "))
                 .accessibilityIdentifier("archive-steps")
             }
             if hasNotes {

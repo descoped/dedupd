@@ -31,15 +31,14 @@ extension Revision {
 
 extension RevisionFile {
     /// Where the file is, and which apps have it.
-    var note: String {
+    func note(_ sources: ModelSources) -> String {
         let place: String
         if stored {
             place = "stored"
         } else {
             place = archived ? "in an archive only" : "not downloaded"
         }
-        let apps = apps.map(\.shortTitle)
-        return apps.isEmpty ? place : "\(place) · in \(ListFormatter.localizedString(byJoining: apps))"
+        return apps.isEmpty ? place : "\(place) · in \(sources.list(apps))"
     }
 }
 
@@ -130,10 +129,10 @@ extension Variant {
     }
 
     /// Size and where it already is, for Discover: "105.45 MB · in Bionic".
-    var hubDetail: String {
+    func hubDetail(_ sources: ModelSources) -> String {
         var parts = [ByteFormat.string(bytes)]
         if !placedIn.isEmpty {
-            parts.append("in " + ListFormatter.localizedString(byJoining: placedIn.map(\.shortTitle)))
+            parts.append("in \(sources.list(placedIn))")
         } else if canActivate {
             parts.append("in the store")
         }
@@ -154,10 +153,10 @@ extension Variant {
 
     /// What the button in Discover does with the variant, for the apps it
     /// goes to.
-    func fetchHelp(into apps: [ModelApp]) -> String {
+    func fetchHelp(into apps: [ModelApp], _ sources: ModelSources) -> String {
         let place = apps.isEmpty
             ? "keeps it in the store"
-            : "activates it in \(ListFormatter.localizedString(byJoining: apps.map(\.shortTitle)))"
+            : "activates it in \(sources.list(apps))"
         if isStored {
             return "Already stored: \(place) as a clone, without downloading"
         }
@@ -192,14 +191,14 @@ extension [Job] {
 
 extension Job {
     /// One line on a download: "41.94 MB of 106.07 MB · 11.80 MB/s · 5 s left".
-    var line: String {
+    func line(_ sources: ModelSources) -> String {
         switch state {
         case .downloading, .done:
-            "\(progressText) · \(statusText)"
+            "\(progressText) · \(statusText(sources))"
         case .paused where bytesTotal > 0:
             "Paused · \(progressText)"
         default:
-            statusText
+            statusText(sources)
         }
     }
 }
@@ -331,7 +330,7 @@ extension Fit {
     private var run: Verdict {
         switch state {
         case .fits:
-            Verdict(symbol: "checkmark.circle.fill", text: runsIn.map(\.title).joined(separator: " · "), tone: .runs)
+            Verdict(symbol: "checkmark.circle.fill", text: runners.joined(separator: " · "), tone: .runs)
         case .tight:
             Verdict(symbol: "exclamationmark.circle.fill", text: "Tight", tone: .tight)
         case .tooLarge, .unsupported, .unknown:
@@ -339,10 +338,14 @@ extension Fit {
         }
     }
 
+    /// The apps that can take it, by name. They all run models, so none is
+    /// a cache, which only a source could name.
+    private var runners: [String] { runsIn.map(ModelSources().title) }
+
     /// Why, and the apps that can take it.
     var explanation: String {
         guard !runsIn.isEmpty, !reason.isEmpty, !state.isDimmed else { return reason }
-        return "\(reason). \(runsIn.map(\.title).joined(separator: " and ")) can take it."
+        return "\(reason). \(runners.joined(separator: " and ")) can take it."
     }
 }
 

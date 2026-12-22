@@ -92,11 +92,11 @@ struct ModelNameCell: View {
 /// sites their number, with the names in the tooltip.
 struct SourceCell: View {
     let repos: [String]
-
-    @Environment(DaemonStore.self) private var daemon
+    /// Handed in, as `AppBadges` has it.
+    let sources: ModelSources
 
     var body: some View {
-        Text(verbatim: daemon.sources.label(of: repos))
+        Text(verbatim: sources.label(of: repos))
             .font(.callout)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -105,6 +105,6 @@ struct SourceCell: View {
     }
 
     private var names: String {
-        daemon.sources.titles(of: repos).joined(separator: ", ")
+        sources.titles(of: repos).joined(separator: ", ")
     }
 }

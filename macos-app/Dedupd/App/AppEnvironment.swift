@@ -155,9 +155,9 @@ final class AppEnvironment {
         followsDaemon = isInstalledCopy
         // A canned daemon shows the section too, so a UI test can drive it.
         shellCommand = ShellCommandStore(control: shellControl, isOffered: isInstalledCopy || options.fixture != nil)
-        daemon.onJobsChanged = { [notifier, settings] before, after in
-            if settings.notifications {
-                notifier.jobsChanged(from: before, to: after)
+        daemon.onJobsChanged = { [notifier, settings, weak daemon] before, after in
+            if settings.notifications, let daemon {
+                notifier.jobsChanged(from: before, to: after, daemon.sources)
             }
         }
     }

@@ -34,7 +34,7 @@ struct LibraryTable: View {
             .width(TableWidth.runs)
             if !hidden.contains(.source) {
                 TableColumn("Source") { row in
-                    SourceCell(repos: row.models.map(\.repo))
+                    SourceCell(repos: row.models.map(\.repo), sources: daemon.sources)
                 }
                 .width(TableWidth.source)
             }
@@ -57,7 +57,9 @@ struct LibraryTable: View {
             }
             if !hidden.contains(.apps) {
                 TableColumn("Apps") { row in
-                    AppBadges(apps: row.apps, none: row.isArchived ? "Archived" : "Store only")
+                    AppBadges(
+                        apps: row.apps, none: row.isArchived ? "Archived" : "Store only", sources: daemon.sources
+                    )
                 }
                 .width(TableWidth.apps)
             }

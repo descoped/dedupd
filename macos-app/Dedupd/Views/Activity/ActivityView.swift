@@ -91,6 +91,8 @@ struct ActivityView: View {
 struct ActivityRow: View {
     let entry: ActivityEntry
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: entry.ok ? entry.symbol : "exclamationmark.circle.fill")
@@ -103,7 +105,7 @@ struct ActivityRow: View {
                     .fontWeight(.medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(entry.ok ? entry.text : "\(entry.failureTitle). \(entry.text)")
+                Text(entry.ok ? entry.text : "\(entry.failureTitle(daemon.sources)). \(entry.text)")
                     .font(.caption)
                     .foregroundStyle(entry.ok ? .secondary : Color.orange)
                     .lineLimit(3)
@@ -116,7 +118,7 @@ struct ActivityRow: View {
         }
         .padding(.vertical, 3)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.subject): \(entry.ok ? entry.text : "\(entry.failureTitle). \(entry.text)")")
+        .accessibilityLabel("\(entry.subject): \(entry.ok ? entry.text : "\(entry.failureTitle(daemon.sources)). \(entry.text)")")
         .accessibilityIdentifier("activity-\(entry.id)")
     }
 }
@@ -164,6 +166,8 @@ private struct RunningMoveRow: View {
 private struct RunningActivationRow: View {
     let job: Job
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         HStack(spacing: 10) {
             Group {
@@ -182,7 +186,7 @@ private struct RunningActivationRow: View {
                     .fontWeight(.medium)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(job.state == .needsAttention ? job.statusText : "Activating in \(job.appList)…")
+                Text(job.state == .needsAttention ? job.statusText(daemon.sources) : "Activating in \(job.appList(daemon.sources))…")
                     .font(.caption)
                     .foregroundStyle(job.state == .needsAttention ? Color.orange : .secondary)
                     .lineLimit(3)

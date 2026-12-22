@@ -75,7 +75,7 @@ enum FixtureData {
         let store = stored(of: library, cleaned: cleaned, offloaded: offloaded)
         // By the app's name, as the daemon lists them; an app with nothing
         // is not listed.
-        let apps: [AppUsage] = [ModelApp.bionic, .huggingFace, .ollama].compactMap { app in
+        let apps: [AppUsage] = [ModelApp.bionic, .huggingFace, .ollama, .sourceCache].compactMap { app in
             let held = usage(of: app, in: library)
             return held.files == 0 ? nil : AppUsage(app: app, files: held.files, bytes: held.bytes)
         }
@@ -413,41 +413,12 @@ extension FixtureData {
         ]
     }
 
-    /// What the app profiles answer for a variant: its format, every
-    /// app's decision, and the apps that can take it (those answered
-    /// `ready`), as the daemon puts them on a variant.
-    struct Judged {
-        var format: ModelFormat
-        var decisions: [Decision]
-        var usableBy: [ModelApp] { decisions.filter { $0.state == .ready }.map(\.app) }
-    }
-
-    /// What the app profiles answer for a repository the canned daemon
-    /// knows, recorded from the real profiles (`RecordedProfiles`). The bit
-    /// width of an MLX model is known once its `config.json` is stored; the
-    /// canned daemon reads it from the name (`-4bit`).
-    static func judged(_ repo: String, formats: [String], stored: Bool) -> Judged {
-        if formats.contains("gguf") {
-            return Judged(format: .gguf, decisions: RecordedProfiles.gguf)
-        }
-        guard formats.contains("mlx") else {
-            return Judged(format: .other, decisions: RecordedProfiles.other)
-        }
-        let bits = stored ? repo.lowercased().firstMatch(of: /(\d+)-?bit/).flatMap { Int($0.1) } : nil
-        let decisions = switch bits {
-        case 4: RecordedProfiles.mlx4
-        case 6: RecordedProfiles.mlx6
-        case 8: RecordedProfiles.mlx8
-        default: RecordedProfiles.mlxUnknownBits
-        }
-        return Judged(format: .mlx, decisions: decisions)
-    }
-
     static func folder(of app: ModelApp) -> String {
         switch app {
         case .bionic: "/Users/example/.lmstudio/models"
         case .ollama: "/Users/example/.ollama/models"
         case .huggingFace: "/Users/example/.cache/huggingface/hub"
+        case .sourceCache: "/Users/example/.cache/example-hub"
         }
     }
 

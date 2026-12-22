@@ -11,7 +11,7 @@ extension FixtureData {
     static let stores: [StoreSetting] = [
         StoreSetting(
             name: primaryStore, path: "/Users/example/.dedupd", primary: true, attached: true,
-            apps: [.bionic, .ollama, .huggingFace], total: 994_660_000_000, free: 412_300_000_000
+            apps: ModelApp.allCases, total: 994_660_000_000, free: 412_300_000_000
         ),
         StoreSetting(
             name: "Studio", path: "/Volumes/Studio/dedupd", primary: false, attached: true,

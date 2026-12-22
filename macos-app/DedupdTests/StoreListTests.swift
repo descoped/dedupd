@@ -42,11 +42,11 @@ struct StoreListTests {
     @Test("A store says which apps it serves, and is offered for Restore with its free space")
     func storeWords() {
         let stores = FixtureData.stores
-        #expect(stores[0].note.hasPrefix("In dedupd's home. Serves"))
-        #expect(stores[1].note == "Serves no app yet: no app keeps its models on this disk.")
+        #expect(stores[0].note(FixtureData.sources).hasPrefix("In dedupd's home. Serves"))
+        #expect(stores[1].note(FixtureData.sources) == "Serves no app yet: no app keeps its models on this disk.")
         var away = stores[1]
         away.attached = false
-        #expect(away.note == "The disk is not attached. Attach it to activate models in the apps on it.")
+        #expect(away.note(FixtureData.sources) == "The disk is not attached. Attach it to activate models in the apps on it.")
         #expect(StoreWords.removeMessage(away).contains("Nothing on its disk is deleted"))
         #expect(StoreWords.restoreChoice(stores[1]) == "Studio (\(ByteFormat.string(stores[1].free)) free)")
     }
@@ -90,10 +90,11 @@ struct StoreListTests {
         #expect([variant].note(for: .ollama) == "No store on the disk of its folder · add one under Storage")
         #expect([variant].activatable(in: .bionic).count == 1)
         #expect(variant.copyBytes(for: .bionic) == 10)
-        #expect(variant.copyQuestion(for: .bionic).contains("into the store Studio"))
-        #expect(variant.placeHelp(for: .bionic).hasSuffix("is copied into the store Studio, on the disk of its folder."))
+        #expect(variant.copyQuestion(for: .bionic, FixtureData.sources).contains("into the store Studio"))
+        let help = variant.placeHelp(for: .bionic, FixtureData.sources)
+        #expect(help.hasSuffix("is copied into the store Studio, on the disk of its folder."))
         #expect(variant.copyBytes(for: .huggingFace) == 0)
-        #expect(!variant.placeHelp(for: .huggingFace).contains("copied"))
+        #expect(!variant.placeHelp(for: .huggingFace, FixtureData.sources).contains("copied"))
         // A daemon that does not say which store serves an app counts as one.
         #expect(Self.variant(copies: []).hasStore(for: .ollama))
     }

@@ -44,15 +44,12 @@ impl Progress {
 }
 
 /// What taking a model out of one app removes and what it leaves.
-fn print_unplace(plan: &UnplacePlan, done: Option<usize>) {
+fn print_unplace(o: &Opened, plan: &UnplacePlan, done: Option<usize>) {
+    let app = o.engine.dirs.word(plan.app);
     let files = plan.remove.len();
     match done {
-        Some(removed) => println!(
-            "{}: removed {removed} files ({}).",
-            plan.app,
-            human(plan.bytes)
-        ),
-        None => println!("{}: {files} files ({})", plan.app, human(plan.bytes)),
+        Some(removed) => println!("{app}: removed {removed} files ({}).", human(plan.bytes)),
+        None => println!("{app}: {files} files ({})", human(plan.bytes)),
     }
     if done.is_none() {
         for file in &plan.remove {
@@ -108,7 +105,7 @@ pub fn cmd_deactivate(o: &Opened, typed: &str, apps: Vec<App>, change: Change) -
         return Ok(());
     }
     for plan in &plans {
-        print_unplace(plan, None);
+        print_unplace(o, plan, None);
     }
     if plans
         .iter()
@@ -141,7 +138,7 @@ pub fn cmd_deactivate(o: &Opened, typed: &str, apps: Vec<App>, change: Change) -
             }
             None => maintain::deactivate(&e.db, &e.store, &e.dirs, plan)?,
         };
-        print_unplace(plan, Some(removed));
+        print_unplace(o, plan, Some(removed));
     }
     println!("The stored copy stays, so the model can be activated again without downloading.");
     Ok(())
@@ -193,7 +190,7 @@ fn moved_by_daemon(
     }
 }
 
-fn print_archive(plan: &archive::ArchivePlan) {
+fn print_archive(o: &Opened, plan: &archive::ArchivePlan) {
     println!(
         "Archiving {} to the archive {} ({}) does this:",
         plan.repo, plan.archive_name, plan.archive
@@ -202,7 +199,7 @@ fn print_archive(plan: &archive::ArchivePlan) {
         println!("Remove it from no app: it is in none.");
     }
     for step in &plan.deactivate {
-        print_unplace(step, None);
+        print_unplace(o, step, None);
     }
     if plan.copy_files > 0 {
         println!(
@@ -239,7 +236,7 @@ pub fn cmd_archive(o: &Opened, typed: &str, to: Option<&str>, change: Change) ->
         println!("{}", serde_json::to_string_pretty(&plan.answer())?);
         return Ok(());
     }
-    print_archive(&plan);
+    print_archive(o, &plan);
     if !change.agreed(&format!("Archive {repo}?"))? {
         return Ok(());
     }
@@ -268,7 +265,7 @@ pub fn cmd_archive(o: &Opened, typed: &str, to: Option<&str>, change: Change) ->
         &mut |size| said.add(size),
     )?;
     for (app, files) in &report.deactivated {
-        println!("{app}: removed {files} files.");
+        println!("{}: removed {files} files.", e.dirs.word(*app));
     }
     println!(
         "Archived {repo} in {:.0?}: {} files left the internal disk, freeing {}{}.",
@@ -299,7 +296,7 @@ pub fn cmd_delete(o: &Opened, typed: &str, change: Change) -> Result<()> {
         println!(
             "Deleting {repo} removes {} files from {}.",
             step.remove.len(),
-            step.app
+            e.dirs.word(step.app)
         );
     }
     println!(

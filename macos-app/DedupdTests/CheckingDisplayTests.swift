@@ -11,7 +11,7 @@ struct CheckingDisplayTests {
         var checking = job(1, .checking)
         checking.detail = "Checking the stored files: their layout and, with the virus scanner, the files that can hold code"
         #expect(checking.state.title == "Checking" && checking.state.isActive)
-        #expect(checking.statusText == checking.detail, "the daemon's sentence is what the row says")
+        #expect(checking.statusText(FixtureData.sources) == checking.detail, "the daemon's sentence is what the row says")
         #expect(jobActions(state: .checking) == [.pause, .cancel])
 
         let done = job(2, .done)
@@ -27,7 +27,7 @@ struct CheckingDisplayTests {
         var unrecorded = done
         unrecorded.checkedAfter = nil
         #expect(unrecorded.checkSummary == nil)
-        #expect(unrecorded.statusText == "Activated in Bionic and Ollama")
+        #expect(unrecorded.statusText(FixtureData.sources) == "Activated in Bionic and Ollama")
     }
 
     @Test("The danger sheet says who found each thing and what it could do, for every kind")

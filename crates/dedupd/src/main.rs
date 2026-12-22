@@ -270,11 +270,14 @@ async fn cmd_pull(
     for placed in &out.placed {
         println!(
             "  {:<7} activated: {} files cloned, {} already there",
-            placed.app, placed.cloned, placed.present
+            o.engine.dirs.word(placed.app),
+            placed.cloned,
+            placed.present
         );
     }
     for skipped in &out.skipped {
-        println!("  {:<7} not activated: {}", skipped.app, skipped.reason);
+        let app = o.engine.dirs.word(skipped.app);
+        println!("  {app:<7} not activated: {}", skipped.reason);
     }
     for note in &out.notes {
         println!("  note: {note}");

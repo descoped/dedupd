@@ -6,33 +6,32 @@ extension Edition: @retroactive Identifiable {
     public var id: String { spec }
 
     /// "GGUF Q4_K_M · 16.08 GB · Bionic".
-    var summary: String {
+    func summary(_ sources: ModelSources) -> String {
         let kind = [FormatBadge.title(for: format.name), quant].compactMap { $0 }.joined(separator: " ")
-        return [kind, ByteFormat.string(bytes), place].joined(separator: " · ")
+        return [kind, ByteFormat.string(bytes), place(sources)].joined(separator: " · ")
     }
 
     /// Where it is.
-    private var place: String {
+    private func place(_ sources: ModelSources) -> String {
         if archived {
             return "archived"
         }
-        return placedIn.isEmpty ? "in no app" : placedIn.map(\.shortTitle).joined(separator: ", ")
+        return placedIn.isEmpty ? "in no app" : placedIn.map(sources.shortTitle).joined(separator: ", ")
     }
 }
 
 extension FamilyDetail {
     /// That one edition would do for every app, in sentences; nil when none
     /// would.
-    var overlapWords: String? {
+    func overlapWords(_ sources: ModelSources) -> String? {
         guard let overlap else {
             return nil
         }
-        let apps = ListFormatter.localizedString(byJoining: overlap.apps.map(\.title))
         let others = overlap.others.count == 1 ? "the other repository" : "the other \(overlap.others.count) repositories"
-        var words = "\(apps) can use \(overlap.keep). "
+        var words = "\(sources.list(overlap.apps)) can use \(overlap.keep). "
         let missing = missingApps(for: overlap)
         if !missing.isEmpty {
-            words += "Activate it in \(ListFormatter.localizedString(byJoining: missing.map(\.title))) first. "
+            words += "Activate it in \(sources.list(missing)) first. "
         }
         return words + "Deleting \(others) frees about \(ByteFormat.string(overlap.bytes)). "
             + "Editions differ in quality: more bits per weight keep more of the original model."

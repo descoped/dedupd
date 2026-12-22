@@ -69,13 +69,19 @@ fn overview(o: &Opened, installed: &Installed, as_json: bool) -> Result<()> {
     }
     for p in installed.profiles() {
         let version = installed.version(p.app);
+        let folder = o.engine.dirs.models(p.app);
         println!(
             "{}{} ({})",
             installed.name(p),
             version.map(|v| format!(" {v}")).unwrap_or_default(),
-            tried(p.version_state(None, version))
+            // A folder of files has no version that would say it is there.
+            match folder {
+                Some(folder) if version.is_none() && p.app.is_cache() && folder.is_dir() =>
+                    "a cache, which states no version",
+                _ => tried(p.version_state(None, version)),
+            }
         );
-        if let Some(folder) = o.engine.dirs.models(p.app) {
+        if let Some(folder) = folder {
             println!("  models in {}", folder.display());
         }
         for m in &p.methods {

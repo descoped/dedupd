@@ -44,9 +44,9 @@ extension Job {
     }
 
     /// What the owner agrees to, in a sentence, by what the job is for.
-    var consentEffect: String {
+    func consentEffect(_ sources: ModelSources) -> String {
         if agreesToActivation {
-            let names = apps.map(\.title).joined(separator: ", ")
+            let names = apps.map(sources.inSentence).joined(separator: ", ")
             let into = names.isEmpty ? "the apps you chose" : names
             return isActivation
                 ? "If you go on, dedupd puts this model into \(into). Downloading it was a separate step, and this is another one."

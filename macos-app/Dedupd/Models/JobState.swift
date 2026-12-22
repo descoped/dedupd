@@ -138,7 +138,7 @@ extension Job {
 
     /// The second line of a download: speed and time left while it runs, the
     /// reason while it waits.
-    var statusText: String {
+    func statusText(_ sources: ModelSources) -> String {
         if let detail, !detail.isEmpty, state != .downloading {
             return detail
         }
@@ -150,7 +150,7 @@ extension Job {
             let left = secondsLeft.map { " · \(ByteFormat.duration(seconds: $0)) left" } ?? ""
             return "\(ByteFormat.speed(speed))\(left)"
         case .done:
-            return [outcomeText, checkSummary].compactMap { $0 }.joined(separator: " · ")
+            return [outcomeText(sources), checkSummary].compactMap { $0 }.joined(separator: " · ")
         default:
             return state.title
         }
@@ -203,20 +203,20 @@ extension Job {
 
     /// What a finished job did: "Activated in Bionic", "Not activated in
     /// Ollama: <why>", or both.
-    var outcomeText: String {
+    func outcomeText(_ sources: ModelSources) -> String {
         if apps.isEmpty {
             return "In the store only"
         }
         var parts: [String] = []
         if !activated.isEmpty {
-            parts.append("Activated in \(Self.list(activated))")
+            parts.append("Activated in \(sources.list(activated))")
         }
         let missed = missed
         if !missed.isEmpty {
             let not = activated.isEmpty ? "Not activated in" : "not in"
             // Each app with its own reason, so two reasons are not mixed up.
-            let why = missed.map { missed.count == 1 ? $0.reason : "\($0.app.shortTitle): \($0.reason)" }
-            parts.append("\(not) \(Self.list(missed.map(\.app))): \(why.joined(separator: "; "))")
+            let why = missed.map { missed.count == 1 ? $0.reason : "\(sources.shortTitle($0.app)): \($0.reason)" }
+            parts.append("\(not) \(sources.list(missed.map(\.app))): \(why.joined(separator: "; "))")
         }
         return parts.isEmpty ? state.title : parts.joined(separator: " · ")
     }
@@ -234,11 +234,7 @@ extension Job {
     }
 
     /// "Bionic and Ollama", or "the store only".
-    var appList: String {
-        apps.isEmpty ? "the store only" : Self.list(apps)
-    }
-
-    private static func list(_ apps: [ModelApp]) -> String {
-        ListFormatter.localizedString(byJoining: apps.map(\.shortTitle))
+    func appList(_ sources: ModelSources) -> String {
+        apps.isEmpty ? "the store only" : sources.list(apps)
     }
 }

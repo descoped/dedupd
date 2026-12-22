@@ -80,7 +80,7 @@ struct ScreenContractTests {
         let page = try await client.search(query, at: server.address)
         #expect(page.models.map(\.id) == ["org/Repo-GGUF", "mlx-community/Repo-4bit"])
         #expect(page.models.first?.meta.license == "apache-2.0")
-        #expect(page.models.first?.localState == nil)
+        #expect(page.models.first?.localState(FixtureData.sources) == nil)
 
         let asked = try #require(server.requests.first?.path)
         #expect(asked.contains("q=smol%20lm") || asked.contains("q=smol+lm"))
@@ -170,9 +170,9 @@ struct ScreenContractTests {
         #expect(answer.machine?.gpuMemory == 22_906_503_168, "the recorded daemon runs on a made-up Mac")
         #expect(answer.sources == realSources.all)
         let apps = answer.apps
-        #expect(apps.map(\.app) == [.bionic, .ollama, .huggingFace])
-        #expect(apps.map(\.version) == [nil, nil, nil], "the scratch daemon finds no app installed")
-        #expect(apps.apps(taking: .other) == [.huggingFace])
+        #expect(apps.map(\.app) == [.bionic, .ollama, .huggingFace, .sourceCache])
+        #expect(apps.map(\.version) == [nil, nil, nil, nil], "the scratch daemon finds no app installed")
+        #expect(apps.apps(taking: .other) == [.huggingFace, .sourceCache])
         #expect(apps.defaultApps(for: .gguf) == [.bionic, .ollama])
         #expect(apps.defaultApps(for: .mlx) == [.bionic])
     }
@@ -189,10 +189,11 @@ struct ScreenContractTests {
         defer { server.stop() }
 
         let locations = try await client.locations(at: server.address)
-        #expect(locations.store.title == "Store")
+        #expect(locations.store.title(realSources) == "Store")
         #expect(locations.archives.isEmpty)
-        #expect(locations.apps.map(\.id) == ["bionic", "ollama", "hf"])
-        #expect(locations.apps.map(\.present) == [true, false, true])
+        #expect(locations.apps.map(\.id) == ["bionic", "ollama", "hf", "source-cache"])
+        #expect(locations.apps.map(\.present) == [true, false, true, false])
+        #expect(locations.apps.last?.title(realSources) == "ModelScope cache")
         #expect(locations.volumeTotal == 1_000_000_000_000)
 
         let plan = try await client.gcPlan(offload: true, at: server.address)

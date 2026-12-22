@@ -56,21 +56,21 @@ struct DisplayTests {
         #expect(running.fraction == 0.4)
         #expect(running.secondsLeft == 6)
         #expect(running.progressText == "40.00 MB of 100.00 MB")
-        #expect(running.statusText == "10.00 MB/s · 6 s left")
-        #expect(running.appList == "Bionic and Ollama")
+        #expect(running.statusText(FixtureData.sources) == "10.00 MB/s · 6 s left")
+        #expect(running.appList(FixtureData.sources) == "Bionic and Ollama")
     }
 
     @Test("A waiting download gives the daemon's reason; a finished one says where it went")
     func otherStates() {
         var waiting = job(1, .waitingServer)
         waiting.detail = "The server asked for a pause of 30 s"
-        #expect(waiting.statusText == "The server asked for a pause of 30 s")
+        #expect(waiting.statusText(FixtureData.sources) == "The server asked for a pause of 30 s")
         #expect(waiting.secondsLeft == nil)
 
         let done = job(2, .done)
         #expect(done.fraction == 1)
         #expect(done.progressText == "100.00 MB")
-        #expect(done.statusText == "Activated in Bionic and Ollama · checked: no findings")
+        #expect(done.statusText(FixtureData.sources) == "Activated in Bionic and Ollama · checked: no findings")
 
         var unsized = job(3, .resolving)
         unsized.bytesTotal = 0
@@ -79,8 +79,8 @@ struct DisplayTests {
 
         var storeOnly = job(4, .done)
         storeOnly.apps = []
-        #expect(storeOnly.appList == "the store only")
-        #expect(storeOnly.statusText == "In the store only · checked: no findings")
+        #expect(storeOnly.appList(FixtureData.sources) == "the store only")
+        #expect(storeOnly.statusText(FixtureData.sources) == "In the store only · checked: no findings")
     }
 
     @Test("An archived model says so, and where its files are")
@@ -106,8 +106,8 @@ struct DisplayTests {
             ],
             files: 13, bytes: 16_080_000_000, copyFiles: 0, copyBytes: 0, keep: []
         )
-        #expect(plan.appList == "Bionic and Ollama")
-        #expect(plan.steps == [
+        #expect(plan.appList(FixtureData.sources) == "Bionic and Ollama")
+        #expect(plan.steps(FixtureData.sources) == [
             "Every copy in Drawer is read in full and checked. Nothing is removed unless all are good.",
             "The model is taken out of Bionic and Ollama.",
             "13 files, 16.08 GB, are removed from this Mac. "
@@ -115,7 +115,7 @@ struct DisplayTests {
         ])
         plan.copyFiles = 2
         plan.copyBytes = 1_200_000_000
-        #expect(plan.steps.first == "2 files, 1.20 GB, are copied to Drawer first, because it does not have them yet.")
+        #expect(plan.steps(FixtureData.sources).first == "2 files, 1.20 GB, are copied to Drawer first, because it does not have them yet.")
         #expect(!plan.isEmpty)
         plan.deactivate = []
         plan.files = 0
@@ -202,10 +202,10 @@ struct DisplayTests {
         let whole = Self.variant(.mlx, RecordedProfiles.mlx4)
         let lacking = Self.variant(.mlx, RecordedProfiles.mlx4, storedBytes: 7, weightsStored: true)
         let none = Self.variant(.mlx, RecordedProfiles.mlx4, storedBytes: 0)
-        #expect(whole.canActivate && !whole.placeHelp(for: .ollama).contains("fetched"))
+        #expect(whole.canActivate && !whole.placeHelp(for: .ollama, FixtureData.sources).contains("fetched"))
         #expect(lacking.canActivate && !lacking.isStored)
         #expect(lacking.missingBytes == 3)
-        #expect(lacking.placeHelp(for: .ollama).hasSuffix("First the 3 B of small files it lacks are fetched."))
+        #expect(lacking.placeHelp(for: .ollama, FixtureData.sources).hasSuffix("First the 3 B of small files it lacks are fetched."))
         #expect(!none.canActivate)
     }
 
@@ -213,12 +213,12 @@ struct DisplayTests {
     func usable() {
         let single = Self.variant(.gguf, RecordedProfiles.gguf, storedBytes: 10, placedIn: [.ollama])
         let split = Self.variant(.gguf, RecordedProfiles.splitGGUF, storedBytes: 0)
-        #expect(single.usableApps == [.bionic, .ollama, .huggingFace])
+        #expect(single.usableApps == [.bionic, .ollama, .huggingFace, .sourceCache])
         #expect(single.isStored)
         #expect(single.isPlaced(in: .ollama))
         #expect(!single.isPlaced(in: .bionic))
         #expect(split.format == .gguf, "a GGUF in parts is still a GGUF")
-        #expect(split.usableApps == [.bionic, .huggingFace])
+        #expect(split.usableApps == [.bionic, .huggingFace, .sourceCache])
         #expect(!split.isStored)
     }
 
@@ -246,8 +246,8 @@ struct DisplayTests {
         mlx = Self.variant(.mlx, RecordedProfiles.mlx4)
         #expect([mlx].note(for: .ollama) == "Does not have it")
         #expect(mlx.decision(for: .ollama)?.cost == .megabytes)
-        #expect(mlx.placeHelp(for: .ollama).hasSuffix("It takes a few megabytes."))
-        #expect(mlx.placeHelp(for: .bionic).hasSuffix("It takes no extra space."))
+        #expect(mlx.placeHelp(for: .ollama, FixtureData.sources).hasSuffix("It takes a few megabytes."))
+        #expect(mlx.placeHelp(for: .bionic, FixtureData.sources).hasSuffix("It takes no extra space."))
         #expect([Variant]().note(for: .ollama) == "Does not have it")
 
         // A version of the app the daemon was not tested with is named.
@@ -316,7 +316,7 @@ struct DisplayTests {
         stuck.detail = "The disk is full."
         let after = [job(1, .done), stuck, job(3, .downloading)]
 
-        let notices = Notice.notices(from: before, to: after)
+        let notices = Notice.notices(from: before, to: after, FixtureData.sources)
 
         #expect(notices == [
             Notice(
@@ -326,10 +326,10 @@ struct DisplayTests {
             ),
             Notice(id: "download-2", title: "org/Repo-GGUF:Q4_K_M needs attention", body: "The disk is full."),
         ])
-        #expect(Notice.notices(from: after, to: after).isEmpty)
-        #expect(Notice.notices(from: nil, to: after).isEmpty, "what was already done when the app started is old news")
+        #expect(Notice.notices(from: after, to: after, FixtureData.sources).isEmpty)
+        #expect(Notice.notices(from: nil, to: after, FixtureData.sources).isEmpty, "what was already done when the app started is old news")
         // A job quick enough never to be seen running is told about too.
-        let quick = Notice.notices(from: after, to: after + [job(4, .done), job(5, .queued)])
+        let quick = Notice.notices(from: after, to: after + [job(4, .done), job(5, .queued)], FixtureData.sources)
         #expect(quick.map(\.id) == ["download-4"])
     }
 
