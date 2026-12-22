@@ -421,3 +421,52 @@ async fn a_hub_that_cannot_be_asked_for_its_scan_is_told_as_unavailable() {
     let checked = preflight::check_with(&e, &req, &plan, None).await.unwrap();
     assert_eq!(checked.check.hub, dedupd_api::audit::HubScan::Unavailable);
 }
+
+/// The findings of a look at a repository of these files, stopped or not.
+async fn looked_at(files: &[(&str, Vec<u8>)]) -> Vec<(Level, Kind)> {
+    let hub = hub(files).await;
+    let (_dir, e) = scratch(&hub);
+    let req = request(&["*"]);
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    let found = match preflight::check(&e, &req, &plan).await {
+        Ok(found) => found,
+        Err(e) => forbidden(e).findings,
+    };
+    found.into_iter().map(|f| (f.level, f.kind)).collect()
+}
+
+#[tokio::test]
+async fn a_template_is_found_whatever_the_size_the_form_or_the_name_of_its_file() {
+    let bad = "{{ x.__class__ }}";
+    let code = [(Level::Forbidden, Kind::TemplateCodeAccess)];
+    let large = json!({"pad": "x ".repeat(600_000), "chat_template": bad}).to_string();
+    let not_strict = format!(
+        r#"{{"a": NaN, "b": "\ud800", "chat_template": {}}}"#,
+        json!(bad)
+    );
+    for (name, text) in [
+        ("tokenizer_config.json", large),
+        ("tokenizer_config.json", not_strict),
+        ("additional_chat_templates/tool_use.jinja", bad.to_string()),
+        ("template", bad.to_string()),
+        ("system", bad.to_string()),
+    ] {
+        assert_eq!(
+            looked_at(&[(name, text.into_bytes())]).await,
+            code,
+            "{name}"
+        );
+    }
+    // What cannot be read is said, and does not stop the model.
+    let unread = [(Level::Caution, Kind::TemplateNotRead)];
+    for (name, text) in [
+        ("tokenizer_config.json", "not json".to_string()),
+        ("chat_template.jinja", "x".repeat((1 << 20) + 1)),
+    ] {
+        assert_eq!(
+            looked_at(&[(name, text.into_bytes())]).await,
+            unread,
+            "{name}"
+        );
+    }
+}

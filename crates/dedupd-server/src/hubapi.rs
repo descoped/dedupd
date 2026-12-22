@@ -14,6 +14,7 @@ use dedupd_core::db::PROVIDER_HF;
 use dedupd_core::fetch::Unwatched;
 use dedupd_core::hub::is_commit;
 use dedupd_core::hub::{HubError, Snapshot, TreeEntry};
+use dedupd_core::pull::preflight::Source;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -535,10 +536,21 @@ async fn relay_audited(
     rev: &str,
     path: &str,
 ) -> Response {
-    if call.is_head() || !dedupd_core::names::is_revision(rev) {
+    if call.is_head() {
         return pass_through(server, call).await;
     }
-    let url = server.engine.fetcher.resolve_url(repo, rev, path);
+    // As it comes in the address (`refs%2Fpr%2F1`), and written that way
+    // again in the address the look asks.
+    let rev = decode_path(rev);
+    if !dedupd_core::names::is_revision(&rev) {
+        return plain(StatusCode::BAD_REQUEST, "that is not a revision");
+    }
+    let in_address = rev.replace('/', "%2F");
+    let url = server.engine.fetcher.resolve_url(repo, &in_address, path);
+    let from = Source {
+        url: &url,
+        auth: call.header(header::AUTHORIZATION),
+    };
     // A commit's files never change; a branch's do, so its verdict is kept
     // for a minute only.
     let when = if rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -547,11 +559,13 @@ async fn relay_audited(
         format!("#{}", crate::epoch() / 60)
     };
     let key = format!("{repo}@{rev}{when}/{path}");
-    match server.refuses(key, path, None, None, &url, false).await {
+    match server.refuses(key, path, None, None, from, false).await {
         None => pass_through(server, call).await,
         Some(no) => {
             let relayed = pass_through(server, call).await;
-            if relayed.status().is_success() {
+            // A large file is handed out by a redirect to the provider's
+            // download server.
+            if relayed.status().is_success() || relayed.status().is_redirection() {
                 no
             } else {
                 relayed
@@ -622,7 +636,14 @@ pub(crate) async fn resolve(
         .map(|b| b.sha256.as_str())
         .or(entry.lfs_sha256.as_deref());
     if let Some(no) = server
-        .refuses(key, &path, Some(entry.size), sha, &url, false)
+        .refuses(
+            key,
+            &path,
+            Some(entry.size),
+            sha,
+            Source { url: &url, auth },
+            false,
+        )
         .await
     {
         return no;

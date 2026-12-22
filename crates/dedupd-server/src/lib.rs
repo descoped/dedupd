@@ -24,7 +24,9 @@ use axum::response::Response;
 use dedupd_core::Home;
 use dedupd_core::config::Config;
 use dedupd_core::engine::Engine;
+use dedupd_core::pull::preflight::{self, Source};
 use dedupd_core::queue::Queue;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -348,25 +350,36 @@ impl Server {
         file: &str,
         size: Option<u64>,
         sha: Option<&str>,
-        url: &str,
+        from: Source<'_>,
         sniff: bool,
     ) -> Option<Response> {
-        let look =
-            dedupd_core::pull::preflight::judge_file(&self.engine, file, size, sha, url, sniff);
-        self.refusal(key, file, !url.is_empty(), look).await
+        // A verdict on the bytes is kept; what the virus scanner knows of
+        // them changes with its signatures, so that is asked each time.
+        if let Some(sha) = sha
+            && dedupd_core::scan::wants(file)
+        {
+            let (name, sha, bytes) = (file.to_string(), sha.to_string(), size.unwrap_or(0));
+            let known = self
+                .off(move |e| dedupd_core::scan::recorded(e.store.home(), &name, &sha, bytes))
+                .await;
+            if !known.is_empty() {
+                return Some(stopped(&known));
+            }
+        }
+        let look = preflight::judge_file(&self.engine, file, size, sha, from, sniff);
+        self.refusal(key, file, sha, from, look).await
     }
 
-    /// The same for the template layer of an Ollama manifest.
+    /// The same for the template or the system prompt of an Ollama manifest.
     pub(crate) async fn refuses_template(
         &self,
         key: String,
         label: &str,
         sha: &str,
-        url: &str,
+        from: Source<'_>,
     ) -> Option<Response> {
-        let look =
-            dedupd_core::pull::preflight::judge_template_layer(&self.engine, label, sha, url);
-        self.refusal(key, label, true, look).await
+        let look = preflight::judge_template_layer(&self.engine, label, sha, from);
+        self.refusal(key, label, Some(sha), from, look).await
     }
 
     /// The answer for what a look found, kept by `key` so a file is looked
@@ -376,15 +389,26 @@ impl Server {
         &self,
         key: String,
         file: &str,
-        say: bool,
+        sha: Option<&str>,
+        from: Source<'_>,
         look: impl std::future::Future<Output = anyhow::Result<Vec<dedupd_api::audit::Finding>>>,
     ) -> Option<Response> {
+        let say = !from.url.is_empty();
         let known = held(&self.audits).get(&key).cloned();
         let findings = match known {
             Some(findings) => findings,
             None => {
+                // A look that failed is left alone for that client and that
+                // state of the store: another client's token may read the
+                // file, and so may a copy that is kept by now.
+                let sha = sha.map(str::to_string);
+                let kept = self
+                    .off(move |e| sha.is_some_and(|sha| e.store.find(&sha).is_some()))
+                    .await;
+                let who = from.auth.map(|a| hex::encode(Sha256::digest(a.as_bytes())));
+                let tried = format!("{key}#{kept}#{}", who.unwrap_or_default());
                 if held(&self.unlooked)
-                    .get(&key)
+                    .get(&tried)
                     .is_some_and(|at| at.elapsed() < LOOK_AGAIN_AFTER)
                 {
                     return None;
@@ -392,7 +416,7 @@ impl Server {
                 // Parts that ask at once wait for the first one's look.
                 let gate = held(&self.looking).entry(key.clone()).or_default().clone();
                 let turn = gate.lock().await;
-                let findings = self.looked(&key, file, say, look).await;
+                let findings = self.looked(&key, &tried, file, say, look).await;
                 drop(turn);
                 let mut gates = held(&self.looking);
                 // The map's own copy and this one: nobody else is waiting.
@@ -402,13 +426,16 @@ impl Server {
                 findings?
             }
         };
-        (!findings.is_empty()).then(|| {
-            plain(
-                StatusCode::FORBIDDEN,
-                dedupd_core::audit::words::stopped(&findings),
-            )
-        })
+        (!findings.is_empty()).then(|| stopped(&findings))
     }
+}
+
+/// The answer for a file the audit stops.
+fn stopped(findings: &[dedupd_api::audit::Finding]) -> Response {
+    plain(
+        StatusCode::FORBIDDEN,
+        dedupd_core::audit::words::stopped(findings),
+    )
 }
 
 /// How long a key is left alone after a look at it failed.
@@ -421,6 +448,7 @@ impl Server {
     async fn looked(
         &self,
         key: &str,
+        tried: &str,
         file: &str,
         say: bool,
         look: impl std::future::Future<Output = anyhow::Result<Vec<dedupd_api::audit::Finding>>>,
@@ -449,7 +477,7 @@ impl Server {
                 if failed.len() > 4096 {
                     failed.clear();
                 }
-                failed.insert(key.to_string(), Instant::now());
+                failed.insert(tried.to_string(), Instant::now());
                 None
             }
         }

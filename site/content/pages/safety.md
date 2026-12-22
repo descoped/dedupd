@@ -10,9 +10,9 @@ order: 1
 
 | Check | Blocks | Warns |
 |---|---|---|
-| File types | Executables, libraries, installers, Windows scripts | Pickle files, Python and shell scripts, archives |
-| GGUF and safetensors | Data after the last tensor, a `.gguf` file in another format | Truncated files, unreadable headers, unknown tensor types |
-| Chat templates | `eval`, `os.popen` and shell commands in Jinja expressions, sandbox escapes such as `__globals__`, prompt injection | Web addresses, command names, long encoded data |
+| File types | Executables, libraries, installers, Windows and macOS scripts | Pickle files, Python and shell scripts, archives |
+| GGUF and safetensors | Data after or between the tensors, a `.gguf` file in another format | Truncated files, unreadable headers, unknown tensor types |
+| Chat templates | `eval`, `os.popen` and shell commands in Jinja expressions, sandbox escapes such as `__globals__`, prompt injection | Web addresses, command names, long encoded data, unreadable templates |
 | Hugging Face scan | Files listed as infected or unsafe | Files listed with another issue |
 | Checksum | A file that differs from the published checksum. The download fails and can't be overridden | |
 

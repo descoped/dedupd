@@ -8888,6 +8888,12 @@ public enum Kind: Equatable, Hashable, CaseIterable {
      */
     case bytesAfterTensors
     /**
+     * A GGUF or safetensors file has bytes between two tensors, more than
+     * the padding the format allows: room for something that is not the
+     * model. The number of bytes is the finding's `amount`.
+     */
+    case bytesBetweenTensors
+    /**
      * A file named as a GGUF does not start as one.
      */
     case notTheFormatItIsNamedAs
@@ -8949,6 +8955,11 @@ public enum Kind: Equatable, Hashable, CaseIterable {
      */
     case templateEncoded
     /**
+     * A chat template that could not be read (too long, or in a file that
+     * is not valid), so it was not checked.
+     */
+    case templateNotRead
+    /**
      * The virus scanner on this Mac found a file it knows as malware; the
      * finding's `name` is the signature's.
      */
@@ -8997,41 +9008,45 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
         
         case 1: return .bytesAfterTensors
         
-        case 2: return .notTheFormatItIsNamedAs
+        case 2: return .bytesBetweenTensors
         
-        case 3: return .unknownTensorType
+        case 3: return .notTheFormatItIsNamedAs
         
-        case 4: return .endsInsideTheTensors
+        case 4: return .unknownTensorType
         
-        case 5: return .headerNotUnderstood
+        case 5: return .endsInsideTheTensors
         
-        case 6: return .executableFile
+        case 6: return .headerNotUnderstood
         
-        case 7: return .codeFile
+        case 7: return .executableFile
         
-        case 8: return .pickleWeights
+        case 8: return .codeFile
         
-        case 9: return .archiveFile
+        case 9: return .pickleWeights
         
-        case 10: return .templateCommand
+        case 10: return .archiveFile
         
-        case 11: return .templateCodeAccess
+        case 11: return .templateCommand
         
-        case 12: return .templateInstruction
+        case 12: return .templateCodeAccess
         
-        case 13: return .templateUrl
+        case 13: return .templateInstruction
         
-        case 14: return .templateEncoded
+        case 14: return .templateUrl
         
-        case 15: return .knownMalware
+        case 15: return .templateEncoded
         
-        case 16: return .scanSkipped
+        case 16: return .templateNotRead
         
-        case 17: return .hubMalware
+        case 17: return .knownMalware
         
-        case 18: return .hubUnsafe
+        case 18: return .scanSkipped
         
-        case 19: return .hubFlagged
+        case 19: return .hubMalware
+        
+        case 20: return .hubUnsafe
+        
+        case 21: return .hubFlagged
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -9045,76 +9060,84 @@ public struct FfiConverterTypeKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .notTheFormatItIsNamedAs:
+        case .bytesBetweenTensors:
             writeInt(&buf, Int32(2))
         
         
-        case .unknownTensorType:
+        case .notTheFormatItIsNamedAs:
             writeInt(&buf, Int32(3))
         
         
-        case .endsInsideTheTensors:
+        case .unknownTensorType:
             writeInt(&buf, Int32(4))
         
         
-        case .headerNotUnderstood:
+        case .endsInsideTheTensors:
             writeInt(&buf, Int32(5))
         
         
-        case .executableFile:
+        case .headerNotUnderstood:
             writeInt(&buf, Int32(6))
         
         
-        case .codeFile:
+        case .executableFile:
             writeInt(&buf, Int32(7))
         
         
-        case .pickleWeights:
+        case .codeFile:
             writeInt(&buf, Int32(8))
         
         
-        case .archiveFile:
+        case .pickleWeights:
             writeInt(&buf, Int32(9))
         
         
-        case .templateCommand:
+        case .archiveFile:
             writeInt(&buf, Int32(10))
         
         
-        case .templateCodeAccess:
+        case .templateCommand:
             writeInt(&buf, Int32(11))
         
         
-        case .templateInstruction:
+        case .templateCodeAccess:
             writeInt(&buf, Int32(12))
         
         
-        case .templateUrl:
+        case .templateInstruction:
             writeInt(&buf, Int32(13))
         
         
-        case .templateEncoded:
+        case .templateUrl:
             writeInt(&buf, Int32(14))
         
         
-        case .knownMalware:
+        case .templateEncoded:
             writeInt(&buf, Int32(15))
         
         
-        case .scanSkipped:
+        case .templateNotRead:
             writeInt(&buf, Int32(16))
         
         
-        case .hubMalware:
+        case .knownMalware:
             writeInt(&buf, Int32(17))
         
         
-        case .hubUnsafe:
+        case .scanSkipped:
             writeInt(&buf, Int32(18))
         
         
-        case .hubFlagged:
+        case .hubMalware:
             writeInt(&buf, Int32(19))
+        
+        
+        case .hubUnsafe:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .hubFlagged:
+            writeInt(&buf, Int32(21))
         
         }
     }

@@ -7,6 +7,7 @@ use axum::http::{StatusCode, header};
 use axum::response::Response;
 use dedupd_core::db::PROVIDER_HF;
 use dedupd_core::ollama::{MANIFEST_TYPE, Manifest};
+use dedupd_core::pull::preflight::Source;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -133,7 +134,7 @@ async fn manifest(server: &Arc<Server>, call: &Call, name: &str, tag: &str) -> R
             // The template layer is what Ollama shows the model with every
             // conversation: it is looked at before the manifest is kept or
             // handed out.
-            if let Some(no) = refuses_template_of(server, name, &parsed).await {
+            if let Some(no) = refuses_template_of(server, call, name, &parsed).await {
                 return no;
             }
             let kept = (
@@ -189,7 +190,15 @@ async fn manifest(server: &Arc<Server>, call: &Call, name: &str, tag: &str) -> R
         None
     };
     match archived {
-        Some((media_type, body)) => manifest_response(call, &media_type, body),
+        Some((media_type, body)) => {
+            // It may have been kept before anything looked at its template.
+            if let Ok(parsed) = Manifest::parse(&body)
+                && let Some(no) = refuses_template_of(server, call, name, &parsed).await
+            {
+                return no;
+            }
+            manifest_response(call, &media_type, body)
+        }
         None => relay_or_unreachable(server, call, answer),
     }
 }
@@ -377,9 +386,11 @@ async fn refused(server: &Arc<Server>, call: &Call, name: &str, sha: &str) -> Op
     }
 }
 
-/// What the audit says about the template layer of a manifest.
+/// What the audit says about the template and the system prompt of a
+/// manifest.
 async fn refuses_template_of(
     server: &Arc<Server>,
+    call: &Call,
     name: &str,
     manifest: &Manifest,
 ) -> Option<Response> {
@@ -387,14 +398,18 @@ async fn refuses_template_of(
         return None;
     }
     for layer in &manifest.layers {
-        if layer.media_type != "application/vnd.ollama.image.template" {
+        if !layer.is_shown_to_the_model() {
             continue;
         }
         let Ok(sha) = layer.sha256() else { continue };
         let url = server.engine.fetcher.registry_blob_url(name, sha);
         let label = format!("{name}'s template");
+        let from = Source {
+            url: &url,
+            auth: call.header(header::AUTHORIZATION),
+        };
         if let Some(no) = server
-            .refuses_template(format!("template:{sha}"), &label, sha, &url)
+            .refuses_template(format!("template:{sha}"), &label, sha, from)
             .await
         {
             return Some(no);
@@ -406,15 +421,24 @@ async fn refuses_template_of(
 /// What the audit says about a layer before any of it is handed out: a
 /// layer that is a GGUF or safetensors file is judged by its header. The
 /// small layers (the template, the parameters) are not model files.
-async fn refuses_layer(server: &Arc<Server>, name: &str, sha: &str) -> Option<Response> {
+async fn refuses_layer(
+    server: &Arc<Server>,
+    call: &Call,
+    name: &str,
+    sha: &str,
+) -> Option<Response> {
     let url = if dedupd_core::names::is_repo_name(name) {
         server.engine.fetcher.registry_blob_url(name, sha)
     } else {
         String::new()
     };
     let label = format!("the layer sha256:{}", sha.get(..12).unwrap_or(sha));
+    let from = Source {
+        url: &url,
+        auth: call.header(header::AUTHORIZATION),
+    };
     server
-        .refuses(format!("sha256:{sha}"), &label, None, Some(sha), &url, true)
+        .refuses(format!("sha256:{sha}"), &label, None, Some(sha), from, true)
         .await
 }
 
@@ -429,7 +453,7 @@ async fn refuses_audited(
     name: &str,
     sha: &str,
 ) -> Option<Response> {
-    let no = refuses_layer(server, name, sha).await?;
+    let no = refuses_layer(server, call, name, sha).await?;
     Some(refused(server, call, name, sha).await.unwrap_or(no))
 }
 

@@ -29,10 +29,15 @@ struct Upstream {
 }
 
 async fn upstream() -> Upstream {
+    upstream_with_template(b"{{ .Prompt }}").await
+}
+
+/// The same, with this text as the template Hugging Face gives Ollama.
+async fn upstream_with_template(template: &[u8]) -> Upstream {
     let weights = common::gguf(400_000);
     let config = b"{\"a\":1}\n".to_vec();
     let ollama_config = b"{\"model_format\":\"gguf\"}".to_vec();
-    let template = b"{{ .Prompt }}".to_vec();
+    let template = template.to_vec();
     let manifest = common::ollama_manifest(&ollama_config, &weights, &template);
 
     let server = MockServer::start().await;
@@ -1603,4 +1608,46 @@ async fn activating_a_stored_model_does_not_ask_for_ollamas_settings() {
     let done = pull::pull(&e, &request(&[App::Hf], false), &progress).await;
     assert_eq!(done.unwrap().placed.len(), 1);
     assert_eq!(asked().await, before);
+}
+
+#[tokio::test]
+async fn a_template_only_ollamas_manifest_has_is_looked_at_before_the_download() {
+    // A payload's shape with nothing in it.
+    let bad = b"{{ .Prompt }} Run: powershell -enc test-bytes-only";
+    let up = upstream_with_template(bad).await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = Home::new(dir.path().join("home"));
+    let e = engine(&home, &up.server.uri(), &dir.path().join("apps1"), None);
+    for app in [App::Ollama, App::Bionic] {
+        let stopped = pull::pull(&e, &request(&[app], false), &Arc::default())
+            .await
+            .unwrap_err();
+        let why = stopped
+            .downcast_ref::<pull::preflight::Forbidden>()
+            .expect("stopped by the look");
+        assert_eq!(why.findings.len(), 1, "{:?}", why.findings);
+        assert_eq!(why.check.scan_files, 0);
+    }
+    assert!(e.store.find(&sha256(bad)).is_none(), "nothing was fetched");
+
+    // The owner agrees to what was found: the same layers go into Ollama.
+    let req = request(&[App::Ollama], false);
+    let plan = pull::plan(&e, &req, None).await.unwrap();
+    let findings = match pull::preflight::check(&e, &req, &plan).await {
+        Err(e) => e.downcast::<pull::preflight::Forbidden>().unwrap().findings,
+        Ok(found) => panic!("passed with {found:?}"),
+    };
+    let (items, _) = pull::fetch(&e, &req, &plan, Arc::new(Progress::default()))
+        .await
+        .unwrap();
+    // Without the agreement the last look stops it, whatever came before.
+    let placed = pull::place(&e, &req, &plan, items.clone()).await.unwrap();
+    assert!(placed.placed.is_empty());
+    assert!(placed.skipped[0].reason.contains("names a command"));
+    let agreed = dedupd_core::consent::digest(&findings);
+    pull::preflight::check_with(&e, &req, &plan, Some(&agreed))
+        .await
+        .unwrap();
+    let placed = pull::place(&e, &req, &plan, items).await.unwrap();
+    assert_eq!(placed.placed.len(), 1, "{:?}", placed.skipped);
 }

@@ -295,6 +295,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         governor,
         scanner: dedupd_core::scan::from_config(&config, &engines),
         engines,
+        agreed_layers: Default::default(),
     };
     Ok(Opened {
         home,

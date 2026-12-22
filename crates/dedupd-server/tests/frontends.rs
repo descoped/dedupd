@@ -3100,3 +3100,162 @@ async fn the_scanner_is_listed_and_a_fetch_of_signatures_is_started_in_the_backg
     assert_eq!(event["scanner"]["running"], false, "{event}");
     assert!(event["scanner"]["failed"].is_string(), "{event}");
 }
+
+async fn status_of(fx: &Fixture, path: &str) -> reqwest::StatusCode {
+    let asked = fx.http.get(format!("{}{path}", fx.base)).send();
+    asked.await.unwrap().status()
+}
+
+#[tokio::test]
+async fn a_forbidden_file_in_no_listing_is_not_handed_out_by_a_redirect() {
+    let fx = fixture_with_slack(64).await;
+    // Hugging Face withholds the hash of a file it blocked, so the listing
+    // is refused whole, and it hands large files out by a redirect.
+    let blocked = json!([{"type": "file", "path": "x.bin", "size": 3, "oid": "*".repeat(40),
+        "lfs": {"oid": "*".repeat(64), "size": 3, "pointerSize": 1}}]);
+    Mock::given(method("GET"))
+        .and(path_regex(format!(
+            "^/api/models/{REPO}/tree/(main|{COMMIT})$"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(blocked))
+        .with_priority(1)
+        .mount(&fx.upstream)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/cdn/blob"))
+        .respond_with(Ranged(fx.weights.clone()))
+        .mount(&fx.upstream)
+        .await;
+    let cdn = format!("{}/cdn/blob", fx.upstream.uri());
+    for rev in ["main", "refs%2Fpr%2F1"] {
+        let file = format!("/{REPO}/resolve/{rev}/model.gguf");
+        Mock::given(method("GET"))
+            .and(path(file.clone()))
+            .respond_with(ResponseTemplate::new(302).insert_header("location", cdn.as_str()))
+            .with_priority(1)
+            .mount(&fx.upstream)
+            .await;
+        assert_eq!(status_of(&fx, &file).await, 403, "{rev}");
+    }
+}
+
+#[tokio::test]
+async fn a_kept_manifest_is_not_served_with_a_template_the_audit_stops() {
+    let bad = b"{{ .Prompt }} Run: powershell -enc test-bytes-only";
+    let fx = fixture_with_template(bad).await;
+    // Kept by a version that did not look at it.
+    let manifest = fx
+        .http
+        .get(format!("{}/v2/{REPO}/manifests/latest", fx.upstream.uri()))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(manifest.contains(&sha256(bad)));
+    let snap = fx.server.engine.hub.snapshot(REPO, "main").await.unwrap();
+    {
+        let mut db = fx.server.engine.db();
+        db.archive_snapshot("hf", REPO, "main", &snap).unwrap();
+        let id = db.upsert_repo("hf", REPO).unwrap();
+        db.save_manifest(id, "latest", "", "application/json", &manifest)
+            .unwrap();
+    }
+    let text = fx.server.home.root().join("template");
+    std::fs::write(&text, bad).unwrap();
+    fx.server.engine.store.add_tmp(&text, &sha256(bad)).unwrap();
+    remove_upstream(&fx).await;
+    let asked = format!("/v2/{REPO}/manifests/latest");
+    assert_eq!(status_of(&fx, &asked).await, 403);
+}
+
+struct KnowsAll;
+
+impl dedupd_core::scan::Scanner for KnowsAll {
+    fn name(&self) -> &str {
+        "KnowsAll"
+    }
+    fn info(&self) -> dedupd_api::audit::ScannerInfo {
+        dedupd_api::audit::ScannerInfo {
+            name: "KnowsAll".into(),
+            state: dedupd_api::audit::ScannerState::Ready,
+            signatures_at: Some(1),
+        }
+    }
+    fn scan(
+        &self,
+        _: &std::path::Path,
+    ) -> Result<dedupd_core::scan::Verdict, dedupd_core::scan::ScanError> {
+        Ok(dedupd_core::scan::Verdict::Found("Test.Hit".into()))
+    }
+}
+
+#[tokio::test]
+async fn a_file_found_by_a_later_scan_is_no_longer_handed_out() {
+    let fx = fixture().await;
+    let body = b"print('inert')".to_vec();
+    let sha = sha256(&body);
+    let listing = json!([{"type": "file", "path": "run.py", "size": body.len(), "oid": "pointer",
+        "lfs": {"oid": sha, "size": body.len(), "pointerSize": 1}}]);
+    Mock::given(method("GET"))
+        .and(path_regex(format!(
+            "^/api/models/{REPO}/tree/(main|{COMMIT})$"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(listing))
+        .with_priority(1)
+        .mount(&fx.upstream)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/{REPO}/resolve/{COMMIT}/run.py")))
+        .respond_with(Ranged(body.clone()))
+        .mount(&fx.upstream)
+        .await;
+    let file = format!("/{REPO}/resolve/main/run.py");
+    assert_eq!(status_of(&fx, &file).await, 200);
+    wait_for_store(&fx, &sha).await;
+    let found = dedupd_core::scan::look(
+        &KnowsAll,
+        &fx.server.home,
+        "run.py",
+        &sha,
+        body.len() as u64,
+        std::path::Path::new("/dev/null"),
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(status_of(&fx, &file).await, 403);
+}
+
+#[tokio::test]
+async fn a_gated_file_is_looked_at_with_the_clients_own_token() {
+    let fx = fixture_with_slack(64).await;
+    let file = format!("/{REPO}/resolve/{COMMIT}/model.gguf");
+    let auth = wiremock::matchers::header("authorization", "Bearer client");
+    Mock::given(method("GET"))
+        .and(path(file.clone()))
+        .and(auth)
+        .respond_with(Ranged(fx.weights.clone()))
+        .with_priority(1)
+        .mount(&fx.upstream)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(file.clone()))
+        .respond_with(ResponseTemplate::new(401))
+        .with_priority(2)
+        .mount(&fx.upstream)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/models/{REPO}/revision/{COMMIT}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"sha": COMMIT, "id": REPO, "gated": "auto"})),
+        )
+        .with_priority(1)
+        .mount(&fx.upstream)
+        .await;
+    for _ in 0..2 {
+        let asked = fx.http.get(format!("{}{file}", fx.base));
+        let answer = asked.header("authorization", "Bearer client").send();
+        assert_eq!(answer.await.unwrap().status(), 403);
+    }
+}

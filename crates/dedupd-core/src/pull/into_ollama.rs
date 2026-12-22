@@ -2,7 +2,9 @@
 //! generates, and putting the model into Ollama.
 
 use super::dest;
+use super::preflight::{self, Source};
 use super::{PullRequest, ollama_mlx, profile};
+use crate::audit::{Finding, Level};
 use crate::engine::{Engine, blocking};
 use crate::fetch::{Expect, Unwatched};
 use crate::hub::{HubError, Snapshot, TreeEntry, model_meta};
@@ -106,6 +108,17 @@ async fn ollama_manifest(
     Ok((manifest, body))
 }
 
+/// Where a layer comes from. One that is a file of the repository comes from
+/// the repository; the layers Hugging Face generates exist only in its
+/// registry.
+fn layer_url(engine: &Engine, repo: &str, snap: &Snapshot, sha: &str) -> String {
+    let file = |e: &&TreeEntry| e.lfs_sha256.as_deref() == Some(sha);
+    match snap.entries.iter().find(file) {
+        Some(e) => engine.fetcher.resolve_url(repo, &snap.commit, &e.path),
+        None => engine.fetcher.registry_blob_url(repo, sha),
+    }
+}
+
 /// Make sure every layer the manifest names is in the store.
 async fn ollama_layers(
     engine: &Arc<Engine>,
@@ -115,7 +128,6 @@ async fn ollama_layers(
     snap: &Snapshot,
     offline: bool,
 ) -> Result<()> {
-    let (tree, commit) = (&snap.entries, &snap.commit);
     for layer in manifest.all() {
         let sha = layer.sha256()?;
         let owned = sha.to_string();
@@ -140,12 +152,7 @@ async fn ollama_layers(
         if offline {
             bail!("layer {} of {repo}:{tag} is not in the store", layer.digest);
         }
-        // A layer that is a file of the repository comes from the repository;
-        // the layers Hugging Face generates exist only in its registry.
-        let url = match tree.iter().find(|e| e.lfs_sha256.as_deref() == Some(sha)) {
-            Some(e) => engine.fetcher.resolve_url(repo, commit, &e.path),
-            None => engine.fetcher.registry_blob_url(repo, sha),
-        };
+        let url = layer_url(engine, repo, snap, sha);
         let size = (layer.size > 0).then_some(layer.size);
         let got = engine
             .fetcher
@@ -171,6 +178,163 @@ fn is_for(manifest: &ollama::Manifest, weights: &TreeEntry) -> bool {
     manifest.all().any(|l| l.sha256().ok() == wanted)
 }
 
+/// The one weights file of a plan that Ollama could be given with Hugging
+/// Face's manifest, and the manifest's tag.
+fn for_ollama<'a>(req: &'a PullRequest, plan: &'a super::Plan) -> Option<(&'a TreeEntry, &'a str)> {
+    let weights = select::weights(&plan.entries);
+    let [only] = weights.as_slice() else {
+        return None;
+    };
+    if !select::is_gguf(&only.path) || select::is_draft(&only.path) {
+        return None;
+    }
+    let info: serde_json::Value = serde_json::from_str(&plan.snap.info_json).unwrap_or_default();
+    let kind = Kind::of(&model_meta(&info));
+    if profile::profile(App::Ollama).kind_refusal(kind).is_some() {
+        return None;
+    }
+    let tag = req.selection.quant.as_deref();
+    Some((only, tag.unwrap_or(ollama::DEFAULT_TAG)))
+}
+
+/// Whether the registry is asked: Ollama is to have the model, or files of
+/// it are to be downloaded, and its settings with them. Putting a stored
+/// model into another app needs nobody.
+async fn wanted(engine: &Arc<Engine>, req: &PullRequest, plan: &super::Plan) -> Result<bool> {
+    if req.apps.contains(&App::Ollama) {
+        return Ok(true);
+    }
+    let entries = plan.entries.clone();
+    blocking(engine, move |engine| {
+        for entry in &entries {
+            match engine.db().blob_for_entry(entry)? {
+                Some(blob) if engine.store.find(&blob.sha256).is_some() => {}
+                _ => return Ok(true),
+            }
+        }
+        Ok(false)
+    })
+    .await
+}
+
+/// The manifest for `weights`: the kept one when it is for that file, else
+/// what the registry says now, when it may be asked.
+async fn manifest_for(
+    engine: &Arc<Engine>,
+    req: &PullRequest,
+    plan: &super::Plan,
+    weights: &TreeEntry,
+    tag: &str,
+    ask: bool,
+) -> Result<Option<ollama::Manifest>> {
+    let (repo_id, asked) = (plan.repo_id, tag.to_string());
+    let kept = blocking(engine, move |engine| {
+        engine
+            .db()
+            .manifest(repo_id, &asked, Some(ollama::USER_AGENT))
+    })
+    .await?
+    .and_then(|(_, body)| ollama::Manifest::parse(&body).ok())
+    // One kept for an earlier revision names that one's weights.
+    .filter(|manifest| is_for(manifest, weights));
+    if kept.is_some() || req.offline || plan.from_archive || !ask {
+        return Ok(kept);
+    }
+    let (manifest, _) = ollama_manifest(engine, plan.repo_id, &req.repo, tag, false).await?;
+    Ok(is_for(&manifest, weights).then_some(manifest))
+}
+
+/// What the audit says of the layers Ollama would be given besides the files
+/// of the plan, each by its sha256. A manifest or a layer that cannot be had
+/// now says nothing here: a layer is looked at again before it is placed.
+pub(super) async fn look_at_layers(
+    engine: &Arc<Engine>,
+    req: &PullRequest,
+    plan: &super::Plan,
+) -> Vec<(String, Vec<Finding>)> {
+    let Some((weights, tag)) = for_ollama(req, plan) else {
+        return Vec::new();
+    };
+    let ask = wanted(engine, req, plan).await.unwrap_or(true);
+    match manifest_for(engine, req, plan, weights, tag, ask).await {
+        Ok(Some(manifest)) => {
+            let can_ask = !req.offline && !plan.from_archive;
+            layer_findings(
+                engine,
+                &req.repo,
+                &plan.snap,
+                &plan.entries,
+                &manifest,
+                can_ask,
+            )
+            .await
+            .into_iter()
+            .filter_map(|(sha, found)| Some((sha, found.ok()?)))
+            .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Judge the layers of `manifest` that are not files of `entries`.
+async fn layer_findings(
+    engine: &Arc<Engine>,
+    repo: &str,
+    snap: &Snapshot,
+    entries: &[TreeEntry],
+    manifest: &ollama::Manifest,
+    can_ask: bool,
+) -> Vec<(String, Result<Vec<Finding>>)> {
+    let mut all = Vec::new();
+    for layer in manifest.to_be_judged() {
+        let Ok(sha) = layer.sha256() else { continue };
+        if entries.iter().any(|e| e.lfs_sha256.as_deref() == Some(sha)) {
+            continue;
+        }
+        let url = layer_url(engine, repo, snap, sha);
+        let kept = {
+            let sha = sha.to_string();
+            blocking(engine, move |engine| Ok(engine.store.find(&sha).is_some())).await
+        };
+        let found = if !can_ask && !matches!(kept, Ok(true)) {
+            Err(anyhow!("the layer sha256:{sha} is not in the store"))
+        } else if layer.is_shown_to_the_model() {
+            preflight::judge_template_layer(engine, SETTINGS, sha, Source::url(&url)).await
+        } else {
+            let size = (layer.size > 0).then_some(layer.size);
+            let from = Source::url(&url);
+            preflight::judge_file(engine, OTHER_LAYER, size, Some(sha), from, true).await
+        };
+        all.push((sha.to_string(), found));
+    }
+    all
+}
+
+/// Where a finding in the template or the system prompt was made.
+const SETTINGS: &str = "the settings Hugging Face gives Ollama";
+/// The same for a file only the manifest names, such as a projector.
+const OTHER_LAYER: &str = "a file Ollama takes with the model";
+
+/// Why the layers may not be placed, if so: a finding that stops a model,
+/// which the owner has not agreed to. They are in the store by now.
+async fn stopped_by_layers(
+    engine: &Arc<Engine>,
+    repo: &str,
+    snap: &Snapshot,
+    entries: &[TreeEntry],
+    manifest: &ollama::Manifest,
+) -> Result<Option<String>> {
+    for (sha, found) in layer_findings(engine, repo, snap, entries, manifest, false).await {
+        let found = found?;
+        if let Some(finding) = found.iter().find(|f| f.level == Level::Forbidden)
+            && !engine.has_agreed_to_layer(repo, &sha)
+        {
+            return Ok(Some(crate::audit::words::sentence(finding)));
+        }
+    }
+    Ok(None)
+}
+
 /// Keep what only Hugging Face's registry has and Ollama will need (the
 /// settings and the template) when a GGUF is downloaded for other apps, so
 /// that activating it in Ollama later needs nobody. `Err` says why it could
@@ -180,48 +344,16 @@ pub(super) async fn keep_for_ollama(
     req: &PullRequest,
     plan: &super::Plan,
 ) -> Result<()> {
-    let snap = &plan.snap;
     if req.offline || plan.from_archive || req.apps.contains(&App::Ollama) {
         return Ok(());
     }
-    let weights = select::weights(&plan.entries);
-    let [only] = weights.as_slice() else {
+    let Some((weights, tag)) = for_ollama(req, plan) else {
         return Ok(());
     };
-    if !select::is_gguf(&only.path) || select::is_draft(&only.path) {
-        return Ok(());
-    }
-    let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
-    let kind = Kind::of(&model_meta(&info));
-    if profile::profile(App::Ollama).kind_refusal(kind).is_some() {
-        return Ok(());
-    }
-    let tag = req
-        .selection
-        .quant
-        .as_deref()
-        .unwrap_or(ollama::DEFAULT_TAG);
-    // One that is kept is good enough; its layers are looked at again,
+    // The layers are looked at again when the manifest is a kept one,
     // because a fetch of them may have stopped part of the way.
-    let (repo_id, asked) = (plan.repo_id, tag.to_string());
-    let kept = blocking(engine, move |engine| {
-        engine
-            .db()
-            .manifest(repo_id, &asked, Some(ollama::USER_AGENT))
-    })
-    .await?
-    .and_then(|(_, body)| serde_json::from_str(&body).ok());
-    let manifest: ollama::Manifest = match kept {
-        Some(manifest) => manifest,
-        None => {
-            ollama_manifest(engine, plan.repo_id, &req.repo, tag, false)
-                .await?
-                .0
-        }
-    };
-    // For another file, its layers would be a second model's weights.
-    if is_for(&manifest, only) {
-        ollama_layers(engine, &req.repo, tag, &manifest, snap, false).await?;
+    if let Some(manifest) = manifest_for(engine, req, plan, weights, tag, true).await? {
+        ollama_layers(engine, &req.repo, tag, &manifest, &plan.snap, false).await?;
     }
     Ok(())
 }
@@ -346,6 +478,11 @@ pub(super) async fn place_into_ollama(
     }
     if let Err(e) = ollama_layers(engine, &req.repo, tag, &manifest, snap, req.offline).await {
         return Ok(Err(not_now(e)));
+    }
+    // The last look before Ollama has them: the manifest may be another one
+    // than the check before the download saw.
+    if let Some(why) = stopped_by_layers(engine, &req.repo, snap, entries, &manifest).await? {
+        return Ok(Err(skip(why)));
     }
     let (repo, tag) = (req.repo.clone(), tag.to_string());
     let placed = blocking(engine, move |engine| {

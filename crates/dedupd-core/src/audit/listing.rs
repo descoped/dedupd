@@ -15,13 +15,15 @@ use super::{Finding, Kind, Level};
 /// Programs, libraries and installers.
 const EXECUTABLE: &[&str] = &[
     "exe", "dll", "dylib", "so", "bat", "cmd", "com", "scr", "msi", "pkg", "dmg", "ps1", "vbs",
-    "jar", "apk", "elf", "appimage",
+    "jar", "apk", "elf", "appimage", "command", "scpt", "terminal", "workflow",
 ];
 /// Scripts and code a loader may run.
-const CODE: &[&str] = &["py", "pyc", "sh", "bash", "zsh", "pl", "rb", "php"];
+const CODE: &[&str] = &["py", "pyc", "sh", "bash", "zsh", "pl", "rb", "php", "js"];
 /// Weights and data that load through pickle.
 const PICKLE: &[&str] = &["pkl", "pickle", "pt", "pth", "ckpt", "bin", "joblib"];
-const ARCHIVE: &[&str] = &["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "zst"];
+const ARCHIVE: &[&str] = &[
+    "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "zst", "whl", "npz", "keras",
+];
 
 /// The extension of the last part of a path, lower case.
 fn extension(path: &str) -> Option<String> {
@@ -88,8 +90,13 @@ mod tests {
     #[test]
     fn a_program_is_forbidden_whatever_the_case_or_folder() {
         assert_eq!(
-            kinds(&["loader.EXE", "bin/helper.dylib", "setup.msi"]),
-            vec![(Level::Forbidden, Kind::ExecutableFile); 3]
+            kinds(&[
+                "loader.EXE",
+                "bin/helper.dylib",
+                "setup.msi",
+                "open.command"
+            ]),
+            vec![(Level::Forbidden, Kind::ExecutableFile); 4]
         );
     }
 
