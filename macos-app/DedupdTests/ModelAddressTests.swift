@@ -118,11 +118,13 @@ struct ModelAddressTests {
         let spec = ModelSpec(sources: ModelSources())
         #expect(spec.typed("org/repo") == .model("org/repo"))
         #expect(spec.typed("qwen gguf") == .words("qwen gguf"))
-        guard case let .refused(why) = spec.typed("https://huggingface.co/org/repo") else {
-            Issue.record("an address was read without a list to compare it with")
-            return
+        for text in ["https://huggingface.co/org/repo", "hf.co/org"] {
+            guard case let .refused(why) = spec.typed(text) else {
+                Issue.record("\(text) was read without a list to compare it with")
+                continue
+            }
+            #expect(why.hasPrefix("The daemon has not said"))
         }
-        #expect(why.hasPrefix("The daemon has not said"))
     }
 
     @Test("A model on ModelScope keeps its source in its name")

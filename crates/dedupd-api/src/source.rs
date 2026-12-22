@@ -127,6 +127,7 @@ pub struct ModelSource {
     /// The part of a model's address before `org/name`; empty for none.
     pub models_under: String,
     /// The orders it can list a search in, as a menu shows them.
+    #[serde(deserialize_with = "known_sorts")]
     pub sorts: Vec<SearchSort>,
     /// What its own order (`SearchSort.trending`) is called.
     pub own_order: String,
@@ -164,9 +165,31 @@ pub fn model_sources() -> Vec<ModelSource> {
         .collect()
 }
 
+/// The orders this build knows of those a daemon lists. One that a newer
+/// daemon has more is left out of the menu, and the answer it stands in, which
+/// also carries the apps, is still read.
+fn known_sorts<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<SearchSort>, D::Error> {
+    let words = Vec::<String>::deserialize(from)?;
+    Ok(words
+        .iter()
+        .filter_map(|w| SearchSort::from_word(w))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_order_of_a_newer_daemon_is_left_out() {
+        for sort in SearchSort::ALL {
+            assert_eq!(serde_json::to_value(sort).unwrap(), sort.word());
+        }
+        let mut sent = serde_json::to_value(&model_sources()[0]).unwrap();
+        sent["sorts"] = serde_json::json!(["likes", "by-colour", "trending"]);
+        let read: ModelSource = serde_json::from_value(sent).unwrap();
+        assert_eq!(read.sorts, [SearchSort::Likes, SearchSort::Trending]);
+    }
 
     #[test]
     fn every_source_is_found_by_its_word_and_by_its_names() {

@@ -91,7 +91,7 @@ struct DiscoverView: View {
         if daemon.sources.all.count > 1 {
             FilterMenu(
                 title: "Source",
-                selection: Binding { discover.source?.id ?? "" } set: { discover.sourceID = $0 },
+                selection: Binding { discover.source?.id ?? "" } set: { discover.choose(source: $0) },
                 options: daemon.sources.all.map { FilterOption(value: $0.id, title: $0.title) }
             )
             .help("Where to search for models")

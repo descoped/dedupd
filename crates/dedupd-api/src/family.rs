@@ -328,6 +328,19 @@ mod tests {
     }
 
     #[test]
+    fn the_apps_canned_daemon_gets_the_same_family() {
+        let meta = ModelMeta {
+            formats: vec!["gguf".into()],
+            base_model: Some("Qwen/Qwen3-8B".into()),
+            ..ModelMeta::default()
+        };
+        let name = "unsloth/Qwen3-8B-GGUF";
+        let family = family_of(name.into(), meta.clone());
+        assert_eq!(family, of(name, &meta));
+        assert_eq!(family.key, "qwen/qwen3-8b");
+    }
+
+    #[test]
     fn package_words_are_taken_off_the_end_of_a_name() {
         for (name, want) in [
             ("Qwen3.8-27B-MLX-4bit", "Qwen3.8-27B"),

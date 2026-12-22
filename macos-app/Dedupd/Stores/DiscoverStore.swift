@@ -102,6 +102,14 @@ final class DiscoverStore {
         detailGeneration += 1
         hasSearched = false
         selection = nil
+        sourceID = ""
+    }
+
+    /// Search at another source. The one that is shown is not a change.
+    func choose(source id: String) {
+        if id != source?.id {
+            sourceID = id
+        }
     }
 
     /// What this Mac has of the models in the list, read again: a hit says

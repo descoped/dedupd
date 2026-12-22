@@ -111,6 +111,11 @@ struct ModelSpec {
             return false
         }
         let first = parts[0].lowercased()
+        // Without a daemon's list no host is known, so none is told apart
+        // from an organisation with a dot in its name.
+        if sources.all.isEmpty, first.contains(".") {
+            return false
+        }
         return !Self.notOrganisations.contains(first) && source(at: first) == nil && unsupported(at: first) == nil
     }
 

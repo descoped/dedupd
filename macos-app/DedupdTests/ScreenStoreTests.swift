@@ -242,8 +242,10 @@ struct DiscoverStoreTests {
         let discover = DiscoverStore(daemon: daemon)
         #expect(discover.source?.title == "Hugging Face")
         await discover.search()
+        discover.choose(source: "huggingface")
+        #expect(discover.sourceID.isEmpty, "the source shown is chosen already")
         discover.sort = .created
-        discover.sourceID = there.id
+        discover.choose(source: there.id)
         #expect(discover.next == nil, "the next page was Hugging Face's")
         #expect(discover.sort == .trending, "it does not list by age")
         #expect(!there.sorts.contains(.created))
@@ -256,7 +258,7 @@ struct DiscoverStoreTests {
         #expect(discover.detail.value?.id == model)
 
         discover.sort = .likes
-        discover.sourceID = "huggingface"
+        discover.choose(source: "huggingface")
         #expect(discover.sort == .likes, "an order both have is kept")
     }
 
