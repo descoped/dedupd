@@ -13,7 +13,7 @@ struct StoresCard: View {
     @State private var problem: String?
 
     var body: some View {
-        Card(title: "Stores", note: "An app is given a model as clones of the files in the store on its own disk. "
+        Card(title: "Stores", note: "A clone must be on the same disk as the stored file, so each disk with an app folder needs a store. "
             + "Add a store on another disk when an app keeps its models there.") {
             ForEach(storage.stores) { store in
                 StoreRow(
@@ -163,7 +163,7 @@ private struct AddStoreSheet: View {
             TextField("Name", text: $name, prompt: Text(StoreWords.suggestedName(for: folder)))
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("store-name")
-            Text("Apps whose folders are on this disk are given models from this store. "
+            Text("Models are activated from this store in the apps whose folders are on this disk. "
                 + "A model they need that is in another store is copied here when you activate it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

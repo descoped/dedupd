@@ -59,7 +59,7 @@ private struct DaemonStateCard: View {
                     FactRow("Process", "\(info.pid)", monospaced: true)
                     FactRow("Running since", TimeFormat.full(TimeFormat.date(epoch: info.startedAt)))
                     FactRow("Listens on", info.listen, monospaced: true)
-                    FactRow("Kept running by", info.managedBy.map { "launchd, as \($0)" } ?? "Nothing: it was started by hand")
+                    FactRow("Kept running by", info.managedBy.map { "launchd, as \($0)" } ?? "Nothing; started manually")
                     if let executable = info.executable { FactRow("Program", executable, monospaced: true) }
                     FactRow("Home folder", status.home, monospaced: true)
                     FactRow("Fetches from", status.endpoint)
@@ -69,8 +69,8 @@ private struct DaemonStateCard: View {
                 }
             } else if case .otherBuild = daemon.connection {
                 Text(
-                    verbatim: "A daemon answers at \(daemon.address), but it is another build of dedupd and this app cannot read "
-                        + "what it says. Update it to this app's build with Update on this screen."
+                    verbatim: "A daemon answers at \(daemon.address), but it is another build of dedupd, and this app cannot read "
+                        + "its answers. Click Update on this screen to install this app's build."
                 )
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

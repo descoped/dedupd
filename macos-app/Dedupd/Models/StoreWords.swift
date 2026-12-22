@@ -12,7 +12,7 @@ enum StoreWords {
     /// What removing a store does, before the owner agrees.
     static func removeMessage(_ store: StoreSetting) -> String {
         "dedupd stops using “\(store.name)”. Nothing on its disk is deleted: add the folder again to use "
-            + "what it holds. Meanwhile the apps on that disk cannot be given models, and a model whose "
+            + "what it holds. Until then, models cannot be activated in the apps on that disk, and a model whose "
             + "only copy is there counts as not stored."
     }
 
@@ -29,7 +29,7 @@ extension StoreSetting: @retroactive Identifiable {
     /// One line under its name: what it serves, or why it does not.
     var note: String {
         if !attached {
-            return "The disk is not attached. The apps on it cannot be given models until it is."
+            return "The disk is not attached. Attach it to activate models in the apps on it."
         }
         if primary {
             return apps.isEmpty

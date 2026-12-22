@@ -95,7 +95,7 @@ extension Finding {
         case .pickleWeights:
             "Pickle files run code while they are loaded, so loading one can do anything you can."
         case .archiveFile:
-            "An archive can hold files nobody has listed, which dedupd has not looked at."
+            "An archive can contain files that are not listed, and dedupd has not checked them."
         case .templateCommand, .templateCodeAccess:
             "A chat template that reaches the engine's internals or names a command is how an attack on the template engine is written."
         case .templateInstruction:
@@ -144,7 +144,7 @@ extension SafetyCheck {
         var lines: [String] = []
         switch hub {
         case .notAsked: break
-        case .unavailable: lines.append("Hugging Face's own scan result could not be had or read.")
+        case .unavailable: lines.append("Hugging Face's scan result could not be read.")
         case .notScanned: lines.append("Hugging Face has not finished scanning this revision.")
         case .clean: lines.append("Hugging Face's own scan lists no issue with these files.")
         case .flagged: lines.append("Hugging Face's own scan lists issues with files of this download.")
@@ -156,7 +156,7 @@ extension SafetyCheck {
             let signatures = signaturesAt.map { " (signatures of \(TimeFormat.full(TimeFormat.date(epoch: $0))))" } ?? ""
             if scanFiles > 0 {
                 let count = scanFiles == 1 ? "1 file that can hold code" : "\(scanFiles) files that can hold code"
-                lines.append("The virus scanner on this Mac looked at \(count)\(signatures).")
+                lines.append("The virus scanner on this Mac scanned \(count)\(signatures).")
             } else if stage == .before {
                 lines.append("Nothing was stored yet for the virus scanner on this Mac to look at.")
             } else {

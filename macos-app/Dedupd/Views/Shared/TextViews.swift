@@ -106,7 +106,7 @@ struct DaemonAwayView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if daemon.isRefused {
             ContentUnavailableView {
-                Label("The daemon does not take this app", systemImage: "lock.trianglebadge.exclamationmark")
+                Label("The daemon refused this app", systemImage: "lock.trianglebadge.exclamationmark")
             } description: {
                 Text(verbatim: "The daemon at \(daemon.address) answers, but \(DaemonStore.refusedWords)")
             } actions: {
@@ -120,7 +120,7 @@ struct DaemonAwayView: View {
                 Label("The daemon is another build", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(
-                    verbatim: "The daemon at \(daemon.address) is another build of dedupd, and this app cannot read what it says. "
+                    verbatim: "The daemon at \(daemon.address) is another build of dedupd, and this app cannot read its answers. "
                         + "Update it on the Daemon screen. Your models are untouched."
                 )
                 Text(verbatim: reason)

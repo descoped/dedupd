@@ -27,12 +27,12 @@ struct DownloadsView: View {
                         }
                     }
                     .disabled(!daemon.isRunning)
-                    .help("The most the daemon downloads a second. It takes effect at once.")
+                    .help("Maximum download speed. Takes effect immediately.")
                     Button("Clear Finished", systemImage: "checklist.checked") {
                         Task { await daemon.clearFinished() }
                     }
                     .disabled(!daemon.downloadJobs.contains { $0.state.isFinished })
-                    .help("Take the downloads that are done or cancelled off the list")
+                    .help("Remove finished and cancelled downloads from the list")
                     .accessibilityIdentifier("clear-finished")
                     InspectorToggle(isShown: $showsInspector)
                 }

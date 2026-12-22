@@ -58,7 +58,7 @@ extension UpstreamCheck {
     /// The answer to "Check Hugging Face", in a sentence.
     var words: String {
         if upstream == .gone {
-            return "Hugging Face no longer has this model. Your copy is what is left of it."
+            return "Hugging Face no longer has this model. Your stored copy still works."
         }
         if changed, let latest {
             return "Hugging Face has a newer revision, \(latest.prefix(12)). Download it from Discover."

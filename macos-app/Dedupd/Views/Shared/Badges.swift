@@ -156,7 +156,7 @@ struct VariantLabel: View {
                     .help(variant.fit.explanation)
                 if variant.recommended {
                     Tag(text: "Recommended", tint: .primary)
-                        .help("The balance of size and quality that fits this Mac")
+                        .help("The best balance of size and quality that fits in this Mac's GPU memory")
                 }
                 FitMark(fit: variant.fit)
             }

@@ -10,7 +10,7 @@ struct CleanUpCard: View {
         @Bindable var storage = storage
         Card(
             title: "Clean up",
-            note: "Nothing is deleted by itself. This lists stored files that no model in the library and no app uses any more."
+            note: "Nothing is deleted automatically. This lists stored files that no model in the library and no app uses any more."
         ) {
             Toggle(
                 "Also list files that can be moved off this Mac: the backup archive has them and no app uses them",
@@ -145,7 +145,7 @@ struct StoreCheckCard: View {
     var body: some View {
         Card(
             title: "Check the store",
-            note: "Reads every stored file and compares it with its sha256. The daemon does this by itself on a schedule."
+            note: "Reads every stored file and compares it with its sha256. The daemon also does this on a schedule."
         ) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {

@@ -44,7 +44,7 @@ struct Notice: Equatable, Sendable {
                 return Notice(
                     id: "download-\(job.id)",
                     title: "\(job.model) needs attention",
-                    body: job.detail ?? "The download stopped and will not continue by itself."
+                    body: job.detail ?? "The download stopped. Open Downloads to continue it."
                 )
             default:
                 return nil

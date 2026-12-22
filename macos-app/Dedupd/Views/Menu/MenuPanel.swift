@@ -56,7 +56,7 @@ struct MenuPanel: View {
 
     private var notRunningWords: String {
         if daemon.isRefused {
-            return "The daemon at \(daemon.address) does not take this app. \(DaemonStore.refusedWords)"
+            return "The daemon at \(daemon.address) refused this app. \(DaemonStore.refusedWords)"
         }
         if daemon.isOtherBuild {
             return "The daemon at \(daemon.address) is another build of dedupd. Update it on the Daemon screen."
@@ -131,7 +131,7 @@ struct MenuPanel: View {
                 Task { await daemon.scan() }
             }
             .disabled(!daemon.isRunning || daemon.isScanning)
-            .help("Look at the app folders now: adopt new models and share duplicate copies")
+            .help("Scan the app folders now: add new models to the library and replace duplicate files with clones")
             .accessibilityIdentifier("scan-button")
             Spacer()
             SettingsLink {

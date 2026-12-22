@@ -70,7 +70,7 @@ struct MainCommands: Commands {
             }
         }
         CommandGroup(after: .toolbar) {
-            Button("Look at the App Folders Now") {
+            Button("Scan App Folders Now") {
                 Task { await environment.daemon.scan() }
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])

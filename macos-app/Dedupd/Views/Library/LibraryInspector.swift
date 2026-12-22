@@ -30,7 +30,7 @@ struct LibraryInspector: View {
             ContentUnavailableView(
                 "No model selected",
                 systemImage: "sidebar.trailing",
-                description: Text("Select a model to see where it is, which apps have it and what it is.")
+                description: Text("Select a model to see its files, the apps that have it and its details.")
             )
         }
     }
@@ -151,7 +151,7 @@ private struct LibraryOverview: View {
                 navigation.pane = .discover
                 discover.open(model.repo)
             }
-            .help("Look at the model on Hugging Face: its other variants and files")
+            .help("Show this model in Discover, with all its variants and files")
             Spacer()
             if model.isArchived, library.storeChoices.count > 1 {
                 // With stores on several disks, the owner says which one.

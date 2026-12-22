@@ -46,7 +46,7 @@ extension Job {
                 + "Downloading it was a separate step, and this is another one."
         }
         return "If you go on, dedupd downloads this model and stores it. It is put into no app. "
-            + "Activating it later is a separate step that asks you again."
+            + "Activating it later is a separate step with its own confirmation."
     }
 }
 

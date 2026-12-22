@@ -428,3 +428,14 @@ struct OutsideValueTests {
         #expect(changes == [SettingChange(key: .speedLimit, value: .number(value: sent))])
     }
 }
+
+@Suite("The Library's columns in a narrow table")
+struct LibraryColumnTests {
+    @Test("Columns step aside one by one as the table narrows", arguments: [
+        (900, []), (780, [.added]), (650, [.added, .format]), (560, [.added, .format, .size]),
+        (460, [.added, .format, .size, .apps])
+    ] as [(CGFloat, Set<LibraryColumn>)])
+    func narrowTables(width: CGFloat, hidden: Set<LibraryColumn>) {
+        #expect(LibraryColumn.hidden(width: width) == hidden)
+    }
+}

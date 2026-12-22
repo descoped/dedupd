@@ -34,6 +34,9 @@ cargo build --quiet --release -p dedupd
 target=${CARGO_TARGET_DIR:-$root/target}
 helpers="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
 mkdir -p "$helpers"
+# A new file in place of the old one, never written over: macOS kills a program
+# whose file changes under it, and a trial daemon may run from here.
+rm -f "$helpers/dedupd"
 cp "$target/release/dedupd" "$helpers/dedupd"
 
 # A command inside a signed app needs a signature of its own, with the

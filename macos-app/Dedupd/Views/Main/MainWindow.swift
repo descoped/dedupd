@@ -25,7 +25,10 @@ struct MainWindow: View {
             case .daemon: DaemonView()
             }
         }
-        .frame(minWidth: 1300, minHeight: 560)
+        // Narrower than the smallest screen a Mac offers (1024 points): a
+        // window that cannot fit its screen makes AppKit abort while it lays
+        // out the split view. The tables leave out columns to fit.
+        .frame(minWidth: 960, minHeight: 540)
         .alert("That did not work", isPresented: showsProblem) {
             Button("OK", role: .cancel) {
                 // Closing the alert is all it does.

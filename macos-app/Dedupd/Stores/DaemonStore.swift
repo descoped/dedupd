@@ -179,7 +179,7 @@ final class DaemonStore {
         case .otherBuild:
             "The daemon is another build of dedupd"
         case .refused:
-            "The daemon does not take this app"
+            "The daemon refused this app"
         case .running:
             status.map { "Running, version \($0.version)" } ?? "Running"
         }

@@ -73,7 +73,7 @@ struct DaemonSettingsCard: View {
 
     @ViewBuilder
     private func downloads(_ draft: Binding<SettingsDraft>) -> some View {
-        heading("Downloads", "These two take effect at once.")
+        heading("Downloads", "Changes take effect immediately.")
         row("Connections at most") {
             Stepper(value: draft.maxConnections, in: 1 ... 32) {
                 Text("\(draft.wrappedValue.maxConnections)")
@@ -96,13 +96,13 @@ struct DaemonSettingsCard: View {
     private func folders(_ draft: Binding<SettingsDraft>) -> some View {
         heading("App folders", "Archives are on the Storage screen.")
         row("Bionic and LM Studio") {
-            FolderField(path: draft.bionic, prompt: "Folder (empty: the usual one)")
+            FolderField(path: draft.bionic, prompt: "Folder (empty: the default)")
         }
         row("Ollama") {
-            FolderField(path: draft.ollama, prompt: "Folder (empty: the usual one)")
+            FolderField(path: draft.ollama, prompt: "Folder (empty: the default)")
         }
         row("Hugging Face cache") {
-            FolderField(path: draft.hfCache, prompt: "Folder (empty: the usual one)")
+            FolderField(path: draft.hfCache, prompt: "Folder (empty: the default)")
         }
     }
 
@@ -121,7 +121,7 @@ struct DaemonSettingsCard: View {
                     .monospacedDigit()
             }
         }
-        row("Look at the app folders every") {
+        row("Scan the app folders every") {
             Stepper(value: draft.scanInterval, in: 30 ... 86400, step: 30) {
                 Text(ByteFormat.duration(seconds: UInt64(draft.wrappedValue.scanInterval)))
                     .monospacedDigit()
@@ -137,7 +137,7 @@ struct DaemonSettingsCard: View {
                 .frame(maxWidth: 220)
         }
         row("Fetches from") {
-            TextField("Address (empty: the usual one)", text: draft.endpoint)
+            TextField("Address (empty: the default)", text: draft.endpoint)
                 .frame(maxWidth: 320)
         }
     }

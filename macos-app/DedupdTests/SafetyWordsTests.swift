@@ -33,7 +33,7 @@ struct SafetyWordsTests {
         #expect(check(hub: .clean).asked(.after) == ["Hugging Face's own scan lists no issue with these files."])
         #expect(check(hub: .notScanned).asked(.after) == ["Hugging Face has not finished scanning this revision."])
         #expect(check(hub: .flagged).asked(.after).first?.contains("lists issues") == true)
-        #expect(check(hub: .unavailable).asked(.after) == ["Hugging Face's own scan result could not be had or read."])
+        #expect(check(hub: .unavailable).asked(.after) == ["Hugging Face's scan result could not be read."])
     }
 
     @Test("The virus scanner's part depends on what was stored when it looked")
@@ -43,7 +43,7 @@ struct SafetyWordsTests {
         let none = check(scanner: .ready).asked(.after)
         #expect(none == ["No file of this download can hold code, so none went to the virus scanner on this Mac."])
         let some = check(scanFiles: 2, scanner: .stale).asked(.after)
-        #expect(some.first == "The virus scanner on this Mac looked at 2 files that can hold code.")
+        #expect(some.first == "The virus scanner on this Mac scanned 2 files that can hold code.")
         #expect(some.last == "Its signatures are more than a week old.")
     }
 

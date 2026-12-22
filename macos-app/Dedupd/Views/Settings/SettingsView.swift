@@ -73,13 +73,13 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.radioGroup)
-                Text("Compact rows show one line per model. Larger rows add a second line with who made it and what it is.")
+                Text("Compact rows show one line per model. Larger rows add a second line with the organization and the licence.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Section("Where new models go") {
                 if daemon.apps.isEmpty {
-                    Text("Shown once dedupd is running: it knows which apps take which formats.")
+                    Text("Available when the daemon is running.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(ModelFormat.allCases) { format in
@@ -95,7 +95,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Text("Each app gets what it can use. The same choice is offered, and remembered, where you download.")
+                Text("New downloads are activated in these apps. You can change the choice for each download in Discover.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -127,7 +127,7 @@ struct SettingsView: View {
                 }
             }
             Section("General") {
-                Toggle("Tell me when a download is done or needs me", isOn: $settings.notifications)
+                Toggle("Notify me when a download finishes or needs attention", isOn: $settings.notifications)
                 LoginItemToggle()
             }
             ShellCommandSettings()
