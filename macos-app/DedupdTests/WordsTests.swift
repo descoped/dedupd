@@ -79,9 +79,13 @@ struct WordsTests {
         #expect(RepoName.name("org/Repo-GGUF") == "Repo-GGUF")
         #expect(RepoName.organisation("org/Repo-GGUF") == "org")
         #expect(RepoName.name("alone") == "alone")
-        #expect(HuggingFace.page("org/Repo-GGUF")?.absoluteString == "https://huggingface.co/org/Repo-GGUF")
-        #expect(HuggingFace.page("a/../../settings") == nil)
-        #expect(HuggingFace.page("settings") == nil)
+        #expect(ModelSource.page("org/Repo-GGUF")?.absoluteString == "https://huggingface.co/org/Repo-GGUF")
+        #expect(ModelSource.page("a/../../settings") == nil)
+        #expect(ModelSource.page("settings") == nil)
+        let there = "modelscope.cn/org/Repo-GGUF"
+        #expect(ModelSource.page(there)?.absoluteString == "https://modelscope.cn/models/org/Repo-GGUF")
+        #expect(RepoName.name(there) == "Repo-GGUF" && RepoName.organisation(there) == "org")
+        #expect(ModelSource(repo: there) == .modelScope && ModelSource(repo: "org/r") == .huggingFace)
     }
 
     @Test("What a deactivation removes, a folder's note and the token line")
@@ -99,8 +103,10 @@ struct WordsTests {
             label: "l", plist: "p", installed: false, running: true, home: "h", program: "x", installedVersion: nil,
             version: "0.2.0", log: "g"
         ).words == "The daemon is running, but its agent file is gone")
-        #expect(UpstreamCheck(upstream: .gone, commit: nil, latest: nil, changed: false).words.hasPrefix("Hugging Face no longer"))
-        #expect(UpstreamCheck(upstream: .ok, commit: "a", latest: "0123456789abcdef", changed: true).words
+        let gone = UpstreamCheck(upstream: .gone, commit: nil, latest: nil, changed: false)
+        #expect(gone.words(for: "org/r").hasPrefix("Hugging Face no longer"))
+        #expect(gone.words(for: "modelscope.cn/org/r").hasPrefix("ModelScope no longer"))
+        #expect(UpstreamCheck(upstream: .ok, commit: "a", latest: "0123456789abcdef", changed: true).words(for: "org/r")
             == "Hugging Face has a newer revision, 0123456789ab. Download it from Discover.")
     }
 

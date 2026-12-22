@@ -14,7 +14,7 @@ use dedupd_api::family;
 use dedupd_api::hub::{HubFile, HubModel, SearchHit, SearchPage, SearchSort};
 use dedupd_api::library::ModelMeta;
 use dedupd_api::url::{decode_path, decode_query, encode_component, encode_path};
-use dedupd_core::db::PROVIDER_HF;
+use dedupd_core::db::provider_of;
 use dedupd_core::fit;
 use dedupd_core::hub::{HubError, TreeEntry, model_meta, next_link};
 use dedupd_core::kind::Kind;
@@ -236,7 +236,10 @@ fn siblings(info: &Value) -> Vec<TreeEntry> {
 /// other formats and quantizations. An optional part of the page: any
 /// failure gives none.
 async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<SearchHit> {
-    let base = meta.base_model.as_deref().unwrap_or(repo);
+    let base = meta
+        .base_model
+        .as_deref()
+        .unwrap_or(dedupd_core::names::without_host(repo));
     let mut query = format!(
         "filter={}&sort=downloads&direction=-1&limit=30",
         encode_component(&format!("base_model:{base}"))
@@ -286,6 +289,11 @@ async fn readme(
     if file.size > README_LIMIT {
         return None;
     }
+    if dedupd_core::names::at_modelscope(repo).is_some() {
+        let url = server.engine.file_url(repo, commit, &file.path);
+        let body = server.engine.fetcher.prefix(&url, README_LIMIT, None);
+        return String::from_utf8(body.await.ok()?).ok();
+    }
     let path = format!(
         "/{}/resolve/{commit}/{}",
         encode_path(repo),
@@ -306,30 +314,43 @@ async fn readme(
 /// a failure to write it down is logged and the page is answered anyway.
 async fn note_upstream(server: &Arc<Server>, repo: &str, gone: bool) {
     let (engine, name) = (server.engine.clone(), repo.to_string());
-    let noted = blocking(move || engine.db().set_upstream(PROVIDER_HF, &name, gone)).await;
+    let noted = blocking(move || engine.db().set_upstream(provider_of(&name), &name, gone)).await;
     if let Err(e) = noted {
         eprintln!("dedupd: could not note what the provider said about {repo}: {e:#}");
     }
 }
 
-async fn model(server: &Arc<Server>, repo: &str) -> Response {
-    let engine = &server.engine;
-    let path = format!("/api/models/{}?blobs=true", encode_path(repo));
-    let live = match engine.hub.api(&path, repo).await {
-        Ok(resp) => resp.text().await.map_err(HubError::from),
-        Err(e) => Err(e),
-    };
+/// What the source says of `repo` now: its info as sent, the same read,
+/// the files and the commit.
+type Live = (String, Value, Vec<TreeEntry>, Option<String>);
+
+async fn live(server: &Arc<Server>, repo: &str) -> Result<Live, HubError> {
     // An answer that is not JSON is the provider failing, not a model with
     // no commit and no files.
-    let live = live.and_then(|text| match serde_json::from_str::<Value>(&text) {
-        Ok(info) => Ok((text, info)),
-        Err(e) => Err(HubError::Malformed(format!("the info of {repo}: {e}"))),
-    });
+    let read = |text: &str| {
+        serde_json::from_str::<Value>(text)
+            .map_err(|e| HubError::Malformed(format!("the info of {repo}: {e}")))
+    };
+    let engine = &server.engine;
+    if dedupd_core::names::at_modelscope(repo).is_some() {
+        let snap = engine.snapshot(repo, "main").await?;
+        let info = read(&snap.info_json)?;
+        return Ok((snap.info_json, info, snap.entries, Some(snap.commit)));
+    }
+    let path = format!("/api/models/{}?blobs=true", encode_path(repo));
+    let text = engine.hub.api(&path, repo).await?.text().await?;
+    let info = read(&text)?;
+    let commit = info.get("sha").and_then(|v| v.as_str()).map(str::to_string);
+    let files = siblings(&info);
+    Ok((text, info, files, commit))
+}
+
+async fn model(server: &Arc<Server>, repo: &str) -> Response {
+    let engine = &server.engine;
+    let live = live(server, repo).await;
     let (info_json, info, files, commit, from_archive) = match live {
-        Ok((text, info)) => {
-            let commit = info.get("sha").and_then(|v| v.as_str()).map(str::to_string);
+        Ok((text, info, files, commit)) => {
             note_upstream(server, repo, false).await;
-            let files = siblings(&info);
             (text, info, files, commit, false)
         }
         Err(why) => {
@@ -341,7 +362,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
                 let (engine, repo) = (engine.clone(), repo.to_string());
                 blocking(move || {
                     let db = engine.db();
-                    let Some(id) = db.repo_id(PROVIDER_HF, &repo)? else {
+                    let Some(id) = db.repo_id(provider_of(&repo), &repo)? else {
                         return Ok(None);
                     };
                     db.archived_snapshot(id, "main")
@@ -436,12 +457,12 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
 pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> Response {
     match (&call.method, rest) {
         (&Method::GET, ["search"]) => search(server, call).await,
-        (&Method::GET, ["models", org, name]) => {
+        (&Method::GET, ["models", name @ ..]) if !name.is_empty() => {
             // The name goes into the provider's address and into the
             // database, so it is a repository's name or nothing: no part of
             // it can climb to another path on the provider.
-            let repo = decode_path(&format!("{org}/{name}"));
-            if !dedupd_core::names::is_repo_name(&repo) {
+            let repo = decode_path(&name.join("/"));
+            if !dedupd_core::names::is_library_name(&repo) {
                 return plain(StatusCode::BAD_REQUEST, "that is not a model's name");
             }
             model(server, &repo).await

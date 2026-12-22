@@ -492,6 +492,8 @@ fn decisions(traits: &Traits, installed: &Installed) -> Vec<Decision> {
 /// What is asked about one variant.
 #[derive(Debug, Clone, Copy)]
 pub struct Asked<'a> {
+    /// The model's name, which says what source it is from.
+    pub repo: &'a str,
     /// The number of GGUF weight files.
     pub ggufs: usize,
     /// The formats the provider lists for the repository.
@@ -530,9 +532,23 @@ pub fn decide_for(
         decisions: decisions(&traits, installed)
             .into_iter()
             .map(|d| unless_refused(d, refusals, asked.config))
+            .map(|d| match crate::names::at_modelscope(asked.repo) {
+                Some(_) if d.app == App::Hf => Decision {
+                    state: DecisionState::No,
+                    method: None,
+                    reason: NOT_IN_HF_CACHE.to_string(),
+                    ..d
+                },
+                _ => d,
+            })
             .collect(),
     }
 }
+
+/// Why a model from ModelScope is not put into the Hugging Face cache, which
+/// names a model by its commit at Hugging Face.
+pub const NOT_IN_HF_CACHE: &str =
+    "the Hugging Face cache holds only models from Hugging Face, and this one is from ModelScope";
 
 /// Of `apps`, those that run models; the others only keep files.
 pub fn running(apps: &[App]) -> Vec<App> {

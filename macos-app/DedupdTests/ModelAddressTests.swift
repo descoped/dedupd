@@ -102,15 +102,28 @@ struct ModelAddressTests {
     @Test(
         "An address at a source that is not built yet is named as such",
         arguments: [
-            "https://modelscope.cn/models/Qwen/Qwen3.8-27B",
-            "https://www.modelscope.cn/models/org/repo",
+            "https://modelscope.ai/models/Qwen/Qwen3.8-27B",
             "modelscope.ai/models/org/repo",
-            "modelscope.cn/models",
         ]
     )
     func laterSources(text: String) {
-        #expect(ModelSpec.address(in: text) == .unsupported("ModelScope"))
+        #expect(ModelSpec.address(in: text) == .unsupported("ModelScope's international site"))
         #expect(ModelSpec.repository(in: text) == nil)
+    }
+
+    @Test("A model on ModelScope keeps its source in its name")
+    func modelScope() {
+        let name = "modelscope.cn/org/repo"
+        for text in [
+            "https://modelscope.cn/models/org/repo", "https://www.modelscope.cn/models/org/repo/summary",
+            "modelscope.cn/models/org/repo?tab=files", name,
+        ] {
+            #expect(ModelSpec.address(in: text) == .repository(name), "\(text)")
+        }
+        #expect(ModelSpec.typed(name + ":Q4_K_M") == .model(name))
+        for text in ["modelscope.cn/models", "modelscope.cn/org", "https://modelscope.cn/org/repo", "modelscope.cn/a/b/c"] {
+            #expect(ModelSpec.address(in: text) == nil, "\(text)")
+        }
     }
 
     @Test("A search field's text is a model, words, or nothing to use")
@@ -141,7 +154,7 @@ struct ModelAddressTests {
         arguments: [
             "https://evil.example/org/repo",
             "https://huggingface.co@evil.example/org/repo",
-            "https://modelscope.cn/models/org/repo",
+            "https://modelscope.cn/datasets/org/repo",
             "file:///etc/passwd",
             "../etc/passwd",
             "org/a..b:Q4_K_M",

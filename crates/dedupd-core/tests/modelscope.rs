@@ -172,6 +172,11 @@ async fn a_model_from_modelscope_is_stored_and_put_into_the_apps() {
     assert_eq!(model.meta.license.as_deref(), Some("apache-2.0"));
     assert_eq!(model.meta.parameters, Some(630_167_424));
     assert_eq!(model.meta.author.as_deref(), Some("Org"));
+    // The app is told beforehand what cannot take it.
+    let detail = library::model(&e.db, &e.store, &e.dirs, REPO, &installed)
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.variants[0].usable_by, [App::Bionic, App::Ollama]);
     // An edition of the same model as the publisher's on Hugging Face.
     let there = dedupd_api::family::of(NAME, &model.meta);
     assert_eq!(model.family.key, there.key);

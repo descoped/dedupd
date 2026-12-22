@@ -243,6 +243,7 @@ fn variants_of(
                 .find(|e| e.path == "config.json")
                 .and_then(|e| sha_of(&e.path));
             let asked = profile::Asked {
+                repo,
                 ggufs,
                 formats: &meta.formats,
                 kind,

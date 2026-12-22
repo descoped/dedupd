@@ -380,6 +380,7 @@ pub(super) async fn place_into_ollama(
     // The decision reads files (the apps' versions, the refusals kept,
     // the model's config.json), so it is made off the async runtime.
     let (ggufs, meta, asked) = (weights.len(), model_meta(&info), config.clone());
+    let name = req.repo.clone();
     let draft = !weights.is_empty() && weights.iter().all(|w| select::is_draft(&w.path));
     let (installed, decision) = blocking(engine, move |engine| {
         let installed = Installed::detect(&engine.dirs);
@@ -388,6 +389,7 @@ pub(super) async fn place_into_ollama(
             &installed,
             &Refusals::load(engine.store.home()),
             profile::Asked {
+                repo: &name,
                 ggufs,
                 formats: &meta.formats,
                 kind: Kind::of(&meta),
