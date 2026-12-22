@@ -15,7 +15,7 @@ on:
         description: 'The runs to make, each on a machine of its own: [1], or [1,2,3,4,5] for a failure that comes and goes'
         default: '[1]'
       small_screen:
-        description: "Only the test that opens every screen, on the machine's own small screen (1024 wide)"
+        description: "Only the tests that lay the window out anew, on the machine's own small screen (1024 wide)"
         type: boolean
         default: false
 
@@ -64,7 +64,13 @@ jobs:
       # runtime would then refuse to load Sparkle, so it is off for this run.
       - name: Run the UI tests
         env:
-          DEDUPD_UITESTS: ${{ inputs.small_screen && 'DedupdUITests/DedupdScreenUITests/testEveryScreenOpensAndTheWindowFitsTheScreen' || 'DedupdUITests' }}
+          DEDUPD_UITESTS: >-
+            ${{ inputs.small_screen
+            && '-only-testing:DedupdUITests/DedupdScreenUITests
+            -only-testing:DedupdUITests/DedupdUITests/testEverySidebarRowOpensItsScreen
+            -only-testing:DedupdUITests/DedupdUITests/testDiscoverFindsAModelAndQueuesADownload
+            -only-testing:DedupdUITests/DedupdUITests/testDownloadsShowProgressAndCanBePaused'
+            || '-only-testing:DedupdUITests' }}
         run: |
           set -euo pipefail
           just app-uitest CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO
