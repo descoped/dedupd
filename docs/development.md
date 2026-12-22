@@ -135,7 +135,8 @@ An organisation that does not allow ModelScope can package the app with Hugging 
 just app-package huggingface
 ```
 
-This makes `macos-app/build/release/dedupd-<version>-without-modelscope-not-notarised.dmg`. The app, the `dedupd`
+This makes `macos-app/build/release/dedupd-<version>-without-modelscope-not-notarised.dmg`. Notarise the image before
+anyone uses it (below): macOS blocks an app that is not notarised on other Macs. The app, the `dedupd`
 command and the daemon in it are compiled without ModelScope's client, addresses and name. The script searches every
 file of the app for the name and fails if it finds one.
 

@@ -147,7 +147,7 @@ pub fn model_sources() -> Vec<ModelSource> {
             id: s.id.into(),
             title: s.title.into(),
             host: s.host.into(),
-            web_hosts: s.web_hosts.iter().map(|h| h.to_string()).collect(),
+            web_hosts: s.web_hosts.iter().copied().map(String::from).collect(),
             models_under: s.models_under.into(),
             sorts: s.sorts.to_vec(),
             own_order: s.own_order.into(),

@@ -578,10 +578,16 @@ pub fn scan_apps(
                     });
                     let Some(owner) = owner else { return true };
                     let (source, name) = dedupd_api::source::of(&owner.repo);
-                    // Of a source this build does not have: it stays as the
-                    // build that had it recorded it.
+                    // Of a source this build does not have: its files stay
+                    // as the build that had it recorded them. Any other file
+                    // in the folder is taken as usual.
                     if name != repo.name {
-                        return false;
+                        repo.files.retain(|f| {
+                            !placed
+                                .iter()
+                                .any(|p| p.repo == owner.repo && f.abs_path == Path::new(&p.path))
+                        });
+                        return !repo.files.is_empty();
                     }
                     repo.name.clone_from(&owner.repo);
                     repo.provider = source.provider;

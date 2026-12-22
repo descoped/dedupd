@@ -5,9 +5,12 @@
 mod common;
 
 use dedupd_api::app::App;
+use dedupd_api::library::DecisionState;
 use dedupd_core::db::{NewPlacement, PROVIDER_HF, PROVIDER_OLLAMA};
 use dedupd_core::hub::HubError;
-use dedupd_core::{Home, adopt, library};
+use dedupd_core::profile::{self, Asked, Installed};
+use dedupd_core::refusals::Refusals;
+use dedupd_core::{Home, adopt, favorites, library};
 use wiremock::MockServer;
 
 const REPO: &str = "modelscope.cn/org/repo-gguf";
@@ -50,6 +53,42 @@ async fn a_model_of_a_source_left_out_stays_and_is_not_asked_about() {
     let found = adopt::scan_apps(&e.db, &e.dirs, &[App::Bionic]).unwrap();
     assert!(found.is_empty(), "{found:?}");
     assert_eq!(e.db().repo_id(PROVIDER_HF, "org/repo-gguf").unwrap(), None);
+
+    // Another file that comes into the same folder is taken as usual.
+    let other = file.with_file_name("other.gguf");
+    std::fs::write(&other, common::gguf(2000)).unwrap();
+    let found = adopt::scan_apps(&e.db, &e.dirs, &[App::Bionic]).unwrap();
+    let files: Vec<_> = found.iter().flat_map(|r| &r.files).collect();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].abs_path, other);
+
+    // No app is offered it, since its files cannot be asked for.
+    let judged = profile::decide_for(
+        &e.store,
+        &Installed::default().with(App::Bionic, "0.4.0"),
+        &Refusals::default(),
+        Asked {
+            repo: REPO,
+            ggufs: 1,
+            formats: &["gguf".to_string()],
+            kind: None,
+            draft: false,
+            config: None,
+        },
+    );
+    let offered = |d: &&dedupd_api::library::Decision| d.state != DecisionState::No;
+    assert_eq!(judged.decisions.iter().filter(offered).count(), 0);
+
+    // Its star can be taken away, and not given again.
+    std::fs::write(
+        home.root().join("favorites.json"),
+        serde_json::json!({"favorites": [{"repo": REPO, "added_at": 1, "source": "dedupd"}]})
+            .to_string(),
+    )
+    .unwrap();
+    let kept = favorites::set(&home, REPO, false, 2).unwrap();
+    assert!(kept.favorites.is_empty());
+    assert!(favorites::set(&home, REPO, true, 3).is_err());
 
     // Nobody can be asked for it, and it is not noted as gone.
     let asked = e.snapshot(REPO, "main").await;

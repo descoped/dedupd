@@ -341,7 +341,7 @@ if [ "$notarise" = yes ]; then
   rm "$out/Dedupd.zip"
   dmg=$out/dedupd-$version.dmg
 else
-  dmg=$out/dedupd-$version${left_out:+-without-$(echo $left_out | tr ' ' '-')}-not-notarised.dmg
+  dmg=$out/dedupd-$version${left_out:+-without-$(printf %s "$left_out" | tr '\n' '-')}-not-notarised.dmg
 fi
 
 step "Make the disk image"

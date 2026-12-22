@@ -533,17 +533,29 @@ pub fn decide_for(
         decisions: decisions(&traits, installed)
             .into_iter()
             .map(|d| unless_refused(d, refusals, asked.config))
-            .map(|d| match not_in_hf_cache(asked.repo) {
-                Some(reason) if d.app == App::Hf => Decision {
+            .map(|d| match not_from_there(asked.repo, d.app) {
+                Some(reason) => Decision {
                     state: DecisionState::No,
                     method: None,
                     reason,
                     ..d
                 },
-                _ => d,
+                None => d,
             })
             .collect(),
     }
+}
+
+/// Why a model is given to `app` by no method because of where it is from,
+/// if so.
+fn not_from_there(repo: &str, app: App) -> Option<String> {
+    let name = dedupd_api::source::of(repo).1;
+    // From Ollama's own library, or kept by a build with another source:
+    // nobody can be asked for its files, so an activation would fail.
+    if !crate::names::is_model_name(name) {
+        return Some("the model is from a source this dedupd does not download from".into());
+    }
+    (app == App::Hf).then(|| not_in_hf_cache(repo)).flatten()
 }
 
 /// Why a model from another source is not put into the Hugging Face cache,

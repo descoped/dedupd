@@ -218,7 +218,7 @@ impl Config {
     /// Read settings out of a config file's text.
     fn parse(text: &str) -> Result<Self> {
         let config: Self = toml::from_str(text)?;
-        for id in config.endpoints.iter().flat_map(|e| e.keys()) {
+        for id in config.endpoints.iter().flat_map(BTreeMap::keys) {
             let known = source::from_id(id).is_some_and(|s| !s.host.is_empty());
             anyhow::ensure!(known, "[endpoints] names {id}, which is no source to set");
         }
