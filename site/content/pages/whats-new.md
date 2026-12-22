@@ -6,6 +6,22 @@ lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
+## Reorganized command line
+
+*v0.10.0, December 22, 2026*
+
+The `dedupd` command in Terminal has one verb for each action on a model, and `dedupd daemon` for the background service.
+
+- `dedupd list`: the models in the library, with format, size, apps and state
+- `dedupd show <model>`: versions, apps, memory fit and file checks of one model
+- `dedupd status`: the daemon, the stores, the archives and stopped downloads
+- `dedupd daemon install`, `start`, `stop`, `restart` and `status`
+- `dedupd cleanup` removes unused files, and `dedupd dedupe` replaces duplicate files with clones
+- `deactivate`, `archive`, `delete` and `cleanup` ask for confirmation. `--dry-run` only prints the list, `--yes` skips the question
+- `dedupd deactivate` reports an error for a model that is not in the library
+
+The [earlier command names](https://github.com/descoped/dedupd/blob/main/docs/command-line.md#earlier-names) still work. Scripts that ran `deactivate`, `archive` or `delete` without `--apply` to print the list must use `--dry-run`.
+
 ## ModelScope as a second model source
 
 *v0.9.0, December 22, 2026*

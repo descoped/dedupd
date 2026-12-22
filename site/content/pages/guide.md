@@ -80,16 +80,19 @@ dedupd pull bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M --for ollama,bionic
 # Add the stored model to the Hugging Face cache
 dedupd activate bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M --for hf
 
-# List stored models with their editions
-dedupd models
+# List the models in the library
+dedupd list
 
-# Show stored models and disk use
+# Show the versions, apps and memory fit of one model
+dedupd show bartowski/SmolLM2-135M-Instruct-GGUF
+
+# Show the daemon, the stores and the disk space shared
 dedupd status
 ```
 
-The target `bionic` is the models folder shared by LM Studio and Bionic. Commands that delete files print the list and change nothing without `--apply`.
+The target `bionic` is the models folder shared by LM Studio and Bionic. Commands that remove files print the list and ask for confirmation. `--dry-run` only prints the list.
 
-`dedupd docs --install` installs the command reference as a skill for Claude Code.
+`dedupd skill install` installs the command reference as a skill for Claude Code.
 
 ## Local Hugging Face endpoint
 
