@@ -332,3 +332,18 @@ async fn modelscopes_answers_are_checked() {
         "{refused:?}"
     );
 }
+
+#[tokio::test]
+async fn a_model_an_older_build_took_for_ollamas_goes_on_under_its_source() {
+    use dedupd_core::db::{PROVIDER_MODELSCOPE, PROVIDER_OLLAMA};
+    let f = fixture().await;
+    let e = &f.e;
+    let id = e
+        .db()
+        .upsert_repo(PROVIDER_OLLAMA, "modelscope.cn/org/repo-gguf")
+        .unwrap();
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Ollama]).await;
+    assert_eq!(names(e), [REPO]);
+    let now = e.db().repo_id(PROVIDER_MODELSCOPE, REPO).unwrap();
+    assert_eq!(now, Some(id));
+}

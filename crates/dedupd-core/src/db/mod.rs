@@ -495,6 +495,24 @@ impl Db {
         if let Some(id) = self.repo_id(provider, name)? {
             return Ok(id);
         }
+        // A build that did not know ModelScope recorded its models, found in
+        // Ollama, as Ollama's own: the same row goes on under its source.
+        if provider == PROVIDER_MODELSCOPE {
+            let taken_over = self
+                .conn
+                .query_row(
+                    "UPDATE repos SET provider = ?1, name = ?2
+                     WHERE id = (SELECT min(id) FROM repos
+                                 WHERE provider = ?3 AND name = ?2 COLLATE NOCASE)
+                     RETURNING id",
+                    params![provider, name, PROVIDER_OLLAMA],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(id) = taken_over {
+                return Ok(id);
+            }
+        }
         // An id is not used twice (as long as the clock is not set back past
         // the last one given): work that still holds the id of a model
         // deleted meanwhile (an adoption, a request) then fails to record

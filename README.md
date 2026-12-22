@@ -46,7 +46,7 @@ with a command line and a macOS app.
 | Version | 0.8.1 |
 | Platform | macOS 26 on Apple silicon |
 | Apps | Ollama; Bionic and LM Studio; the Hugging Face cache (`hf`, `huggingface_hub`, `mlx_lm`, llama.cpp) |
-| Model source | Hugging Face |
+| Model sources | Hugging Face; ModelScope (open models, by name or address) |
 | Distribution | A notarised disk image of the app on the [releases page](https://github.com/descoped/dedupd/releases); the command and the daemon are inside it. Or built from source |
 | Planned | ModelScope and the Ollama library as further sources, and Linux with NVIDIA GPUs. See the [roadmap](docs/roadmap.md) |
 

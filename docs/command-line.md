@@ -150,6 +150,9 @@ listen = "127.0.0.1:8642"
 # --endpoint and DEDUPD_HF_ENDPOINT take precedence.
 hf_endpoint = "https://huggingface.co"
 
+# The ModelScope endpoint. Default https://modelscope.cn.
+modelscope_endpoint = "https://modelscope.cn"
+
 # Set HF_ENDPOINT to the daemon's address for apps started from the Dock or Finder,
 # through launchctl setenv when the daemon starts. Default false; `dedupd install --env` sets it to true.
 set_env = false
