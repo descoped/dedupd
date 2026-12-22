@@ -2465,6 +2465,11 @@ public struct Edition: Equatable, Hashable {
      * It is in an archive only.
      */
     public var archived: Bool
+    /**
+     * All its weights are in the store. One that was downloaded in part, or
+     * whose files are elsewhere, is no reason to delete another.
+     */
+    public var weightsStored: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2483,7 +2488,11 @@ public struct Edition: Equatable, Hashable {
          */usableBy: [ModelApp], fit: Fit, 
         /**
          * It is in an archive only.
-         */archived: Bool) {
+         */archived: Bool, 
+        /**
+         * All its weights are in the store. One that was downloaded in part, or
+         * whose files are elsewhere, is no reason to delete another.
+         */weightsStored: Bool) {
         self.repo = repo
         self.spec = spec
         self.quant = quant
@@ -2493,6 +2502,7 @@ public struct Edition: Equatable, Hashable {
         self.usableBy = usableBy
         self.fit = fit
         self.archived = archived
+        self.weightsStored = weightsStored
     }
 
     
@@ -2519,7 +2529,8 @@ public struct FfiConverterTypeEdition: FfiConverterRustBuffer {
                 placedIn: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 usableBy: FfiConverterSequenceTypeModelApp.read(from: &buf), 
                 fit: FfiConverterTypeFit.read(from: &buf), 
-                archived: FfiConverterBool.read(from: &buf)
+                archived: FfiConverterBool.read(from: &buf), 
+                weightsStored: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -2533,6 +2544,7 @@ public struct FfiConverterTypeEdition: FfiConverterRustBuffer {
         FfiConverterSequenceTypeModelApp.write(value.usableBy, into: &buf)
         FfiConverterTypeFit.write(value.fit, into: &buf)
         FfiConverterBool.write(value.archived, into: &buf)
+        FfiConverterBool.write(value.weightsStored, into: &buf)
     }
 }
 
