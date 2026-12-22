@@ -70,9 +70,19 @@ pub fn of_repo(
             found.extend(editions(&detail));
         }
     }
+    let mut overlap = overlap(&found);
+    if let Some(overlap) = &mut overlap {
+        // What the store holds of them: two quantizations can be one file,
+        // which the sum of the editions counts twice.
+        overlap.bytes = models
+            .iter()
+            .filter(|m| overlap.others.contains(&m.repo))
+            .map(|m| m.stored_bytes)
+            .sum();
+    }
     Ok(Some(FamilyDetail {
         family,
-        overlap: overlap(&found),
+        overlap,
         editions: found,
     }))
 }

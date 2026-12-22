@@ -59,7 +59,7 @@ pub struct Overlap {
     pub apps: Vec<App>,
     /// The other repositories, which could be deleted.
     pub others: Vec<String>,
-    /// The bytes of their editions.
+    /// About what deleting them frees.
     pub bytes: u64,
 }
 

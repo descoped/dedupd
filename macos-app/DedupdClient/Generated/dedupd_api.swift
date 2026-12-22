@@ -5296,7 +5296,7 @@ public struct Overlap: Equatable, Hashable {
      */
     public var others: [String]
     /**
-     * The bytes of their editions.
+     * About what deleting them frees.
      */
     public var bytes: UInt64
 
@@ -5313,7 +5313,7 @@ public struct Overlap: Equatable, Hashable {
          * The other repositories, which could be deleted.
          */others: [String], 
         /**
-         * The bytes of their editions.
+         * About what deleting them frees.
          */bytes: UInt64) {
         self.keep = keep
         self.apps = apps
