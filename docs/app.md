@@ -50,9 +50,9 @@ in the toolbar switches to one row for each repository.
 
 Every action applies to one repository: activate, archive and delete an edition, not the model.
 
-When one edition is complete in the store, fits this Mac and can be used by every app that runs the model, the inspector names it and the space
-that deleting the other repositories would free. Nothing is deleted without your confirmation. A repository that is in
-the Hugging Face cache is never suggested for deletion, because tools ask for it by name.
+When one edition is complete in the store, fits this Mac and can be used by every app that runs the model, the inspector
+names it and the space that deleting the other repositories would free. Nothing is deleted without your confirmation. A
+repository that is in the Hugging Face cache is never suggested for deletion, because tools ask for it by name.
 
 Two repositories are editions of one model when they state the same base model and have its name, apart from words for
 the format and the quantization. A fine-tuned model, an adapter or a merge has a row of its own. A repository that does
