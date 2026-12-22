@@ -43,7 +43,8 @@ pub(crate) const MANIFEST_FROM_APP: &str = "adopted";
 /// settings the provider makes for it, but the provider's manifest names each
 /// by its sha256: a file that is one of those layers is what the provider
 /// gave. A manifest that was only found in Ollama's folder says nothing, and
-/// neither does a file that was made from a stored one.
+/// neither does a file that was made from a stored one. A sha256 is always 64
+/// characters, so finding it in the manifest's text is finding a layer.
 pub(super) fn verify_state() -> String {
     format!(
         "CASE WHEN p.app = '{}' AND p.derived_sha256 IS NULL
