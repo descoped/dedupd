@@ -48,35 +48,29 @@ final class SingleInstance {
             return !isTaken
         }
         descriptor = opened
-        // For the next one to know whom to hand over to.
-        let pid = Data("\(getpid())\n".utf8)
-        ftruncate(opened, 0)
-        _ = pid.withUnsafeBytes { pwrite(opened, $0.baseAddress, $0.count, 0) }
         return true
     }
 
-    /// The process that holds the lock, as it wrote it down.
-    var holder: pid_t? {
-        (try? String(contentsOf: file, encoding: .utf8))
-            .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-    }
-
-    /// Have the app that runs show its window, in front.
-    ///
-    /// The notification opens the window. macOS does not let an app that was
-    /// not clicked put itself in front, and this one ends too early to be
-    /// asked, so the system's own `open` brings the running copy forward, as
-    /// a double click on it would.
+    /// Ask the app that runs to show its window, and name this process, which
+    /// is about to end.
     func handOver() {
         DistributedNotificationCenter.default().postNotificationName(
-            Self.showWindow, object: nil, userInfo: nil, deliverImmediately: true
+            Self.showWindow, object: String(getpid()), userInfo: nil, deliverImmediately: true
         )
-        guard let copy = holder.flatMap(NSRunningApplication.init(processIdentifier:))?.bundleURL else {
-            return
+    }
+
+    /// Bring this app to the front once the one that asked is gone.
+    ///
+    /// macOS does not let an app that was not clicked put itself in front, so
+    /// the system is asked to open it, as a double click on it would. While
+    /// the other one still ends, the system could take that one for it.
+    static func comeForward(after other: pid_t?) async {
+        for _ in 0 ..< 40 {
+            guard let other, NSRunningApplication(processIdentifier: other) != nil else {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(50))
         }
-        let opener = Process()
-        opener.executableURL = URL(filePath: "/usr/bin/open")
-        opener.arguments = [copy.path]
-        try? opener.run()
+        _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: .init())
     }
 }

@@ -43,8 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Another copy of the app was opened, and left it to this one.
     @objc
-    private func openedAgain(_: Notification) {
+    private func openedAgain(_ notification: Notification) {
+        let other = (notification.object as? String).flatMap(pid_t.init)
         AppEnvironment.shared.showMainWindow()
+        Task { await SingleInstance.comeForward(after: other) }
     }
 
     // MARK: - Dock icon

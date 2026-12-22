@@ -16,7 +16,6 @@ struct SingleInstanceTests {
         #expect(first?.claim() == true)
         #expect(first?.claim() == true, "asking again changes nothing")
         #expect(!second.claim())
-        #expect(second.holder == getpid(), "the second knows whom to hand over to")
         first = nil
         #expect(second.claim(), "a file left behind does not keep the app out")
     }

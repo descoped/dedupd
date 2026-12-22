@@ -70,7 +70,8 @@ let folder = FileManager.default.temporaryDirectory.appending(path: "second-\(ge
 let copy = folder.appending(path: "Dedupd.app").path
 do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { fail("\(error)") }
 guard run("/usr/bin/ditto", app, copy) == 0 else { fail("the app could not be copied") }
-for second in [copy, app] {
+// Each twice, as the hand-over depends on which app is gone first.
+for second in [copy, app, copy, app] {
     run("/usr/bin/open", "-a", "TextEdit")
     _ = wait(10) { front() == "com.apple.TextEdit" }
     run("/usr/bin/open", "-n", second)
