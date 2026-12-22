@@ -30,7 +30,8 @@ struct FavoritesList: View {
                             name: favorite.name,
                             organisation: favorite.organisation,
                             detail: favorite.from,
-                            comfortable: comfortable
+                            comfortable: comfortable,
+                            source: daemon.sources.mark(of: [favorite.repo])
                         )
                         .accessibilityIdentifier("favorite-\(favorite.repo)")
                     }

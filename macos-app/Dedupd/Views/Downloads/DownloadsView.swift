@@ -79,7 +79,7 @@ struct DownloadsView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 420)
-                        Button("Search Hugging Face") {
+                        Button("Search for Models") {
                             navigation.pane = .discover
                         }
                         .padding(.top, 6)
@@ -175,7 +175,7 @@ struct GovernorStrip: View {
             .buttonStyle(.borderless)
             .popover(isPresented: $explains, arrowEdge: .bottom) {
                 Text("""
-                The daemon starts with a few connections and adds one for as long as Hugging Face answers normally. \
+                The daemon starts with a few connections and adds one for as long as the site answers normally. \
                 When the server says it is being asked too much, the daemon halves its connections and waits for as \
                 long as the server asks. The server also publishes how many requests it still allows; the daemon \
                 slows down before that runs out.

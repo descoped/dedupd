@@ -159,7 +159,7 @@ struct DisplayTests {
         #expect(ArchiveWords.restoreHelp(status) == "No archive is set")
     }
 
-    @Test("A model's state against Hugging Face")
+    @Test("A model's state against its source")
     func health() {
         let models = Dictionary(uniqueKeysWithValues: FixtureData.models.map { ($0.repo, $0) })
         #expect(models[FixtureData.smolGGUF]?.health == .verified)

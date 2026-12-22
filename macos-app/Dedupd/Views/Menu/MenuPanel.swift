@@ -318,7 +318,7 @@ private struct MenuDownloadRow: View {
                     press { await daemon.fetchOnline(job) }
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Ask again, and let dedupd fetch what is missing from Hugging Face")
+                .help("Ask again, and let dedupd download what is missing")
                 .accessibilityIdentifier("fetch-online-\(job.id)")
             }
             ForEach(job.panelActions, id: \.self) { action in

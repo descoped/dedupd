@@ -27,14 +27,15 @@ enum ModelHealth: Equatable, Sendable {
         }
     }
 
-    var label: String {
+    /// `source` is what the model's source is called.
+    func label(source: String) -> String {
         switch self {
         case .verified: "Verified"
-        case .different: "Differs from Hugging Face"
+        case .different: "Differs from \(source)"
         case .unconfirmed: "Not fully checked"
         case .storedOnly: "In the store only"
         case .archived: "Archived"
-        case .goneUpstream: "Gone from Hugging Face"
+        case .goneUpstream: "Gone from \(source)"
         }
     }
 

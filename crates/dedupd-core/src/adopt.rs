@@ -3,7 +3,7 @@
 //! Each file is hashed, checked against what the provider says the repository
 //! contains, and cloned into the store. The app's own files are only read.
 
-use crate::db::{Db, NewPlacement, ORIGIN_ADOPTED, PROVIDER_HF, lock};
+use crate::db::{Db, MANIFEST_FROM_APP, NewPlacement, ORIGIN_ADOPTED, PROVIDER_HF, lock};
 use crate::hash::{FileHashes, hash_file};
 use crate::sources::{LocalFile, LocalRepo};
 use crate::store::{Added, Fingerprint, Store};
@@ -16,10 +16,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
-
-/// The User-Agent key under which a manifest found in Ollama's own folder is
-/// archived, since no request fetched it.
-const MANIFEST_FROM_APP: &str = "adopted";
 
 /// Without a file listing from the provider, files up to this size also get a
 /// git blob id, so that small files can be verified later without rehashing.

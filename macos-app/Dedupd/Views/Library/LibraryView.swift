@@ -106,7 +106,7 @@ struct LibraryView: View {
                         + "Download new ones in Discover."
                 )
             } actions: {
-                Button("Search Hugging Face") {
+                Button("Search for Models") {
                     navigation.pane = .discover
                 }
                 Button("Scan the App Folders") {

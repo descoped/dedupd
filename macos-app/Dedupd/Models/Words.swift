@@ -44,12 +44,12 @@ extension RevisionFile {
 }
 
 extension Placement {
-    /// How an app's file compares with what Hugging Face lists.
+    /// How an app's file compares with what the model's source lists.
     var stateWords: String {
         switch verifyState {
         case .verified: "verified"
         case .mismatch: "differs"
-        case .notUpstream: "not on Hugging Face"
+        case .notUpstream: "not listed there"
         case .unchecked: "not checked"
         }
     }

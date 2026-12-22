@@ -34,6 +34,32 @@ pub(super) fn count(n: i64) -> u64 {
     u64::try_from(n).unwrap_or(0)
 }
 
+/// The User-Agent key under which a manifest found in Ollama's own folder is
+/// kept, since no request fetched it.
+pub(crate) const MANIFEST_FROM_APP: &str = "adopted";
+
+/// The verify state of the app file in `placements p`, as SQL. The repository
+/// does not list the files Ollama holds by path, and lists none of the
+/// settings the provider makes for it, but the provider's manifest names each
+/// by its sha256: a file that is one of those layers is what the provider
+/// gave. A manifest that was only found in Ollama's folder says nothing, and
+/// neither does a file that was made from a stored one. A sha256 is always 64
+/// characters, so finding it in the manifest's text is finding a layer.
+pub(super) fn verify_state() -> String {
+    format!(
+        "CASE WHEN p.app = '{}' AND p.derived_sha256 IS NULL
+                   AND p.verify_state IN ('{}', '{}')
+                   AND EXISTS (SELECT 1 FROM ollama_manifests m
+                               WHERE m.repo_id = p.repo_id AND m.user_agent <> '{MANIFEST_FROM_APP}'
+                                 AND instr(m.body, 'sha256:' || p.sha256) > 0)
+              THEN '{}' ELSE p.verify_state END",
+        App::Ollama.as_str(),
+        VerifyState::Unchecked.as_str(),
+        VerifyState::NotUpstream.as_str(),
+        VerifyState::Verified.as_str(),
+    )
+}
+
 /// `COALESCE(sum(<column> = '<state>'), 0)` for each verify state, in the
 /// order verified, mismatch, not upstream, unchecked: the words come from
 /// the enum, so a spelling changes in one place.
@@ -44,7 +70,7 @@ pub(super) fn verify_counts(column: &str) -> String {
         VerifyState::NotUpstream,
         VerifyState::Unchecked,
     ]
-    .map(|state| format!("COALESCE(sum({column} = '{}'), 0)", state.as_str()))
+    .map(|state| format!("COALESCE(sum(({column}) = '{}'), 0)", state.as_str()))
     .join(",\n")
 }
 /// `repos.provider` for models from an Ollama registry other than Hugging
@@ -1313,7 +1339,75 @@ mod tests {
     fn numbers_cross_into_the_database_and_back_by_one_rule() {
         assert_eq!(stored(u64::MAX), i64::MAX);
         assert_eq!((count(-1), count(7)), (0, 7));
-        assert!(verify_counts("p.verify_state").contains("p.verify_state = 'not_upstream'"));
+        assert!(verify_counts("p.verify_state").contains("(p.verify_state) = 'not_upstream'"));
+    }
+
+    #[test]
+    fn a_layer_the_provider_named_is_verified_in_ollama() {
+        let db = Db::open_in_memory().unwrap();
+        let id = db.upsert_repo("hf", "org/repo").unwrap();
+        // Named by the provider's manifest, only by one found in Ollama, by
+        // the provider's but made from the stored file, and damaged.
+        let shas = ["a", "b", "c", "d"].map(|c| c.repeat(64));
+        for (sha, state, derived) in [
+            (&shas[0], VerifyState::Unchecked, None),
+            (&shas[1], VerifyState::Unchecked, None),
+            (&shas[2], VerifyState::Unchecked, Some(("rewritten", "e"))),
+            (&shas[3], VerifyState::Mismatch, None),
+        ] {
+            db.upsert_blob(sha, 1, None).unwrap();
+            db.upsert_placement(&NewPlacement {
+                app: App::Ollama.as_str(),
+                path: &format!("/ollama/{sha}"),
+                repo_id: id,
+                rel_path: sha,
+                sha256: sha,
+                size: 1,
+                mtime_ns: 0,
+                origin: ORIGIN_PLACED,
+                verify_state: state.as_str(),
+                verified_commit: None,
+                shared: true,
+                derived,
+            })
+            .unwrap();
+        }
+        let body = |named: &[&String]| {
+            named
+                .iter()
+                .map(|sha| format!("sha256:{sha} "))
+                .collect::<String>()
+        };
+        db.save_manifest(
+            id,
+            "latest",
+            "ollama/1",
+            "",
+            &body(&[&shas[0], &shas[2], &shas[3]]),
+        )
+        .unwrap();
+        db.save_manifest(id, "latest", MANIFEST_FROM_APP, "", &body(&[&shas[1]]))
+            .unwrap();
+        let states: Vec<_> = db
+            .placements_of(id)
+            .unwrap()
+            .iter()
+            .map(|p| p.verify_state)
+            .collect();
+        assert_eq!(
+            states,
+            [
+                VerifyState::Verified,
+                VerifyState::Unchecked,
+                VerifyState::Unchecked,
+                VerifyState::Mismatch
+            ]
+        );
+        let totals = db.repositories().unwrap().remove(0);
+        assert_eq!(
+            (totals.verified, totals.mismatch, totals.unchecked),
+            (1, 1, 2)
+        );
     }
 
     #[test]

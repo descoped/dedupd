@@ -39,7 +39,8 @@ rejected and not sent anywhere:
 ## Library
 
 The Library lists the models in the store with their [memory fit](#memory-fit), format, size, the apps they are active
-in, and whether their files are verified against Hugging Face. The inspector shows the details of the selected model.
+in, and whether their files are verified against the site the model is from. A model from ModelScope is marked with that
+name. The inspector shows the details of the selected model.
 
 ### Editions
 
