@@ -101,7 +101,11 @@ async fn the_owners_clamav_is_found_and_set_up_in_dedupds_own_folder_and_nowhere
         "LocalSocket {}",
         own.join("run/clamd.sock").display()
     )));
-    assert!(conf.contains("StreamMaxLength 4000M") && !conf.contains("TCPSocket"));
+    assert!(
+        conf.contains("StreamMaxLength 2000M")
+            && conf.contains("AlertExceedsMax yes")
+            && !conf.contains("TCPSocket")
+    );
 }
 
 #[tokio::test]
@@ -312,7 +316,7 @@ async fn only_the_scanner_dedupd_knows_is_named() {
 /// network and about 115 MB.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_real_clamav_is_set_up_started_scans_and_stops() {
-    use dedupd_core::scan::{Scanner, Verdict, clamav::ClamAv};
+    use dedupd_core::scan::{ScanError, Scanner, Verdict, clamav::ClamAv};
     let Some(dir) = std::env::var_os("DEDUPD_TEST_CLAMAV_DIR") else {
         eprintln!("skipped: DEDUPD_TEST_CLAMAV_DIR is not set");
         return;
@@ -345,6 +349,20 @@ async fn the_real_clamav_is_set_up_started_scans_and_stops() {
             std::fs::write(&good, "hello").unwrap();
             assert!(matches!(scanner.scan(&bad), Ok(Verdict::Found(n)) if n.contains("Eicar")));
             assert!(matches!(scanner.scan(&good), Ok(Verdict::Clean)));
+            // An archive in an archive, deeper than it unpacks: not "clean".
+            let mut inner = good.clone();
+            for level in 0..30 {
+                let outer = files.path().join(format!("{level}.zip"));
+                let zipped = std::process::Command::new("/usr/bin/zip")
+                    .args(["-q", "-j"])
+                    .args([&outer, &inner])
+                    .status()
+                    .unwrap();
+                assert!(zipped.success());
+                inner = outer;
+            }
+            let deep = scanner.scan(&inner);
+            assert!(matches!(deep, Err(ScanError::TooLarge)), "{deep:?}");
             e.stop_all();
             info
         }

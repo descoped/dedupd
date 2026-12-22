@@ -3222,7 +3222,7 @@ async fn a_file_found_by_a_later_scan_is_no_longer_handed_out() {
         body.len() as u64,
         std::path::Path::new("/dev/null"),
     );
-    assert_eq!(found.len(), 1);
+    assert_eq!(found.findings.len(), 1);
     assert_eq!(status_of(&fx, &file).await, 403);
 }
 

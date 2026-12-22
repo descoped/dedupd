@@ -117,7 +117,10 @@ pub async fn enroll(server: &Arc<Server>, body: EnrollKey) -> Response {
     }
     let home = server.home.clone();
     let public_key = body.public_key.clone();
+    let me = server.clone();
     let result = crate::answer::blocking(move || {
+        // Reading the key that is there and writing the new one is one step.
+        let _one = held(&me.enrolling);
         let current = Key::load(&home)?;
         if let Some(old) = &current {
             let message = consent::replace_message(old, &public_key);

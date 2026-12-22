@@ -194,6 +194,7 @@ impl JobRecord {
             apps: self.apps.clone(),
             offline: self.offline,
             kind: self.shown_as(),
+            asked: self.kind,
             state: self.state,
             detail: self.detail.clone(),
             wait_until: self.wait_until,
