@@ -1,52 +1,52 @@
 ---
 title: "What's new"
-description: "New features in each dedupd release, and what is planned next."
+description: "The newest features of dedupd, and what is planned next."
 headline: "What's new in dedupd"
-lead: "The latest version is 0.7.1. Installed copies from 0.3.0 on offer the update by themselves."
+lead: "The newest features first. If you already have dedupd, it offers you the update."
 order: 4
 ---
 
-## 0.7: Safety checks
+## Downloads are checked
 
-20 December 2026
+dedupd now checks a model before it downloads the weights, and again before your apps get it. If it finds something serious, it stops and shows you why. Use ClamAV, and it scans for known malware too. [See what is checked](/safety/)
 
-- Every model is checked before its weights are downloaded, and again before it is added to an app.
-- A model with a serious finding is stopped, with the reason. You can override it with your login password.
-- Optional virus scanning with your own ClamAV.
-- `dedupd` as a command in Terminal, and a skill for coding assistants.
+*December 2026, version 0.7*
 
-Version 0.7.1 corrects the count of findings in the message of a stopped model.
+## Use dedupd from Terminal
 
-## 0.6: Delete and right-click menus
+Download, share and archive models with the `dedupd` command. If you use a coding assistant such as Claude Code, dedupd can teach it every command. [See the basics](/guide/#command-line)
 
-19 December 2026
+*December 2026, version 0.7*
 
-- Delete a model everywhere in one step, after you have seen the list of files.
-- Right-click menus on every list.
-- The memory each model needs, and your own limits and colours for what fits.
-- Stopped downloads can be continued from the menu bar.
+## Delete a model everywhere at once
 
-## 0.5: What fits your Mac
+Remove a model from every app and from dedupd in one step. You see the list of files before anything is deleted.
 
-10 December 2026
+*December 2026, version 0.6*
 
-- Every model shows whether it fits your GPU memory and which apps run it.
-- One recommended version for each GGUF model.
-- Image and speech models are no longer offered to apps that can't run them.
+## See what fits your Mac
 
-## 0.3: External disks and favorites
+dedupd shows whether a model fits your GPU memory, how much memory it needs and which of your apps can run it. For GGUF models, it recommends the version to download.
 
-21 November 2026
+*December 2026, versions 0.5 and 0.6*
 
-- Share models on external disks, and archive to several disks.
-- Favorites, including your Hugging Face likes.
-- Automatic updates.
+## Keep models on external disks
 
-## Planned
+Share models between apps that keep them on an external disk, or archive the ones you rarely use to other disks.
 
-- **Model families.** See all versions of a model together, and get the right one for each app.
-- **ModelScope** as a second source, after Hugging Face.
-- **Linux** with NVIDIA GPUs, as a command-line version.
-- **More apps**, one at a time, each tested with the real app.
+*November 2026, version 0.3*
 
-There are no dates yet. Details are in the [roadmap](https://github.com/descoped/dedupd/blob/main/docs/roadmap.md), and every release is listed on [GitHub](https://github.com/descoped/dedupd/releases).
+## Find your favorites
+
+Star the models you like. Your likes from Hugging Face show up in the same list.
+
+*November 2026, version 0.3*
+
+## Coming next
+
+- See all versions of a model together, and get the right one for each app.
+- Download from ModelScope as well as Hugging Face.
+- Run dedupd on Linux with NVIDIA GPUs, from the command line.
+- Use it with more apps.
+
+These are planned, and there are no dates yet. You can follow the [roadmap](https://github.com/descoped/dedupd/blob/main/docs/roadmap.md) and see [every release](https://github.com/descoped/dedupd/releases) on GitHub.

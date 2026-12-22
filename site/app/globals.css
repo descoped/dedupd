@@ -733,6 +733,13 @@ html {
   color: var(--accent);
 }
 
+/* The version a feature came with, last in its section */
+.prose p > em:only-child {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-style: normal;
+}
+
 .prose pre {
   border: 1px solid var(--line);
   border-radius: 0.85rem;

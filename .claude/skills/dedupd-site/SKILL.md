@@ -40,7 +40,7 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 
 ## After a release
 
-1. `README.md`: the version. `site/content/pages/whats-new.md`: the version in `lead`, and a section for a new minor version in the user's words.
+1. `README.md`: the version. `site/content/pages/whats-new.md`: a section at the top for each new feature a user notices. The heading says what the user can now do, never a version number; the month and version are the small last line in italics. Fixes are left to the release notes.
 2. Compatibility and Guide, when a tested app version or a screen changed.
 3. The download buttons follow the latest release by themselves; Pages builds again when a release is published.
 
