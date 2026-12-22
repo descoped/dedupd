@@ -8,11 +8,13 @@ order: 1
 
 ## What dedupd checks
 
-- **File names.** Executables, installers and libraries block the download. Pickle files, scripts and archives are listed as warnings, because they can run code.
-- **GGUF and safetensors structure.** dedupd parses the header and detects data after the last tensor, and files with an invalid header.
-- **Chat templates.** The inference engine executes these Jinja templates. dedupd searches them for shell commands, sandbox escapes and injected instructions.
-- **Hugging Face's own scan.** dedupd reads the scan results of Hugging Face. A file listed there as unsafe or infected blocks the download.
-- **Checksums.** Every downloaded file must match the checksum Hugging Face publishes.
+| Check | Detects |
+|---|---|
+| File names | Executables, installers and libraries block the download. Pickle files, scripts and archives are listed as warnings, because they can run code. |
+| GGUF and safetensors headers | Data after the last tensor, and invalid headers. |
+| Chat templates | Shell commands, sandbox escapes and injected instructions. The inference engine executes these Jinja templates. |
+| Hugging Face scan results | Files that Hugging Face lists as unsafe or infected. They block the download. |
+| Checksums | Files that don't match the checksum published by Hugging Face. |
 
 dedupd reads the files. It never executes, unpickles or renders them.
 
@@ -26,7 +28,7 @@ You can override a stop, but only in the app and with your login password. Scrip
 
 ## Add virus scanning with ClamAV
 
-With ClamAV set up, dedupd scans the code files, pickle files, archives and executables in a download before the model is activated. Install it with Homebrew, then select **Set Up** on the Daemon screen:
+With ClamAV set up, dedupd scans the code files, pickle files, archives and executables in a download before the model is activated. Install it with Homebrew, then select Set Up on the Daemon screen:
 
 ```sh
 brew install clamav

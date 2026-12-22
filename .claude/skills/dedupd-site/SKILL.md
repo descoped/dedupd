@@ -46,6 +46,7 @@ Test every line before it goes in, and rewrite or delete it when one answer is n
 - Give the number, format or command when there is one (80% of the GPU memory limit, SHA-256, `df`).
 - State the benefit as a technical fact: "One 16 GB model, three apps, 16 GB on disk".
 - A page's heading names what the page holds. A section's heading is a few words and names what is under it.
+- No bold in body text: no bold label at the start of a list item, no bold screen or button names, no bold in tables. Headings are the only bold text. The owner found the pages over-formatted. A list whose items need a label is a table. Button and screen names are written with their capitals, and with quotation marks when they would be misread ("Install and Start").
 - Speak to "you". Contractions are fine. Short sentences, short paragraphs.
 - Use the words of the reader's tools (GGUF, chat template, APFS). Leave out dedupd's internals: placer, content-addressed, adoption, reclaim, finding, revision. Technical does not mean a spec sheet for developers, which was rejected too.
 - On the Guide, name the exact buttons and screens.
@@ -77,5 +78,6 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`.
 3. Look at every page in light and dark at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the address follows the section read.
 4. List every heading and lead (`grep -hE '^(headline|lead|## )' content/pages/*.md`, and `content/home.ts`) and put each through the four questions under "Never write word salad".
-5. No submenu: each page in `out/` has one `<nav>`, the header's (`grep -o '<nav' out/guide/index.html | wc -l` gives 1).
-6. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
+5. No bold: `grep -n '\*\*' content/pages/*.md` finds nothing.
+6. No submenu: each page in `out/` has one `<nav>`, the header's (`grep -o '<nav' out/guide/index.html | wc -l` gives 1).
+7. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
