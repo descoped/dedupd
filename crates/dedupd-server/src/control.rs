@@ -22,7 +22,6 @@ use dedupd_api::source::ModelSource;
 use dedupd_api::url::decode_path;
 use dedupd_core::config::{Config, NamedArchive};
 use dedupd_core::db::NotInLibrary;
-use dedupd_core::hub::HubClient;
 use dedupd_core::profile;
 use dedupd_core::queue::QueueError;
 use dedupd_core::{Home, activity, archive, delete, family, library, maintain, status};
@@ -123,10 +122,12 @@ fn status_answer(server: &Server) -> anyhow::Result<DaemonStatus> {
     let archive_home = server.engine.store.archive();
     let (total, done) = server.queue.totals();
     let governor = server.engine.governor.state();
+    let hub = server.engine.providers.hub();
+    let account = server.engine.providers.account();
     Ok(DaemonStatus {
         version: dedupd_api::VERSION.to_string(),
         home: path_text(server.home.root()),
-        endpoint: server.engine.fetcher.endpoint().to_string(),
+        endpoint: hub.map_or("", |h| h.endpoint()).to_string(),
         archive_path: archive_home.as_ref().map(|a| path_text(a.root())),
         archive_attached: archive_home.as_ref().is_some_and(Home::attached),
         archives: archive_settings(server),
@@ -144,8 +145,8 @@ fn status_answer(server: &Server) -> anyhow::Result<DaemonStatus> {
             listen: server.config.listen().to_string(),
             executable: std::env::current_exe().ok().map(|p| path_text(&p)),
             managed_by: launchd_label(),
-            token: server.engine.hub.has_token(),
-            token_source: HubClient::token_source(),
+            token: account.is_some_and(|a| a.signed_in()),
+            token_source: account.and_then(|a| a.token_source()),
             max_connections: governor.max_connections,
             speed_limit: governor.speed_limit,
             checking: held(&server.check).running,
@@ -367,7 +368,11 @@ fn config_answer(server: &Server) -> anyhow::Result<DaemonSettings> {
     Ok(DaemonSettings {
         path: path_text(&Config::path(&server.home)),
         listen: file.listen().to_string(),
-        hf_endpoint: file.hf_endpoint().to_string(),
+        hf_endpoint: file
+            .hf_endpoint()
+            .or(server.engine.providers.hub().map(|h| h.source().endpoint))
+            .unwrap_or_default()
+            .to_string(),
         archive: file.archive.as_deref().map(path_text),
         archives: archive_settings(server),
         stores: store_settings(server),

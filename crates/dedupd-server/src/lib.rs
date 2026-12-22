@@ -26,6 +26,7 @@ use dedupd_core::config::Config;
 use dedupd_core::engine::Engine;
 use dedupd_core::pull::preflight::{self, Source};
 use dedupd_core::queue::Queue;
+use dedupd_provider::HubApi;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -240,6 +241,13 @@ impl Server {
 }
 
 impl Server {
+    /// The site behind the Hub's API and its Ollama registry. For the routes
+    /// that serve those: `handle` answers them only when there is one.
+    pub(crate) fn hub(&self) -> &dyn HubApi {
+        let hub = self.engine.providers.hub();
+        hub.expect("handle() refuses these routes in a build without a Hub")
+    }
+
     /// Whether what is kept of `repo` may be answered without the Hub's
     /// yes: the Hub's info kept for its `main` says it is neither gated nor
     /// private. A model with no info kept, or info that cannot be read,
@@ -588,12 +596,25 @@ async fn handle(State(server): State<Arc<Server>>, req: Request) -> Response {
     if segments.iter().any(|s| is_dot_segment(s)) {
         return plain(StatusCode::BAD_REQUEST, "a path with . or .. is not served");
     }
+    match segments.as_slice() {
+        ["dedupd", "v1", "hub", rest @ ..] => {
+            return discover::handle(&server, &call, rest).await;
+        }
+        ["dedupd", "v1", rest @ ..] => return control::handle(&server, &call, rest).await,
+        _ => {}
+    }
+    // The rest is the Hub's API and its Ollama registry, which need a site
+    // to pass on to (`Server::hub`).
+    if server.engine.providers.hub().is_none() {
+        return plain(
+            StatusCode::NOT_FOUND,
+            "this dedupd was built without Hugging Face, so it serves no Hub API",
+        );
+    }
     // A name that is not a model's gets nothing of dedupd's: no kept copy,
     // no token.
     let model = dedupd_core::names::is_model_name;
     match segments.as_slice() {
-        ["dedupd", "v1", "hub", rest @ ..] => discover::handle(&server, &call, rest).await,
-        ["dedupd", "v1", rest @ ..] => control::handle(&server, &call, rest).await,
         ["dedupd", "blob", digest] => registry::blob_direct(&server, &call, digest).await,
         ["v2"] => json(StatusCode::OK, &serde_json::json!({})),
         ["v2", rest @ ..] => registry::handle(&server, &call, rest).await,

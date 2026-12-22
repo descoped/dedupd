@@ -43,13 +43,14 @@ pub fn parse_model(sources: &Sources, spec: &str) -> Result<(String, Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hub::SOURCE;
     use dedupd_provider::Source;
+    use dedupd_provider_huggingface::SOURCE;
 
     const THERE: Source = Source {
         id: "there",
         title: "There",
         host: "there.example",
+        endpoint: "https://there.example",
         web_hosts: &["there.example"],
         models_under: "models",
         sorts: &[],

@@ -66,8 +66,8 @@ async fn send(
     identity: bool,
     lend: bool,
 ) -> Result<reqwest::Response, reqwest::Error> {
-    let fetcher = &server.engine.fetcher;
-    let ours = dedupd_core::token::goes_to(fetcher.endpoint(), url);
+    let hub = server.hub();
+    let ours = hub.takes_authorization(url);
     let mut req = http.request(call.method.clone(), url);
     let mut has_auth = false;
     for (name, value) in &call.headers {
@@ -95,7 +95,7 @@ async fn send(
         && reads
         && !has_auth
         && ours
-        && let Some(auth) = fetcher.authorization()
+        && let Some(auth) = hub.authorization()
     {
         req = req.header(header::AUTHORIZATION, auth);
     }
@@ -138,7 +138,7 @@ pub(crate) fn relay_head(
             if let Some(v) = value
                 .to_str()
                 .ok()
-                .and_then(|v| rewrite_link(v, server.engine.fetcher.endpoint(), &call.origin))
+                .and_then(|v| rewrite_link(v, server.hub().endpoint(), &call.origin))
             {
                 out = out.header(HeaderName::from_static("link"), v);
             }
@@ -147,7 +147,7 @@ pub(crate) fn relay_head(
         if n == "location" {
             // A redirect within the endpoint stays with us; one to a CDN is
             // the client's to follow.
-            let endpoint = server.engine.fetcher.endpoint();
+            let endpoint = server.hub().endpoint();
             match value.to_str().ok().and_then(|v| v.strip_prefix(endpoint)) {
                 Some(rest) if rest.starts_with('/') => {
                     out = out.header(header::LOCATION, format!("{}{rest}", call.origin));
@@ -204,11 +204,7 @@ pub(crate) fn is_down(answer: &Result<reqwest::Response, reqwest::Error>) -> boo
 
 /// The address upstream has for what the client asked us.
 pub(crate) fn mirror_url(server: &Server, call: &Call) -> String {
-    format!(
-        "{}{}",
-        server.engine.fetcher.endpoint(),
-        call.path_and_query()
-    )
+    format!("{}{}", server.hub().endpoint(), call.path_and_query())
 }
 
 /// A request about a model that dedupd has no special handling for. A read

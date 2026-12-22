@@ -16,7 +16,6 @@ pub mod favorites;
 pub mod fetch;
 pub mod fit;
 pub mod hash;
-pub mod hub;
 pub mod kind;
 pub mod library;
 pub mod machine;
@@ -36,7 +35,6 @@ pub mod select;
 pub mod sources;
 pub mod status;
 pub mod store;
-pub mod token;
 
 pub use paths::Home;
 

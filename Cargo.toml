@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/dedupd-api", "crates/dedupd-core", "crates/dedupd", "crates/dedupd-server", "crates/dedupd-client", "crates/dedupd-provider", "crates/dedupd-provider-modelscope"]
+members = ["crates/dedupd-api", "crates/dedupd-core", "crates/dedupd", "crates/dedupd-server", "crates/dedupd-client", "crates/dedupd-provider", "crates/dedupd-provider-huggingface", "crates/dedupd-provider-modelscope"]
 
 [workspace.package]
 version = "0.8.2"

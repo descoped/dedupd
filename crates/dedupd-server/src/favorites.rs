@@ -20,17 +20,23 @@ pub(crate) struct State {
 }
 
 fn answer(server: &Server, kept: &Kept) -> Favorites {
-    kept.answer(server.engine.hub.has_token())
+    kept.answer(signed_in(server))
+}
+
+fn signed_in(server: &Server) -> bool {
+    let account = server.engine.providers.account();
+    account.is_some_and(|a| a.signed_in())
 }
 
 /// Read the Hugging Face token again: signing in or out with `hf auth`
 /// takes effect without a restart. A new token's likes are read at once,
 /// asking Hugging Face whose it is.
 pub(crate) fn refresh_token(server: &Arc<Server>) {
-    if !server.engine.hub.token().refresh() {
+    let account = server.engine.providers.account();
+    if !account.is_some_and(|a| a.refresh()) {
         return;
     }
-    let now_has = server.engine.hub.has_token();
+    let now_has = signed_in(server);
     eprintln!(
         "dedupd: the Hugging Face token {}",
         if now_has { "changed" } else { "was removed" }
@@ -95,7 +101,10 @@ async fn read_now(server: &Arc<Server>, by_hand: bool) -> anyhow::Result<Favorit
         let _held = held(&server.favorites.file);
         Kept::load(&server.home).user
     };
-    let read = favorites::read_likes(&server.engine.hub, known, by_hand).await;
+    let read = match server.engine.providers.account() {
+        Some(account) => favorites::read_likes(account, known, by_hand).await,
+        None => None,
+    };
     let kept = read.map(|likes| {
         let _held = held(&server.favorites.file);
         favorites::record_likes(&server.home, likes, epoch())
@@ -112,7 +121,7 @@ async fn read_now(server: &Arc<Server>, by_hand: bool) -> anyhow::Result<Favorit
 
 /// Read the likes in the background when they are due.
 pub(crate) fn sync_if_due(server: &Arc<Server>) {
-    let due = server.engine.hub.has_token() && {
+    let due = signed_in(server) && {
         let _held = held(&server.favorites.file);
         Kept::load(&server.home).likes_due(epoch())
     };

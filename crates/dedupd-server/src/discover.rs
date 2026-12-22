@@ -16,7 +16,6 @@ use dedupd_api::library::ModelMeta;
 use dedupd_api::url::decode_path;
 use dedupd_core::db::provider_of;
 use dedupd_core::fit;
-use dedupd_core::hub::made_from;
 use dedupd_core::kind::Kind;
 use dedupd_core::library;
 use dedupd_core::names::without_host;
@@ -96,7 +95,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
     let asked = search_query(call);
     let size = call.param("limit").and_then(|n| n.parse().ok());
     let size = size.unwrap_or(PAGE).clamp(1, 100);
-    let Some(provider) = server.engine.at(&asked.source) else {
+    let Some(provider) = server.engine.providers.at(&asked.source) else {
         return error(StatusCode::BAD_REQUEST, "that source is not known");
     };
     let source = provider.source();
@@ -157,9 +156,19 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
 /// failure gives none.
 async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<SearchHit> {
     let base = meta.base_model.as_deref().unwrap_or(without_host(repo));
-    let Ok(models) = made_from(&server.engine.hub, base).await else {
+    // The base model's own source is asked: a plain name is Hugging Face's,
+    // also when a model from another source states it.
+    let Some((provider, base)) = server.engine.providers.of(base) else {
         return Vec::new();
     };
+    let Ok(found) = provider.related(base).await else {
+        return Vec::new();
+    };
+    let source = provider.source();
+    let models: Vec<_> = found
+        .into_iter()
+        .map(|m| (source.named(&m.name), m))
+        .collect();
     // Optional on the page: when it cannot be read, the related models
     // are shown without what is here.
     let engine = server.engine.clone();
@@ -173,8 +182,8 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     let busy = downloading(server);
     models
         .iter()
-        .filter(|m| m.name != repo)
-        .map(|m| hit(m.name.clone(), m, &here, &busy, &installed))
+        .filter(|(id, _)| id != repo)
+        .map(|(id, m)| hit(id.clone(), m, &here, &busy, &installed))
         .collect()
 }
 

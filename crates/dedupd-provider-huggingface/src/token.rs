@@ -1,4 +1,4 @@
-//! The Hugging Face token, shared by the Hub client and the fetcher.
+//! The Hugging Face token.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,7 +57,7 @@ impl Token {
 /// port. The token and a caller's `Authorization` go nowhere else. Text that
 /// only begins like the endpoint (`https://huggingface.co.example.net`,
 /// `https://huggingface.co@example.net`) is another host.
-pub fn goes_to(endpoint: &str, url: &str) -> bool {
+pub(crate) fn goes_to(endpoint: &str, url: &str) -> bool {
     let (Ok(ours), Ok(theirs)) = (reqwest::Url::parse(endpoint), reqwest::Url::parse(url)) else {
         return false;
     };
@@ -68,12 +68,12 @@ pub fn goes_to(endpoint: &str, url: &str) -> bool {
 
 /// Where `from_environment` would read the token from: the name
 /// of the variable or the path of the file. `None` when there is none.
-pub fn source() -> Option<String> {
+pub(crate) fn source() -> Option<String> {
     found().map(|(source, _)| source)
 }
 
 /// The token other Hugging Face tools use: `HF_TOKEN`, else the token file.
-pub fn from_environment() -> Option<String> {
+fn from_environment() -> Option<String> {
     found().map(|(_, token)| token)
 }
 

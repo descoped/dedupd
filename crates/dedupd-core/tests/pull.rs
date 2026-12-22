@@ -939,9 +939,12 @@ async fn interrupted_download_resumes_and_bad_content_is_refused() {
     let up = upstream().await;
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&Home::new(dir.path().join("home"))).unwrap();
-    let fetcher = Fetcher::new(up.server.uri(), None).unwrap();
+    let fetcher = Fetcher::new(common::hugging_face(up.server.uri())).unwrap();
     let sha = sha256(&up.weights);
-    let url = fetcher.resolve_url(REPO, COMMIT, "model-Q4_K_M.gguf");
+    let url = format!(
+        "{}/{REPO}/resolve/{COMMIT}/model-Q4_K_M.gguf",
+        up.server.uri()
+    );
 
     fs::write(
         store.tmp_path(&format!("{sha}.part")),
@@ -1009,7 +1012,7 @@ async fn files_only_the_store_has_are_recorded_again_after_the_database_is_remov
     adopt::adopt(
         &e.db,
         &e.store,
-        Some(&e.hub),
+        Some(&e.providers),
         repos,
         &adopt::Options::default(),
         &mut |_| {},

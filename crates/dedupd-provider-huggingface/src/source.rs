@@ -1,13 +1,13 @@
-//! Hugging Face as a source of models: the parts of its API that find and
-//! describe a model, over the client the rest of dedupd shares.
+//! The client as dedupd's interface knows it: the source, the owner's
+//! account, and the site behind the daemon's Hub API.
 
-use super::{HubClient, next_link};
+use crate::{HuggingFace, next_link, token};
 use dedupd_api::hub::{SearchQuery, SearchSort};
 use dedupd_api::url::{decode_query, encode_component, encode_path};
 use dedupd_provider::hub_format::model_meta;
 use dedupd_provider::{
-    Answer, Counted, Described, Found, Page, Provider, ProviderError, RepoFile, Signals, Snapshot,
-    Source, names,
+    Account, Answer, Counted, Described, Found, HubApi, Page, Provider, ProviderError, RepoFile,
+    Signals, Snapshot, Source, names,
 };
 use reqwest::header;
 use serde_json::Value;
@@ -16,6 +16,7 @@ pub const SOURCE: Source = Source {
     id: "huggingface",
     title: "Hugging Face",
     host: "",
+    endpoint: "https://huggingface.co",
     web_hosts: &["huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co"],
     models_under: "",
     sorts: &SearchSort::ALL,
@@ -68,22 +69,6 @@ fn search_query(asked: &SearchQuery, size: usize) -> String {
     query.join("&")
 }
 
-/// Up to 30 repositories made from the model `base`, the most downloaded
-/// first.
-pub async fn made_from(hub: &HubClient, base: &str) -> Result<Vec<Found>, ProviderError> {
-    let mut query = format!(
-        "filter={}&sort=downloads&direction=-1&limit=30",
-        encode_component(&format!("base_model:{base}"))
-    );
-    for field in EXPAND {
-        query.push_str(&format!("&expand[]={field}"));
-    }
-    let path = format!("/api/models?{query}");
-    let answer = hub.api(&path, "related models").await?;
-    let models: Vec<Value> = answer.json().await?;
-    Ok(models.iter().filter_map(found).collect())
-}
-
 /// One model of a search answer. One without a name dedupd can use is left
 /// out.
 fn found(info: &Value) -> Option<Found> {
@@ -107,7 +92,7 @@ fn found(info: &Value) -> Option<Found> {
 }
 
 /// The files the model info lists, as the rest of dedupd knows files.
-/// These entries are not checked as a listing is (`HubClient::snapshot_as`):
+/// These entries are not checked as a listing is (`HuggingFace::listing`):
 /// they only say what Discover shows and which formats a model has, and must
 /// never be given to a placer or become a path.
 fn siblings(info: &Value) -> Vec<RepoFile> {
@@ -133,7 +118,7 @@ fn siblings(info: &Value) -> Vec<RepoFile> {
         .collect()
 }
 
-impl Provider for HubClient {
+impl Provider for HuggingFace {
     fn source(&self) -> &'static Source {
         &SOURCE
     }
@@ -147,7 +132,7 @@ impl Provider for HubClient {
     }
 
     fn snapshot<'a>(&'a self, name: &'a str, revision: &'a str) -> Answer<'a, Snapshot> {
-        Box::pin(self.snapshot_as(name, revision, None))
+        Box::pin(self.listing(name, revision, None))
     }
 
     fn describe<'a>(&'a self, name: &'a str) -> Answer<'a, Described> {
@@ -191,11 +176,15 @@ impl Provider for HubClient {
     }
 
     fn file_url(&self, name: &str, commit: &str, path: &str) -> String {
-        crate::fetch::resolve_url(self.endpoint(), name, commit, path)
+        format!(
+            "{}/{name}/resolve/{commit}/{}",
+            self.endpoint,
+            encode_path(path)
+        )
     }
 
     fn registry_url(&self, name: &str) -> String {
-        format!("{}/v2/{name}", self.endpoint())
+        format!("{}/v2/{name}", self.endpoint)
     }
 
     fn signals<'a>(
@@ -207,12 +196,81 @@ impl Provider for HubClient {
         Box::pin(self.security_signals(name, commit, files))
     }
 
+    fn related<'a>(&'a self, base: &'a str) -> Answer<'a, Vec<Found>> {
+        Box::pin(async move {
+            let mut query = format!(
+                "filter={}&sort=downloads&direction=-1&limit=30",
+                encode_component(&format!("base_model:{base}"))
+            );
+            for field in EXPAND {
+                query.push_str(&format!("&expand[]={field}"));
+            }
+            let path = format!("/api/models?{query}");
+            let answer = self.api(&path, "related models").await?;
+            let models: Vec<Value> = answer.json().await?;
+            Ok(models.iter().filter_map(found).collect())
+        })
+    }
+
+    fn takes_authorization(&self, url: &str) -> bool {
+        token::goes_to(&self.endpoint, url)
+    }
+
+    fn authorization(&self) -> Option<String> {
+        self.token.get().map(|t| format!("Bearer {t}"))
+    }
+
+    fn account(&self) -> Option<&dyn Account> {
+        Some(self)
+    }
+
+    fn hub(&self) -> Option<&dyn HubApi> {
+        Some(self)
+    }
+
     /// 401 is what the Hub answers for a missing model when no token is
     /// sent, so it says gone only then: with a token, 401 is the token's own
     /// trouble (expired, taken back). 403 is a model whose terms were not
     /// accepted.
     fn says_gone(&self, status: u16) -> bool {
         matches!(status, 404 | 410) || (status == 401 && !self.has_token())
+    }
+}
+
+impl Account for HuggingFace {
+    fn signed_in(&self) -> bool {
+        self.has_token()
+    }
+
+    fn token_source(&self) -> Option<String> {
+        token::source()
+    }
+
+    fn refresh(&self) -> bool {
+        self.token.refresh()
+    }
+
+    fn whoami(&self) -> Answer<'_, Option<String>> {
+        Box::pin(self.user())
+    }
+
+    fn likes<'a>(&'a self, user: &'a str) -> Answer<'a, Vec<String>> {
+        Box::pin(self.liked_models(user))
+    }
+}
+
+impl HubApi for HuggingFace {
+    fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    fn snapshot_as<'a>(
+        &'a self,
+        name: &'a str,
+        revision: &'a str,
+        auth: Option<&'a str>,
+    ) -> Answer<'a, Snapshot> {
+        Box::pin(self.listing(name, revision, auth))
     }
 }
 
@@ -223,7 +281,7 @@ mod tests {
     #[test]
     fn a_refusal_is_not_a_model_that_is_gone() {
         let hub = |token: Option<&str>| {
-            HubClient::new("https://example.net", token.map(str::to_string)).unwrap()
+            HuggingFace::new("https://example.net", token.map(str::to_string)).unwrap()
         };
         let (with, without) = (hub(Some("t")), hub(None));
         // Not there, with or without a token.

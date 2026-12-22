@@ -17,9 +17,9 @@ use std::collections::HashSet;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::hub::HubClient;
 use crate::paths::Home;
 use dedupd_api::favorites::{Favorite, FavoriteSource, Favorites, LikesSync};
+use dedupd_provider::Account;
 use dedupd_provider::Sources;
 
 /// How long the likes read are taken as current.
@@ -180,19 +180,23 @@ pub type Likes = Result<(String, Vec<String>)>;
 /// Read the likes of the account the token belongs to. The account is asked
 /// for when `known` is `None`, or with `by_hand`; Hugging Face limits how
 /// often it may be asked. `None` when there is no token.
-pub async fn read_likes(hub: &HubClient, known: Option<String>, by_hand: bool) -> Option<Likes> {
-    if !hub.has_token() {
+pub async fn read_likes(
+    account: &dyn Account,
+    known: Option<String>,
+    by_hand: bool,
+) -> Option<Likes> {
+    if !account.signed_in() {
         return None;
     }
     Some(
         async {
             let user = match known {
                 Some(user) if !by_hand => user,
-                _ => hub.whoami().await?.ok_or_else(|| {
+                _ => account.whoami().await?.ok_or_else(|| {
                     anyhow::anyhow!("the Hugging Face token is not a person's, so it has no likes")
                 })?,
             };
-            let liked = hub.liked_models(&user).await?;
+            let liked = account.likes(&user).await?;
             anyhow::Ok((user, liked))
         }
         .await,
@@ -219,7 +223,7 @@ mod tests {
     use super::*;
 
     fn hub() -> Sources {
-        [&crate::hub::SOURCE].into_iter().collect()
+        [&dedupd_provider_huggingface::SOURCE].into_iter().collect()
     }
 
     fn repos(kept: &Kept) -> Vec<(&str, FavoriteSource)> {

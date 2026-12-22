@@ -24,6 +24,7 @@ pub const SOURCE: Source = Source {
     id: "modelscope",
     title: "ModelScope",
     host: "modelscope.cn",
+    endpoint: "https://modelscope.cn",
     web_hosts: &["modelscope.cn", "www.modelscope.cn"],
     models_under: "models",
     // It has no order by age.
@@ -39,8 +40,6 @@ pub const SOURCE: Source = Source {
         ("www.modelscope.ai", "ModelScope's international site"),
     ],
 };
-
-pub const DEFAULT_ENDPOINT: &str = "https://modelscope.cn";
 
 pub struct ModelScope {
     http: reqwest::Client,
@@ -342,7 +341,7 @@ fn formats_of(files: &[RepoFile]) -> Vec<&'static str> {
 /// without the word in front that says who gave them (`library:`,
 /// `custom_tag:`).
 fn meta(about: &Value, weights: &[&str]) -> ModelMeta {
-    let mut tags: Vec<String> = weights.iter().map(|f| f.to_string()).collect();
+    let mut tags: Vec<String> = weights.iter().map(ToString::to_string).collect();
     for tag in texts(&about["tags"]) {
         let plain = tag
             .strip_prefix("library:")

@@ -16,11 +16,13 @@ mod error;
 pub mod governor;
 pub mod hub_format;
 pub mod names;
+mod providers;
 mod revision;
 mod search;
 mod source;
 
 pub use error::{ProviderError, is_temporary};
+pub use providers::Providers;
 pub use revision::{Described, Expect, RepoFile, Signals, Snapshot, is_commit, ref_name};
 pub use search::{Counted, Found, Page};
 pub use source::{Source, Sources};
@@ -90,9 +92,77 @@ pub trait Provider: Send + Sync {
         Box::pin(async { Ok(Signals::not_asked()) })
     }
 
+    /// Up to 30 models made from the model `base`, the most downloaded
+    /// first. None where the site does not say.
+    fn related<'a>(&'a self, _base: &'a str) -> Answer<'a, Vec<Found>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// Whether `Authorization`, dedupd's own or a client's, may go with a
+    /// request for `url`: only when the address is the site's own, never a
+    /// download server it points at. A site that takes none says no.
+    fn takes_authorization(&self, _url: &str) -> bool {
+        false
+    }
+
+    /// The `Authorization` value dedupd itself sends to this site.
+    fn authorization(&self) -> Option<String> {
+        None
+    }
+
+    /// The owner's account at the site, where dedupd knows of one.
+    fn account(&self) -> Option<&dyn Account> {
+        None
+    }
+
+    /// The same site as the one the daemon's Hub API and Ollama registry
+    /// answer for, where it speaks those protocols itself.
+    fn hub(&self) -> Option<&dyn HubApi> {
+        None
+    }
+
     /// Whether a refusal with this status says the model is gone, and not
     /// only that this caller may not see it.
     fn says_gone(&self, status: u16) -> bool {
         matches!(status, 404 | 410)
     }
+}
+
+/// The owner's account at a site: the token dedupd was given, and the
+/// models the account likes.
+pub trait Account: Send + Sync {
+    /// Whether there is a token.
+    fn signed_in(&self) -> bool;
+
+    /// Where the token is read from: the name of a variable or the path of a
+    /// file. `None` when there is none.
+    fn token_source(&self) -> Option<String>;
+
+    /// Read the token again. Returns whether it changed.
+    fn refresh(&self) -> bool;
+
+    /// The account's name. `None` when there is no token, or when it is not
+    /// a person's. A site limits how often this may be asked; the caller
+    /// keeps the answer.
+    fn whoami(&self) -> Answer<'_, Option<String>>;
+
+    /// The models `user` likes, by their names at the site.
+    fn likes<'a>(&'a self, user: &'a str) -> Answer<'a, Vec<String>>;
+}
+
+/// A site that speaks the Hugging Face Hub's API and has an Ollama registry.
+/// The daemon serves both protocols to clients and passes on to this site
+/// what it does not answer itself.
+pub trait HubApi: Provider {
+    /// Where the site is asked, without a slash at the end.
+    fn endpoint(&self) -> &str;
+
+    /// `Provider::snapshot`, asked with the client's own `Authorization`
+    /// value when it has one, so the site decides what that client may see.
+    fn snapshot_as<'a>(
+        &'a self,
+        name: &'a str,
+        revision: &'a str,
+        auth: Option<&'a str>,
+    ) -> Answer<'a, Snapshot>;
 }

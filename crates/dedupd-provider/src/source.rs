@@ -11,6 +11,8 @@ pub struct Source {
     /// What stands in front of `org/name` in the name of a model from here.
     /// Empty for Hugging Face, whose models are named by `org/name` alone.
     pub host: &'static str,
+    /// The address its API is asked at, unless the settings give another.
+    pub endpoint: &'static str,
     /// The hosts whose addresses are pages of this site, the first one the
     /// site's own.
     pub web_hosts: &'static [&'static str],
@@ -128,6 +130,7 @@ mod tests {
         id: "here",
         title: "Here",
         host: "",
+        endpoint: "https://here.example",
         web_hosts: &["here.example", "h.example"],
         models_under: "",
         sorts: &SearchSort::ALL,
@@ -138,6 +141,7 @@ mod tests {
         id: "there",
         title: "There",
         host: "there.example",
+        endpoint: "https://there.example",
         web_hosts: &["there.example", "www.there.example"],
         models_under: "models",
         sorts: &[SearchSort::Trending],

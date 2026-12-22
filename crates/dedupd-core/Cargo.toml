@@ -27,6 +27,7 @@ toml_edit = "0.25.19"
 walkdir = "3.0.0"
 
 [dev-dependencies]
+dedupd-provider-huggingface = { path = "../dedupd-provider-huggingface" }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "test-util"] }
 walkdir = "3.0.0"

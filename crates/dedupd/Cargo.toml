@@ -20,6 +20,7 @@ dedupd-client = { version = "0.8.0", path = "../dedupd-client" }
 dedupd-api = { version = "0.8.0", path = "../dedupd-api" }
 dedupd-core = { version = "0.8.0", path = "../dedupd-core" }
 dedupd-provider = { version = "0.8.0", path = "../dedupd-provider" }
+dedupd-provider-huggingface = { version = "0.8.0", path = "../dedupd-provider-huggingface" }
 dedupd-provider-modelscope = { version = "0.8.0", path = "../dedupd-provider-modelscope", optional = true }
 dedupd-server = { version = "0.8.0", path = "../dedupd-server" }
 serde_json = "1.0.154"

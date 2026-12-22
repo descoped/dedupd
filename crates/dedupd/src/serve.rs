@@ -90,7 +90,7 @@ pub async fn cmd_serve(o: &Opened, listen: Option<String>) -> Result<()> {
     eprintln!(
         "dedupd listening on http://{addr} (store {}, upstream {})",
         o.home.store_dir().display(),
-        o.engine.fetcher.endpoint()
+        o.engine.providers.hub().map_or("none", |h| h.endpoint())
     );
     if o.config.set_env() {
         // Apps started from the Dock or Finder take their environment
