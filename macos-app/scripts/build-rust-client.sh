@@ -54,17 +54,12 @@ install_if_changed() {
 # The library first, without the generator: the app links this one. The build
 # also leaves the dynamic library the generator reads the interface from;
 # running the generator alone does not.
-# DEDUPD_SOURCES can leave a model source out (sources.sh); the bindings are
-# the same whichever there are.
-sources=$(sh "$app/scripts/sources.sh" cargo)
-# shellcheck disable=SC2086 # separate arguments, or none
-cargo build --quiet --release -p dedupd-client $sources
+cargo build --quiet --release -p dedupd-client
 install_if_changed "$target/release/libdedupd_client.a" "$out/libdedupd_client.a"
 
 # The generator is a feature of the client crate, so that its dependencies
 # stay out of the library built above.
-# shellcheck disable=SC2086
-cargo run --quiet --release -p dedupd-client $sources --features bindgen --bin uniffi-bindgen -- \
+cargo run --quiet --release -p dedupd-client --features bindgen --bin uniffi-bindgen -- \
   generate --library "$target/release/libdedupd_client.dylib" --language swift --out-dir "$tmp"
 
 for crate in dedupd_api dedupd_client; do

@@ -19,7 +19,7 @@ extension FixtureData {
     /// The family of one of the canned repositories.
     static func family(_ repo: String, base: String? = nil) -> Family {
         let format = repo.hasSuffix("GGUF") ? "gguf" : "mlx"
-        return familyOf(repo: repo, meta: meta(repo, formats: [format], parameters: 0, base: base))
+        return familyOf(name: FixtureData.sources.name(repo), meta: meta(repo, formats: [format], parameters: 0, base: base))
     }
 
     /// One edition the canned library holds. An archived repository is one

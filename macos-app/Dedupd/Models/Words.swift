@@ -5,15 +5,16 @@ import Foundation
 // they make from them. Plain functions of the answers, so the views only
 // lay them out and a test can call each one.
 
-/// The two halves of `org/name`.
+/// The parts of a model's name.
 enum RepoName {
     /// The part after the organisation: what people call the model.
     static func name(_ repo: String) -> String {
         repo.split(separator: "/").last.map(String.init) ?? repo
     }
 
+    /// The part before it: who published it, whichever source it is from.
     static func organisation(_ repo: String) -> String {
-        ModelSource.name(repo).split(separator: "/").first.map(String.init) ?? ""
+        repo.split(separator: "/").dropLast().last.map(String.init) ?? ""
     }
 }
 
@@ -56,9 +57,8 @@ extension Placement {
 
 extension UpstreamCheck {
     /// The answer to "Check Hugging Face", or the model's other source, in a
-    /// sentence.
-    func words(for repo: String) -> String {
-        let source = ModelSource(repo: repo).title
+    /// sentence. `source` is what the source is called.
+    func words(from source: String) -> String {
         if upstream == .gone {
             return "\(source) no longer has this model. Your stored copy still works."
         }

@@ -161,6 +161,7 @@ struct MenuPanel: View {
 /// Hugging Face goes nowhere.
 private struct MenuFindField: View {
     @Environment(DiscoverStore.self) private var discover
+    @Environment(DaemonStore.self) private var daemon
     /// Bring the main window to the front on Discover.
     let showDiscover: () -> Void
 
@@ -202,7 +203,7 @@ private struct MenuFindField: View {
         guard !isEmpty else {
             return
         }
-        switch ModelSpec.typed(text) {
+        switch ModelSpec(sources: daemon.sources).typed(text) {
         case let .model(repo):
             discover.show(repo)
         case let .words(words):

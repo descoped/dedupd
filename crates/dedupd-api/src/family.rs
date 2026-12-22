@@ -204,12 +204,12 @@ fn family(organisation: &str, name: &str) -> Family {
     }
 }
 
-/// The family of a repository, from its name and what the provider says of
-/// it. One that no other belongs to is a family of its own.
-pub fn of(repo: &str, meta: &ModelMeta) -> Family {
-    // The same publisher's model, whichever source it is from.
-    let repo = crate::source::of(repo).1;
-    let (organisation, name) = repo.split_once('/').unwrap_or(("", repo));
+/// The family of a repository, from its name at its source (`org/name`, so
+/// a publisher's model is the same one whichever source it is from) and what
+/// the provider says of it. One that no other belongs to is a family of its
+/// own.
+pub fn of(name: &str, meta: &ModelMeta) -> Family {
+    let (organisation, name) = name.split_once('/').unwrap_or(("", name));
     let own = plain(name);
     let made_by = |relation: &str| {
         let prefix = format!("base_model:{relation}:");
@@ -291,8 +291,8 @@ pub fn overlap(editions: &[Edition]) -> Option<Overlap> {
 
 /// The family rule, for the app's canned daemon.
 #[cfg_attr(feature = "ffi", uniffi::export)]
-pub fn family_of(repo: String, meta: ModelMeta) -> Family {
-    of(&repo, &meta)
+pub fn family_of(name: String, meta: ModelMeta) -> Family {
+    of(&name, &meta)
 }
 
 /// The overlap rule, for the app's canned daemon.

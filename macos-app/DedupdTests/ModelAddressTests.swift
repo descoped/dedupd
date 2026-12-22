@@ -6,6 +6,8 @@ import Testing
 /// A model's name or address is read out of text a person pasted. The text
 /// is not trusted: only a checked `org/name` ever comes out of it.
 struct ModelAddressTests {
+    private let spec = ModelSpec(sources: realSources)
+
     @Test(
         "A repository's name or its address on Hugging Face names the repository",
         arguments: [
@@ -24,13 +26,13 @@ struct ModelAddressTests {
         ]
     )
     func repositoryNames(text: String, repo: String) {
-        #expect(ModelSpec.address(in: text) == .repository(repo))
-        #expect(ModelSpec.repository(in: text) == repo)
+        #expect(spec.address(in: text) == .repository(repo))
+        #expect(spec.repository(in: text) == repo)
     }
 
     @Test("Words are not a repository", arguments: ["qwen", "qwen gguf", "org/repo:Q4_K_M", "a/b c", "", "org", "org/repo/extra"])
     func words(text: String) {
-        #expect(ModelSpec.address(in: text) == nil)
+        #expect(spec.address(in: text) == nil)
     }
 
     @Test(
@@ -87,16 +89,16 @@ struct ModelAddressTests {
         ]
     )
     func misleading(text: String) {
-        #expect(ModelSpec.address(in: text) == nil)
-        #expect(ModelSpec.repository(in: text) == nil)
+        #expect(spec.address(in: text) == nil)
+        #expect(spec.repository(in: text) == nil)
     }
 
     @Test("A name is at most 96 characters, and a text is not read at all past 512")
     func lengths() {
         let name = String(repeating: "a", count: 96)
-        #expect(ModelSpec.repository(in: "org/\(name)") == "org/\(name)")
-        #expect(ModelSpec.repository(in: "org/\(name)a") == nil)
-        #expect(ModelSpec.address(in: "https://huggingface.co/org/repo?" + String(repeating: "x", count: 600)) == nil)
+        #expect(spec.repository(in: "org/\(name)") == "org/\(name)")
+        #expect(spec.repository(in: "org/\(name)a") == nil)
+        #expect(spec.address(in: "https://huggingface.co/org/repo?" + String(repeating: "x", count: 600)) == nil)
     }
 
     @Test(
@@ -107,8 +109,20 @@ struct ModelAddressTests {
         ]
     )
     func laterSources(text: String) {
-        #expect(ModelSpec.address(in: text) == .unsupported("ModelScope's international site"))
-        #expect(ModelSpec.repository(in: text) == nil)
+        #expect(spec.address(in: text) == .unsupported("ModelScope's international site"))
+        #expect(spec.repository(in: text) == nil)
+    }
+
+    @Test("Before a daemon has named its sources, a name is still read and an address is refused")
+    func noSources() {
+        let spec = ModelSpec(sources: ModelSources())
+        #expect(spec.typed("org/repo") == .model("org/repo"))
+        #expect(spec.typed("qwen gguf") == .words("qwen gguf"))
+        guard case let .refused(why) = spec.typed("https://huggingface.co/org/repo") else {
+            Issue.record("an address was read without a list to compare it with")
+            return
+        }
+        #expect(why.hasPrefix("The daemon has not said"))
     }
 
     @Test("A model on ModelScope keeps its source in its name")
@@ -118,35 +132,35 @@ struct ModelAddressTests {
             "https://modelscope.cn/models/org/repo", "https://www.modelscope.cn/models/org/repo/summary",
             "modelscope.cn/models/org/repo?tab=files", name,
         ] {
-            #expect(ModelSpec.address(in: text) == .repository(name), "\(text)")
+            #expect(spec.address(in: text) == .repository(name), "\(text)")
         }
-        #expect(ModelSpec.typed(name + ":Q4_K_M") == .model(name))
+        #expect(spec.typed(name + ":Q4_K_M") == .model(name))
         for text in ["modelscope.cn/models", "modelscope.cn/org", "https://modelscope.cn/org/repo", "modelscope.cn/a/b/c"] {
-            #expect(ModelSpec.address(in: text) == nil, "\(text)")
+            #expect(spec.address(in: text) == nil, "\(text)")
         }
     }
 
     @Test("A search field's text is a model, words, or nothing to use")
     func typed() {
-        #expect(ModelSpec.typed("") == .words(""))
-        #expect(ModelSpec.typed("  qwen 3.5 gguf ") == .words("qwen 3.5 gguf"))
-        #expect(ModelSpec.typed("org/repo") == .model("org/repo"))
-        #expect(ModelSpec.typed("org/repo:Q4_K_M") == .model("org/repo"))
-        #expect(ModelSpec.typed("org/repo@refs/pr/1") == .model("org/repo"))
+        #expect(spec.typed("") == .words(""))
+        #expect(spec.typed("  qwen 3.5 gguf ") == .words("qwen 3.5 gguf"))
+        #expect(spec.typed("org/repo") == .model("org/repo"))
+        #expect(spec.typed("org/repo:Q4_K_M") == .model("org/repo"))
+        #expect(spec.typed("org/repo@refs/pr/1") == .model("org/repo"))
         // The name's own rule, also in front of a quantization.
-        #expect(ModelSpec.typed("_org/repo") == .model("_org/repo"))
-        #expect(ModelSpec.typed("_org/repo:Q4_K_M") == .model("_org/repo"))
-        #expect(ModelSpec.typed("www.hf.co/org/repo") == .model("org/repo"))
-        if case .refused = ModelSpec.typed("www.hf.co/org") {} else {
+        #expect(spec.typed("_org/repo") == .model("_org/repo"))
+        #expect(spec.typed("_org/repo:Q4_K_M") == .model("_org/repo"))
+        #expect(spec.typed("www.hf.co/org/repo") == .model("org/repo"))
+        if case .refused = spec.typed("www.hf.co/org") {} else {
             Issue.record("half an address was taken for a model")
         }
         // Few characters as a person sees them, and megabytes underneath.
         let marks = String(repeating: "a" + String(repeating: "\u{0301}", count: 50), count: 100)
         #expect(marks.count == 100)
-        if case .refused = ModelSpec.typed(marks) {} else {
+        if case .refused = spec.typed(marks) {} else {
             Issue.record("text of \(marks.utf8.count) bytes was searched for")
         }
-        #expect(ModelSpec.typed(" https://hf.co/org/repo?download=true ") == .model("org/repo"))
+        #expect(spec.typed(" https://hf.co/org/repo?download=true ") == .model("org/repo"))
     }
 
     @Test(
@@ -167,8 +181,8 @@ struct ModelAddressTests {
         ]
     )
     func refused(text: String) {
-        guard case .refused = ModelSpec.typed(text) else {
-            Issue.record("\(text.debugDescription) was not refused: \(ModelSpec.typed(text))")
+        guard case .refused = spec.typed(text) else {
+            Issue.record("\(text.debugDescription) was not refused: \(spec.typed(text))")
             return
         }
     }
@@ -176,8 +190,8 @@ struct ModelAddressTests {
     @Test("Words are searched for up to 200 characters")
     func longWords() {
         let words = String(repeating: "a", count: 200)
-        #expect(ModelSpec.typed(words) == .words(words))
-        guard case .refused = ModelSpec.typed(words + "a") else {
+        #expect(spec.typed(words) == .words(words))
+        guard case .refused = spec.typed(words + "a") else {
             Issue.record("201 characters were not refused")
             return
         }

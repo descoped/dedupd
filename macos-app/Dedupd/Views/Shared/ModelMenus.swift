@@ -8,13 +8,14 @@ import SwiftUI
 /// Copy a model's name, and its page at its source.
 struct NameItems: View {
     let repo: String
+    let sources: ModelSources
 
     var body: some View {
         Button("Copy Name") {
             Pasteboard.copy(repo)
         }
-        if let page = ModelSource.page(repo) {
-            Link("Show on \(ModelSource(repo: repo).title)", destination: page)
+        if let page = sources.page(repo) {
+            Link("Show on \(sources.title(of: repo))", destination: page)
         }
     }
 }
@@ -83,7 +84,7 @@ struct LibraryModelMenu: View {
             }
             .disabled(daemon.moving?.running == true || !ArchiveWords.canMove(daemon.status))
         }
-        Button("Check \(ModelSource(repo: model.repo).title)") {
+        Button("Check \(daemon.sources.title(of: model.repo))") {
             onModel {
                 showDetails()
                 await library.checkUpstream()
@@ -95,7 +96,7 @@ struct LibraryModelMenu: View {
             navigation.pane = .discover
             discover.open(model.repo)
         }
-        NameItems(repo: model.repo)
+        NameItems(repo: model.repo, sources: daemon.sources)
         Divider()
         Button("Delete…", role: .destructive) {
             Task { await library.planDelete(model.repo) }
@@ -145,7 +146,7 @@ struct HubModelMenu: View {
         }
         Divider()
         FavoriteItem(repo: repo, favorites: favorites)
-        NameItems(repo: repo)
+        NameItems(repo: repo, sources: daemon.sources)
         if isKept {
             Divider()
             Button("Delete…", role: .destructive) {
@@ -188,6 +189,6 @@ struct DownloadMenu: View {
             navigation.pane = .discover
             discover.open(job.repo)
         }
-        NameItems(repo: job.repo)
+        NameItems(repo: job.repo, sources: daemon.sources)
     }
 }

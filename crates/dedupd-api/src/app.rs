@@ -97,6 +97,9 @@ pub struct AppList {
     /// it could not be read.
     #[serde(default)]
     pub machine: Option<Machine>,
+    /// The sites this daemon downloads models from, Hugging Face first.
+    #[serde(default)]
+    pub sources: Vec<crate::source::ModelSource>,
 }
 
 /// A name that is not one of the apps.

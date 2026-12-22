@@ -7,9 +7,9 @@ import Observation
 extension SearchSort: @retroactive Identifiable {
     public var id: Self { self }
 
-    func title(at source: ModelSource) -> String {
+    func title(at source: ModelSource?) -> String {
         switch self {
-        case .trending: source.ownOrder
+        case .trending: source?.ownOrder ?? "Default order"
         case .downloads: "Most downloaded"
         case .likes: "Most liked"
         case .modified: "Recently updated"
@@ -31,18 +31,25 @@ final class DiscoverStore {
     ]
 
     var text = ""
-    /// Where to search. An order the new source does not have is given up.
-    var source = ModelSource.huggingFace {
+    /// The id of the source chosen; empty for the daemon's first. An order
+    /// the new source does not have is given up.
+    var sourceID = "" {
         didSet {
-            if !source.sorts.contains(sort) {
+            if let source, !source.sorts.contains(sort) {
                 sort = .trending
             }
-            if source != oldValue {
+            if sourceID != oldValue {
                 // The next page was one of the other source's.
                 next = nil
             }
         }
     }
+    /// Where to search; nil until a daemon has said what there is.
+    var source: ModelSource? {
+        daemon.sources.all.first { $0.id == sourceID } ?? daemon.sources.all.first
+    }
+    /// What the source is called, for a sentence.
+    var sourceTitle: String { source?.title ?? "the source" }
     var format = ""
     var task = ""
     var sort = SearchSort.trending
@@ -124,7 +131,7 @@ final class DiscoverStore {
 
     private var query: SearchQuery {
         SearchQuery(
-            source: source.id,
+            source: source?.id ?? "",
             text: words,
             format: format,
             task: task,
@@ -139,7 +146,7 @@ final class DiscoverStore {
     /// its address on huggingface.co, opens that model directly. Text that
     /// looks like an address and is not one is not sent anywhere.
     func search() async {
-        switch ModelSpec.typed(text) {
+        switch ModelSpec(sources: daemon.sources).typed(text) {
         case let .model(repo):
             show(repo)
             return

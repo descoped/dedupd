@@ -2380,8 +2380,17 @@ async fn control_api_answers_match_the_recorded_ones() {
             std::fs::write(&file, &now).unwrap();
             continue;
         }
-        let recorded = std::fs::read_to_string(&file)
+        let mut recorded = std::fs::read_to_string(&file)
             .unwrap_or_else(|_| panic!("{} is missing; record it", file.display()));
+        if name == "apps.json" {
+            // Recorded with every source; a build may have fewer.
+            let mut all: Value = serde_json::from_str(&recorded).unwrap();
+            all["sources"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|s| dedupd_api::source::from_id(s["id"].as_str().unwrap()).is_some());
+            recorded = normalise(&all);
+        }
         assert_eq!(
             recorded, now,
             "{name} changed; re-record with DEDUPD_UPDATE_FIXTURES=1 and check the app still reads it"

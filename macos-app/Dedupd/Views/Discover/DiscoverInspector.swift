@@ -5,6 +5,7 @@ import SwiftUI
 /// the ways to download it.
 struct DiscoverInspector: View {
     @Environment(DiscoverStore.self) private var discover
+    @Environment(DaemonStore.self) private var daemon
     @State private var tab = InspectorTab.overview
 
     var body: some View {
@@ -16,7 +17,7 @@ struct DiscoverInspector: View {
                 description: Text("Select a model to see its variants, files and description, and to download it.")
             )
         case .idle, .loading:
-            ProgressView("Asking \(ModelSource(repo: discover.selection ?? "").title)…")
+            ProgressView("Asking \(daemon.sources.title(of: discover.selection ?? ""))…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case let .failed(message):
             ContentUnavailableView {
@@ -96,11 +97,13 @@ private func memory(of model: HubModel) -> String? {
 private struct HubLocalState: View {
     let model: HubModel
 
+    @Environment(DaemonStore.self) private var daemon
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if model.fromArchive {
                 Label(
-                    "\(ModelSource(repo: model.id).title) did not answer. This is the description dedupd kept of the model.",
+                    "\(daemon.sources.title(of: model.id)) did not answer. This is the description dedupd kept of the model.",
                     systemImage: "archivebox"
                 )
                     .foregroundStyle(.orange)

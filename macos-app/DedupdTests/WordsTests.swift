@@ -79,15 +79,16 @@ struct WordsTests {
         #expect(RepoName.name("org/Repo-GGUF") == "Repo-GGUF")
         #expect(RepoName.organisation("org/Repo-GGUF") == "org")
         #expect(RepoName.name("alone") == "alone")
-        #expect(ModelSource.page("org/Repo-GGUF")?.absoluteString == "https://huggingface.co/org/Repo-GGUF")
-        #expect(ModelSource.page("a/../../settings") == nil)
-        #expect(ModelSource.page("settings") == nil)
+        #expect(realSources.page("org/Repo-GGUF")?.absoluteString == "https://huggingface.co/org/Repo-GGUF")
+        #expect(realSources.page("a/../../settings") == nil)
+        #expect(realSources.page("settings") == nil)
         let there = "modelscope.cn/org/Repo-GGUF"
-        #expect(ModelSource.page(there)?.absoluteString == "https://modelscope.cn/models/org/Repo-GGUF")
+        #expect(realSources.page(there)?.absoluteString == "https://modelscope.cn/models/org/Repo-GGUF")
         #expect(RepoName.name(there) == "Repo-GGUF" && RepoName.organisation(there) == "org")
-        #expect(ModelSource(repo: there).title == "ModelScope" && ModelSource(repo: "org/r") == .huggingFace)
-        #expect(ModelSource.each("or", \.title) == "Hugging Face or ModelScope")
-        #expect(ModelSource.huggingFace.host.isEmpty)
+        #expect(realSources.title(of: there) == "ModelScope" && realSources.title(of: "org/r") == "Hugging Face")
+        #expect(realSources.each("or", \.title) == "Hugging Face or ModelScope")
+        #expect(realSources.all.first?.host.isEmpty == true)
+        #expect(ModelSources().page("org/r") == nil && ModelSources().title(of: "org/r") == "the source")
     }
 
     @Test("What a deactivation removes, a folder's note and the token line")
@@ -106,9 +107,9 @@ struct WordsTests {
             version: "0.2.0", log: "g"
         ).words == "The daemon is running, but its agent file is gone")
         let gone = UpstreamCheck(upstream: .gone, commit: nil, latest: nil, changed: false)
-        #expect(gone.words(for: "org/r").hasPrefix("Hugging Face no longer"))
-        #expect(gone.words(for: "modelscope.cn/org/r").hasPrefix("ModelScope no longer"))
-        #expect(UpstreamCheck(upstream: .ok, commit: "a", latest: "0123456789abcdef", changed: true).words(for: "org/r")
+        #expect(gone.words(from: "Hugging Face").hasPrefix("Hugging Face no longer"))
+        #expect(gone.words(from: "ModelScope").hasPrefix("ModelScope no longer"))
+        #expect(UpstreamCheck(upstream: .ok, commit: "a", latest: "0123456789abcdef", changed: true).words(from: "Hugging Face")
             == "Hugging Face has a newer revision, 0123456789ab. Download it from Discover.")
     }
 

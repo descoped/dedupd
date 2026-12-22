@@ -37,7 +37,8 @@ pub struct SearchPage {
 /// The orders a search can be listed in. The app, the client and the daemon
 /// share this one list, so none of them can ask for an order the others do
 /// not know.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
 pub enum SearchSort {
     #[default]

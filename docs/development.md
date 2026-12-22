@@ -159,7 +159,8 @@ Signing with another team's certificate has not been tested.
 The command alone is built with `cargo build --release -p dedupd --no-default-features`. Each optional source is a
 cargo feature of the same name; `DEDUPD_SOURCES` selects them for the app's build scripts
 (`macos-app/scripts/sources.sh`). To add a source, add its entry to `crates/dedupd-api/src/source.rs`, its client to
-`crates/dedupd-core/src/provider/` and its feature to the five crates.
+`crates/dedupd-core/src/provider/` and its feature to the crates `dedupd-api`, `dedupd-core`, `dedupd-server` and
+`dedupd`. The app needs no change: the daemon gives it the list of sources with the list of apps (`GET apps`).
 
 ## Continuous integration
 

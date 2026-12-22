@@ -17,7 +17,7 @@ extension FixtureDaemonClient {
         try await answering(address)
         // Only the name is checked here; the rest of a spec is the real
         // daemon's rule, which is not written a second time.
-        guard let repo = ModelSpec.repository(ofSpec: request.model) else {
+        guard let repo = ModelSpec(sources: FixtureData.sources).repository(ofSpec: request.model) else {
             throw ClientError.Failed(
                 message: "\(request.model) is not a model name; use org/repo, org/repo:Q4_K_M or org/repo@revision"
             )

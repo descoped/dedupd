@@ -20,7 +20,7 @@ extension FixtureData {
         )
         return SearchHit(
             id: repo,
-            family: familyOf(repo: repo, meta: meta),
+            family: familyOf(name: sources.name(repo), meta: meta),
             meta: meta,
             archived: local != nil,
             apps: local?.appNames ?? [],
@@ -56,8 +56,24 @@ extension FixtureData {
         ),
     ]
 
+    /// The canned daemon's sources: Hugging Face as the real one gives it,
+    /// and a made-up second one.
+    static let sources = ModelSources(all: [
+        ModelSource(
+            id: "huggingface", title: "Hugging Face", host: "",
+            webHosts: ["huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co"], modelsUnder: "",
+            sorts: [.trending, .downloads, .likes, .modified, .created], ownOrder: "Trending", unsupported: []
+        ),
+        ModelSource(
+            id: "example", title: "Example Hub", host: "models.example",
+            webHosts: ["models.example", "www.models.example"], modelsUnder: "models",
+            sorts: [.trending, .downloads, .likes, .modified], ownOrder: "Default order",
+            unsupported: [UnsupportedSite(host: "old.models.example", title: "Example Hub's old site")]
+        ),
+    ])
+
     /// What the canned sources other than Hugging Face have: one model each.
-    static let otherHits: [SearchHit] = ModelSource.all.filter { !$0.host.isEmpty }.map { source in
+    static let otherHits: [SearchHit] = sources.all.filter { !$0.host.isEmpty }.map { source in
         hit(
             source.named("unsloth/Qwen3.8-9B-Instruct-GGUF"), formats: ["gguf"], parameters: 9_100_000_000,
             downloads: 365_000, likes: 237, base: "Qwen/Qwen3.8-9B-Instruct"
@@ -99,7 +115,7 @@ extension FixtureData {
     /// The repositories made from the same base model: the other editions of
     /// this one, and a training of it that is a model of its own.
     private static func related(to repo: String, meta: ModelMeta) -> [SearchHit] {
-        let family = familyOf(repo: repo, meta: meta)
+        let family = familyOf(name: sources.name(repo), meta: meta)
         let editions = (hits + moreHits).filter { $0.id != repo && $0.family.key == family.key }
         let tuned = hit(
             "example-lab/\(family.name)-Coder-GGUF", formats: ["gguf"], parameters: meta.parameters ?? 134_515_008,
@@ -182,7 +198,7 @@ extension FixtureData {
         detailed.usedStorage = files.map(\.size).reduce(0, +)
         return HubModel(
             id: repo,
-            family: familyOf(repo: repo, meta: detailed),
+            family: familyOf(name: sources.name(repo), meta: detailed),
             commit: local?.commit ?? revision(of: repo),
             fromArchive: false,
             meta: detailed,

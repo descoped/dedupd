@@ -234,26 +234,29 @@ struct DiscoverStoreTests {
         #expect(discover.next == nil)
     }
 
-    @Test("ModelScope is searched on request, in an order it has")
-    func modelScope() async throws {
-        let there = try #require(ModelSource.all.first { $0.id == "modelscope" })
-        let discover = DiscoverStore(daemon: await startedDaemon())
+    @Test("Another source is searched on request, in an order it has")
+    func otherSource() async throws {
+        let there = try #require(FixtureData.sources.all.last)
+        let daemon = await startedDaemon()
+        #expect(daemon.sources == FixtureData.sources)
+        let discover = DiscoverStore(daemon: daemon)
+        #expect(discover.source?.title == "Hugging Face")
         await discover.search()
         discover.sort = .created
-        discover.source = there
+        discover.sourceID = there.id
         #expect(discover.next == nil, "the next page was Hugging Face's")
         #expect(discover.sort == .trending, "it does not list by age")
         #expect(!there.sorts.contains(.created))
         #expect(SearchSort.trending.title(at: there) == "Default order")
         await discover.search()
-        let model = "modelscope.cn/unsloth/Qwen3.8-9B-Instruct-GGUF"
+        let model = "models.example/unsloth/Qwen3.8-9B-Instruct-GGUF"
         #expect(discover.hits.map(\.id) == [model])
         discover.selection = model
         await discover.loadDetail()
         #expect(discover.detail.value?.id == model)
 
         discover.sort = .likes
-        discover.source = .huggingFace
+        discover.sourceID = "huggingface"
         #expect(discover.sort == .likes, "an order both have is kept")
     }
 
@@ -303,19 +306,27 @@ struct DiscoverStoreTests {
     @Test(
         "An address that is not a model's on Hugging Face is not sent to the daemon",
         arguments: [
-            ("https://modelscope.ai/models/Qwen/Qwen3.8-27B", "ModelScope's international site is not supported."),
+            ("https://old.models.example/models/Qwen/Qwen3.8-27B", "Example Hub's old site is not supported."),
             ("https://evil.example/org/repo", "That is not a model's name"),
             ("https://huggingface.co@evil.example/org/repo", "That is not a model's name"),
         ]
     )
-    func refused(text: String, says: String) async {
-        // A daemon that is away: a question to it would come back as a failure.
-        let discover = DiscoverStore(daemon: await startedDaemon(.notRunning))
+    func refused(text: String, says: String) async throws {
+        let daemon = await startedDaemon()
+        let client = try #require(daemon.client as? FixtureDaemonClient)
+        let discover = DiscoverStore(daemon: daemon)
         discover.open("org/earlier")
         discover.text = text
-        await discover.search()
+        // A question to the daemon would wait here, and be counted.
+        let call = "search(_:at:)"
+        await client.hold(call)
+        let search = Task { await discover.search() }
+        #expect(await eventually { await discover.notice != nil })
+        #expect(await client.waiting(call) == 0, "the daemon was not asked")
+        await client.releaseAll(call)
+        await search.value
         #expect(discover.notice?.hasPrefix(says) == true)
-        #expect(discover.failure == nil, "the daemon was not asked")
+        #expect(discover.failure == nil)
         #expect(discover.selection == nil)
         #expect(discover.hits.isEmpty)
 

@@ -44,13 +44,16 @@ enum TypedText: Equatable, Sendable {
 /// used: not its host (it is compared with a fixed list and then dropped),
 /// not the rest of its path, not its query. A text that is anything but a
 /// plain name or a plain address on a known host is not an address at all.
-enum ModelSpec {
+struct ModelSpec {
+    /// The sources whose names and addresses are read.
+    let sources: ModelSources
+
     /// The repository in a model as the command line writes it:
     /// `org/repo`, `org/repo:Q4_K_M` or `org/repo@revision`. Only the name
     /// is read and checked; what follows it is the daemon's to judge, by
     /// its own rule (`names::parse_model`), which is not written again
     /// here.
-    static func repository(ofSpec text: String) -> String? {
+    func repository(ofSpec text: String) -> String? {
         let name = text.prefix { $0 != ":" && $0 != "@" }
         // What follows the name is not used, but text with anything in it
         // that a quantization or a revision is never written with is not a
@@ -63,15 +66,16 @@ enum ModelSpec {
         return plain && isRepository(String(name)) ? String(name) : nil
     }
 
-    /// The hosts whose addresses name a repository, with their source.
-    private static let hosts = Dictionary(
-        ModelSource.all.flatMap { source in source.webHosts.map { ($0, source) } }
-    ) { first, _ in first }
-    /// Hosts near a source that dedupd does not download from, with their
-    /// names.
-    private static let unsupportedHosts = Dictionary(
-        ModelSource.all.flatMap(\.unsupported).map { ($0.host, $0.title) }
-    ) { first, _ in first }
+    /// The source whose pages are on a host.
+    private func source(at host: String) -> ModelSource? {
+        sources.all.first { $0.webHosts.contains(host) }
+    }
+
+    /// The name of a site near a source that dedupd does not download from.
+    private func unsupported(at host: String) -> String? {
+        sources.all.lazy.flatMap(\.unsupported).first { $0.host == host }?.title
+    }
+
     /// What an address on huggingface.co can start with that is not an
     /// organisation: its other kinds of repository and its own pages.
     private static let notOrganisations: Set<String> = [
@@ -101,25 +105,25 @@ enum ModelSpec {
     /// Whether the text names a model as the library does: `org/name`, with
     /// the source's host in front for one from another source. A host's name
     /// is not an organisation: `hf.co/org` is half an address, not a model.
-    static func isRepository(_ text: String) -> Bool {
-        let parts = ModelSource.name(text).split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count == 2, parts.allSatisfy({ isNamePart($0) }) else {
+    func isRepository(_ text: String) -> Bool {
+        let parts = sources.name(text).split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ Self.isNamePart($0) }) else {
             return false
         }
         let first = parts[0].lowercased()
-        return !notOrganisations.contains(first) && hosts[first] == nil && unsupportedHosts[first] == nil
+        return !Self.notOrganisations.contains(first) && source(at: first) == nil && unsupported(at: first) == nil
     }
 
     /// What the text names: a repository, by `org/name` or by its address on
     /// a source; an address on a host that is not supported; or
     /// nothing (words to search for, or something that is not to be used).
-    static func address(in text: String) -> ModelAddress? {
+    func address(in text: String) -> ModelAddress? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Only what a name or a plain address is written with: no spaces,
         // no control characters, no backslash or quotes, nothing outside
         // ASCII (so no letter that only looks like another).
         let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%".utf8)
-        guard !text.isEmpty, text.utf8.count <= longest, text.utf8.allSatisfy(allowed.contains) else {
+        guard !text.isEmpty, text.utf8.count <= Self.longest, text.utf8.allSatisfy(allowed.contains) else {
             return nil
         }
         if isRepository(text) {
@@ -142,10 +146,10 @@ enum ModelSpec {
         else {
             return nil
         }
-        if let site = unsupportedHosts[host] {
+        if let site = unsupported(at: host) {
             return .unsupported(site)
         }
-        guard let source = hosts[host] else {
+        guard let source = source(at: host) else {
             return nil
         }
         // The first two parts of the path, as they are written: nothing
@@ -182,7 +186,7 @@ enum ModelSpec {
     /// the command line writes it (`org/name:Q4_K_M`) or its address shows
     /// that model. Any other text with a `/` in it is taken for an address
     /// that is not one, and is not searched for. The rest is words.
-    static func typed(_ text: String) -> TypedText {
+    func typed(_ text: String) -> TypedText {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch address(in: text) {
         case let .repository(repo):
@@ -190,7 +194,7 @@ enum ModelSpec {
         case let .unsupported(source):
             return .refused(
                 "\(source) is not supported. dedupd downloads from "
-                    + ModelSource.each("and") { $0.host.isEmpty ? $0.title : $0.host } + ": "
+                    + sources.each("and") { $0.host.isEmpty ? $0.title : $0.host } + ": "
                     + "paste a model's address there, or its name on Hugging Face as org/name."
             )
         case nil:
@@ -200,8 +204,12 @@ enum ModelSpec {
             return .model(repo)
         }
         if text.contains("/") || text.contains("\\") {
+            // Without a daemon's list there is nothing to compare it with.
+            guard !sources.all.isEmpty else {
+                return .refused("The daemon has not said where models come from. Start or update it on the Daemon screen.")
+            }
             return .refused(
-                "That is not a model's name or an address on \(ModelSource.each("or") { $0.webHosts[0] }). "
+                "That is not a model's name or an address on \(sources.each("or") { $0.webHosts.first ?? $0.title }). "
                     + "Paste an address like https://huggingface.co/org/name, or the name as org/name."
             )
         }
@@ -213,14 +221,14 @@ enum ModelSpec {
                 true
             }
         }
-        guard text.count <= longestWords, text.utf8.count <= longestWordsBytes, isPlain else {
+        guard text.count <= Self.longestWords, text.utf8.count <= Self.longestWordsBytes, isPlain else {
             return .refused("That text cannot be searched for. Type a few words, or a model's name as org/name.")
         }
         return .words(text)
     }
 
     /// The repository a text names, when it names one.
-    static func repository(in text: String) -> String? {
+    func repository(in text: String) -> String? {
         if case let .repository(repo) = address(in: text) {
             return repo
         }

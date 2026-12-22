@@ -1,12 +1,14 @@
 //! The sites dedupd downloads models from, as data: what each is called,
-//! how its models are named and where its pages are. The daemon, the command
-//! and the app all read this one list, so none of them names a site itself.
+//! how its models are named and where its pages are. The daemon and the
+//! command read this one list, and the daemon gives it to the app with the
+//! apps (`AppList`), so none of them names a site itself.
 //!
 //! A site with a cargo feature of its own can be left out of a build
 //! (`--no-default-features`): its entry here, its client in the core and its
 //! addresses are then not in the program at all.
 
 use crate::hub::SearchSort;
+use serde::{Deserialize, Serialize};
 
 /// A site models come from.
 #[derive(Debug, PartialEq, Eq)]
@@ -110,8 +112,8 @@ pub fn from_id(id: &str) -> Option<&'static Source> {
     }
 }
 
-/// [`Source`] for callers across the FFI.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// [`Source`] as the control API gives it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct ModelSource {
     /// The word for it in a search (`SearchQuery.source`).
@@ -132,7 +134,7 @@ pub struct ModelSource {
 }
 
 /// A host near a source that dedupd does not download from.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct UnsupportedSite {
     pub host: String,
@@ -140,7 +142,6 @@ pub struct UnsupportedSite {
 }
 
 /// Every site this build downloads from, Hugging Face first.
-#[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn model_sources() -> Vec<ModelSource> {
     ALL.iter()
         .map(|s| ModelSource {
