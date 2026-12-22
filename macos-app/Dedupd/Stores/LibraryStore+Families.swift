@@ -51,6 +51,16 @@ extension LibraryStore {
         }
     }
 
+    /// Open or close the selected model's row. False when there is nothing
+    /// to open or close.
+    func openSelected(_ open: Bool) -> Bool {
+        guard let row = selectedFamily, isExpanded(row) != open else {
+            return false
+        }
+        expand(row, open)
+        return true
+    }
+
     /// The list turned to one row for each repository, or back: a row that
     /// is no longer there is not the selected one.
     func leaveFamily() {

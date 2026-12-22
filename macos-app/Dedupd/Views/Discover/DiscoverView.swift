@@ -79,7 +79,8 @@ struct DiscoverView: View {
             return "Searching…"
         }
         if discover.hasSearched, !discover.hits.isEmpty {
-            return "\(discover.hits.count) model\(discover.hits.count == 1 ? "" : "s")\(discover.next == nil ? "" : ", more to load")"
+            let count = HitGroup.groups(of: discover.hits, grouped: settings.groupEditions).count
+            return "\(count) model\(count == 1 ? "" : "s")\(discover.next == nil ? "" : ", more to load")"
         }
         return Pane.discover.subtitle
     }

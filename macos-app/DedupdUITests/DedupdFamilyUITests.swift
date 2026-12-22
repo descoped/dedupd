@@ -59,6 +59,15 @@ final class DedupdFamilyUITests: XCTestCase {
         picture(window, "36-model-opened")
     }
 
+    func testTheArrowKeysOpenAndCloseAModel() {
+        let window = launch(pane: "library")
+        element(family, in: window).click()
+        app.typeKey(.rightArrow, modifierFlags: [])
+        let edition = element("model-\(mlx)", in: window)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        XCTAssertTrue(edition.waitForNonExistence(timeout: 5), "the row closes again")
+    }
+
     func testTheFlatListHasARowForEachRepository() {
         let window = launch(pane: "library")
         let row = element(family, in: window)

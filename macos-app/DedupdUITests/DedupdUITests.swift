@@ -68,8 +68,7 @@ final class DedupdUITests: XCTestCase {
 
     /// Show the repositories of the model that has two of them.
     private func openEditions(in window: XCUIElement) {
-        element("family:huggingfacetb/smollm2-135m-instruct", in: window).click()
-        app.typeKey(.rightArrow, modifierFlags: [])
+        window.disclosureTriangles.firstMatch.click()
     }
 
     /// A picture of the window. It is cut out of the screen, so the app is

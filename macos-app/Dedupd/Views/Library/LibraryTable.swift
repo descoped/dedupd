@@ -85,6 +85,10 @@ struct LibraryTable: View {
         .contextMenu(forSelectionType: LibraryRow.ID.self) { ids in
             menu(ids)
         }
+        // The table does not open a row by itself when the arrow keys are
+        // pressed, as a list in the Finder does.
+        .onKeyPress(.rightArrow) { library.openSelected(true) ? .handled : .ignored }
+        .onKeyPress(.leftArrow) { library.openSelected(false) ? .handled : .ignored }
         .alternatingRowBackgrounds(.disabled)
         .accessibilityIdentifier("library-table")
     }
