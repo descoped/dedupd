@@ -10,7 +10,7 @@ export default defineKranthoConfig({
     domain: 'localhost',
     name: 'dedupd',
     description:
-      'Download a model once and use it in Ollama, LM Studio and MLX. dedupd is a Mac app that stores each model one time and shares it with every app.',
+      'dedupd is a macOS app that stores each Hugging Face model once and shares the files with Ollama, LM Studio, MLX and llama.cpp through APFS clones.',
     language: 'en',
     baseUrl: 'http://localhost:3000',
   },

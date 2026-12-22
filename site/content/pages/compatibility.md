@@ -16,7 +16,7 @@ order: 2
 | llama.cpp | Yes | – | – |
 | `hf` and `huggingface_hub` | Yes | Yes | Yes |
 
-MLX tools, llama.cpp and Hugging Face tools share the Hugging Face cache, so activating a model there covers all of them.
+MLX tools, llama.cpp and Hugging Face tools share the Hugging Face cache, so activating a model there makes it available to all of them.
 
 dedupd was tested with Ollama 0.40.16 and Bionic 1.2.0. Other versions aren't blocked, and the app tells you when yours hasn't been tested.
 
@@ -31,8 +31,8 @@ This relies on behaviour Ollama doesn't document, so a future Ollama version may
 ## Mac requirements
 
 - macOS 26 or later on Apple silicon.
-- An APFS disk, which is the standard on every Mac. Sharing files without copying them depends on it.
-- Models on an external disk work too, if that disk uses APFS. dedupd then keeps a store on that disk.
+- An APFS disk, which is the standard on every Mac. APFS clones share disk blocks between files.
+- External disks need APFS and a dedupd store of their own, because clones can't cross volumes.
 
 ## What doesn't work
 

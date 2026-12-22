@@ -27,8 +27,9 @@ The owner hates it: a line that sounds pleasant, carries no technical content an
 |---|---|---|
 | Works with the apps you already run | Supported apps and model formats | Does not say which apps or what works |
 | Up and running in a few minutes | Install and use dedupd | A mood, and a time nobody measured |
-| You learn what runs on this Mac before anything is placed | Know what fits your GPU memory before you download | "Learn", "anything" and "placed" hide the subject |
-| 0.7: Safety checks | Downloads are checked, with a v0.7.0 tag and the date | A bare number means nothing in a heading |
+| You learn what runs on this Mac before anything is placed | Check GPU memory before you download | "Learn", "anything" and "placed" hide the subject |
+| 0.7: Safety checks | Safety checks for downloads, with a v0.7.0 tag and the date | A bare number means nothing in a heading |
+| You get your disk space back, and your apps work as before | dedupd shares the files with your AI apps through APFS clones | A promise in place of what the program does |
 | Good habits | How to choose safer models | Habits of what? |
 | First model, Other tools, Your Mac, Limits | Download a model, Local Hugging Face endpoint, Mac requirements, What doesn't work | A label that needs the text below it |
 
@@ -39,8 +40,10 @@ Test every line before it goes in, and rewrite or delete it when one answer is n
 3. Would it be false or odd on another product's site? If it fits any product, it says nothing.
 4. Can it be checked against the code or a measurement?
 
-### Style
+### Style: direct technical language
 
+- Subject, verb, object: what dedupd does, to which file, in which app, with what result. "dedupd replaces duplicate files with APFS clones", not "you get your disk space back". Prefer the exact verb: scan, inspect, verify, block, clone, activate, archive, restore.
+- Give the number, format or command when there is one (80% of the GPU memory limit, SHA-256, `df`).
 - State the benefit as a technical fact: "One 16 GB model, three apps, 16 GB on disk".
 - A page's heading names what the page holds. A section's heading is a few words and names what is under it.
 - Speak to "you". Contractions are fine. Short sentences, short paragraphs.

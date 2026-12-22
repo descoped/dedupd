@@ -2,19 +2,19 @@
 title: "Safety"
 description: "How dedupd checks a Hugging Face model before and after download, what happens when it finds something, and what the checks cannot detect."
 headline: "How dedupd checks downloaded models"
-lead: "Anyone can upload a model to Hugging Face, and some model files can run code on your Mac. dedupd checks a model before it downloads the weights, and again before it reaches Ollama, LM Studio or MLX."
+lead: "Pickle files, scripts and chat templates can run code on your Mac. dedupd inspects a model before it downloads the weights, and again before it adds the model to an app."
 order: 1
 ---
 
 ## What dedupd checks
 
-- **File names.** Executables, installers and libraries don't belong in a model. Pickle files, scripts and archives are flagged, because they can run code.
-- **GGUF and safetensors structure.** dedupd reads the header and finds data hidden after the last tensor, and files that aren't the format they claim to be.
-- **Chat templates.** Templates run inside your inference engine. dedupd searches them for shell commands, sandbox escapes and injected instructions.
-- **Hugging Face's own scan.** If Hugging Face has flagged a file in the download, dedupd uses that result too.
+- **File names.** Executables, installers and libraries block the download. Pickle files, scripts and archives are listed as warnings, because they can run code.
+- **GGUF and safetensors structure.** dedupd parses the header and detects data after the last tensor, and files with an invalid header.
+- **Chat templates.** The inference engine executes these Jinja templates. dedupd searches them for shell commands, sandbox escapes and injected instructions.
+- **Hugging Face's own scan.** dedupd reads the scan results of Hugging Face. A file listed there as unsafe or infected blocks the download.
 - **Checksums.** Every downloaded file must match the checksum Hugging Face publishes.
 
-dedupd never runs a model file to check it.
+dedupd reads the files. It never executes, unpickles or renders them.
 
 ## What happens when a check fails
 
@@ -26,13 +26,13 @@ You can override a stop, but only in the app and with your login password. Scrip
 
 ## Add virus scanning with ClamAV
 
-If you use ClamAV, dedupd can scan the code files, pickle files, archives and executables in a download before the model is activated. Install it with Homebrew, then select **Set Up** on the Daemon screen:
+With ClamAV set up, dedupd scans the code files, pickle files, archives and executables in a download before the model is activated. Install it with Homebrew, then select **Set Up** on the Daemon screen:
 
 ```sh
 brew install clamav
 ```
 
-dedupd keeps its own ClamAV settings and signatures, about 115 MB, and leaves yours alone. The scanner uses about 1.7 GB of memory while it runs and stops after ten idle minutes. Stored files are scanned again when new signatures arrive.
+dedupd keeps its own ClamAV settings and signatures, about 115 MB, and does not change your own ClamAV configuration. The scanner uses about 1.7 GB of memory while it runs and stops after ten idle minutes. Stored files are scanned again when new signatures arrive.
 
 Scanning has been tested with ClamAV 1.5.5 from Cisco's package. The Homebrew build has not been tested yet.
 

@@ -15,16 +15,16 @@ Small corrections to the safety checks from 0.7.0.
 - A stopped model shows the right number of serious findings
 - Clearer wording about when ClamAV runs
 
-## Downloads are checked
+## Safety checks for downloads
 
 *v0.7.0, December 20, 2026*
 
-dedupd checks a model before it downloads the weights, and again before your apps get it. If it finds something serious, it stops and shows you why. [See what is checked](/safety/)
+dedupd inspects a model before it downloads the weights, and again before it adds the model to an app. A serious finding blocks the model and shows the reason. [Safety checks](/safety/)
 
 - Checks file names, GGUF and safetensors files, chat templates and Hugging Face's own scan
-- Virus scanning, if you have ClamAV
+- Malware scanning with ClamAV, if set up
 - Override a stop in the app, with your login password
-- Use `dedupd` from Terminal, and teach it to a coding assistant
+- The `dedupd` command in Terminal, and a skill that documents it for coding assistants
 
 ## Continue stopped downloads from the menu bar
 
@@ -51,7 +51,7 @@ Search results and your library show whether a model runs on your Mac, and in wh
 - Green, orange and red rows for what fits, is tight or can't run
 - A switch that shows only what runs on your Mac
 
-## Know what fits your Mac
+## GPU memory check
 
 *v0.5.0, December 10, 2026*
 
@@ -72,7 +72,7 @@ No changes in the app. From this version, you can verify that the download was b
 
 Share models between apps that keep them on an external disk, and archive models to several disks.
 
-- Star your favorite models, and bring in your likes from Hugging Face
+- Star models as favorites, and import your likes from Hugging Face
 - dedupd checks for updates and offers new versions
 
 ## Archive and restore from the app
@@ -81,8 +81,8 @@ Share models between apps that keep them on an external disk, and archive models
 
 Move a model to another disk and bring it back from your library, with progress along the way.
 
-- An Activity screen with everything dedupd has done
-- Ollama's own reason when it can't take a model
+- An Activity screen that lists each activation, deactivation, archive and restore
+- Shows Ollama's error when it rejects a model
 
 ## The first release
 
@@ -90,7 +90,7 @@ Move a model to another disk and bring it back from your library, with progress 
 
 Download a model once and use it in Ollama, LM Studio, Bionic and Hugging Face tools.
 
-- Finds the models you already have and frees the space of duplicates
+- Scans existing models and replaces duplicate files with APFS clones
 - 4-bit and 8-bit MLX models in Ollama, without a second full copy
 
 ## Coming next
@@ -100,4 +100,4 @@ These are planned, and there are no dates yet. The details are in the [roadmap](
 - See all versions of a model together, and get the right one for each app
 - Download from ModelScope as well as Hugging Face
 - Run dedupd on Linux with NVIDIA GPUs, from the command line
-- Use it with more apps
+- Support for more apps

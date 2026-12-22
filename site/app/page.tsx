@@ -5,7 +5,7 @@ import { home } from '../content/home'
 import { site } from '../lib/krantho'
 
 const { name, description } = site.config.site
-const title = `${name}: one copy of every model for all your AI apps`
+const title = `${name}: Shared model storage for Ollama, LM Studio and MLX`
 
 export const metadata: Metadata = {
   title: { absolute: title },
