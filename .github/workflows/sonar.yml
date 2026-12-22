@@ -3,9 +3,11 @@ name: SonarCloud
 # This repository is a monorepo with two SonarCloud projects bound to it (organisation descoped), each with its
 # own analysis, quality gate and pull request check:
 #
-#   descoped_dedupd_rust    everything but macos-app/: the Rust workspace, the site and the workflows
-#                           (sonar-project.properties)
+#   descoped_dedupd_rust    the Rust workspace, the scripts and the workflows (sonar-project.properties)
 #   descoped_dedupd_macos   the Mac app in Swift (macos-app/sonar-project.properties)
+#
+# The website (site/) is a product of its own and is not analysed: a change to it, or to documentation, starts
+# nothing here. pages.yml builds it.
 #
 # Each half runs only when something it is built from changes, runs that half's tests with coverage, and sends the
 # result to SonarCloud. A pull request fails when a project's quality gate fails, so findings are fixed before the
@@ -13,8 +15,24 @@ name: SonarCloud
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'site/**'
+      - 'docs/**'
+      - 'design/**'
+      - 'spikes/**'
+      - '.claude/**'
+      - '**/*.md'
+      - '.github/workflows/pages.yml'
   push:
     branches: [main]
+    paths-ignore:
+      - 'site/**'
+      - 'docs/**'
+      - 'design/**'
+      - 'spikes/**'
+      - '.claude/**'
+      - '**/*.md'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions: {}
@@ -74,9 +92,9 @@ jobs:
             *)
               both; exit 0 ;;
           esac
-          # The Rust project is everything outside macos-app/.
+          # The Rust project is everything outside macos-app/ and site/.
           # Documentation, the notes and the spikes are not analysed and no test reads them, as in ci.yml.
-          analysed=$(grep -vE '^(macos-app/|docs/|design/|spikes/|\.claude/)|\.md$' <<< "$files" || true)
+          analysed=$(grep -vE '^(macos-app/|site/|docs/|design/|spikes/|\.claude/|\.github/workflows/pages\.yml$)|\.md$' <<< "$files" || true)
           echo "rust=$([ -n "$analysed" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           # The Mac half is the app's only test gate on a pull request and takes about six minutes (the Rust client,
           # then the Swift build), so it runs for what the app is built from or reads: its own files, the API and
