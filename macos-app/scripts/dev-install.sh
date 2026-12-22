@@ -14,21 +14,13 @@ set -eu
 
 built=${1:?usage: dev-install.sh <built Dedupd.app>}
 target=/Applications/Dedupd.app
-bundle=io.descoped.dedupd.app
 
 [ -x "$built/Contents/Helpers/dedupd" ] || {
   echo "error: $built has no dedupd inside it; build the app first" >&2
   exit 1
 }
 
-echo "== Quit the running app"
-osascript -e "tell application id \"$bundle\" to quit" >/dev/null 2>&1 || true
-n=0
-while pgrep -f "$target/Contents/MacOS/Dedupd" >/dev/null 2>&1; do
-  n=$((n + 1))
-  [ "$n" -gt 50 ] && { echo "error: the app did not quit" >&2; exit 1; }
-  sleep 0.2
-done
+sh "$(dirname "$0")/quit-app.sh"
 
 echo "== Put the new build into /Applications"
 rm -rf "$target"

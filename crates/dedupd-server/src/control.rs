@@ -123,7 +123,7 @@ fn status_answer(server: &Server) -> anyhow::Result<DaemonStatus> {
     let (total, done) = server.queue.totals();
     let governor = server.engine.governor.state();
     Ok(DaemonStatus {
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: dedupd_api::VERSION.to_string(),
         home: path_text(server.home.root()),
         endpoint: server.engine.fetcher.endpoint().to_string(),
         archive_path: archive_home.as_ref().map(|a| path_text(a.root())),

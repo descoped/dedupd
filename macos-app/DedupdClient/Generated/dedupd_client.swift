@@ -1602,6 +1602,17 @@ public func archivePlan(daemon: Daemon, repo: String, to: String?)throws  -> Arc
 })
 }
 /**
+ * The version of the build this client is part of, which is the app's: a
+ * release's number, or `0.8.0-dev+0ec5b24` for any other build.
+ */
+public func buildVersion() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_dedupd_client_fn_func_build_version(uniffiCallStatus
+    )
+})
+}
+/**
  * Ask the provider whether it still has `repo` and whether `main` moved.
  */
 public func checkUpstream(daemon: Daemon, repo: String)throws  -> UpstreamCheck  {
@@ -2197,6 +2208,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_archive_plan() != 32577) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_dedupd_client_checksum_func_build_version() != 37171) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_dedupd_client_checksum_func_check_upstream() != 33754) {

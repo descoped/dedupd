@@ -115,3 +115,16 @@ fn the_sentences_are_the_ones_the_app_shows() {
         "a is not an address of this Mac of the form host:port, such as 127.0.0.1:8642"
     );
 }
+
+#[test]
+fn a_build_that_is_no_release_says_so() {
+    let version = dedupd_client::build_version();
+    let (number, rest) = version.split_once('-').expect("tests run in no release");
+    assert_eq!(number, env!("CARGO_PKG_VERSION"));
+    let commit = rest.strip_prefix("dev").expect(&version);
+    // Without git there is no commit to name.
+    assert!(
+        commit.is_empty() || commit.strip_prefix('+').is_some_and(|c| c.len() >= 7),
+        "{version}"
+    );
+}

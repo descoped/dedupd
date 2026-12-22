@@ -117,8 +117,9 @@ app-screenshots:
 app-live address home model="bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M": app-gen
     cd macos-app && rm -rf build/LiveResults.xcresult && TEST_RUNNER_DEDUPD_LIVE_ADDRESS={{address}} TEST_RUNNER_DEDUPD_LIVE_HOME={{home}} TEST_RUNNER_DEDUPD_LIVE_MODEL={{model}} {{xcb}} -only-testing:DedupdUITests/DedupdUITests/testLiveDaemonDownloadsAModel -resultBundlePath build/LiveResults.xcresult test
 
-# Build the app and start it; it appears in the menu bar
+# Build the app and start it in place of the one that runs; it appears in the menu bar
 app-run: app-build
+    sh macos-app/scripts/quit-app.sh
     open macos-app/{{derived}}/Build/Products/Debug/Dedupd.app
 
 # A fast round trip: build, put the app into /Applications, bring the installed daemon to the same build, open the app

@@ -1,12 +1,24 @@
 import SwiftUI
 
+/// Where the app starts. A second app ends here, before it has made a menu
+/// bar icon or called the daemon.
+@main
+enum Start {
+    static func main() {
+        if !LaunchOptions(process: .processInfo).mayRunBesideAnother, !SingleInstance.shared.claim() {
+            SingleInstance.shared.handOver()
+            return
+        }
+        DedupdApp.main()
+    }
+}
+
 /// The dedupd app: an icon in the menu bar that is always there, and a
 /// window for everything else.
 ///
 /// The app holds no model data of its own. Everything it shows comes from the
 /// daemon's control API, so the daemon keeps working when the app is closed.
 /// Closing the window leaves the icon; quitting the app leaves the daemon.
-@main
 struct DedupdApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let environment = AppEnvironment.shared
@@ -43,7 +55,11 @@ struct MainCommands: Commands {
     let environment: AppEnvironment
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
+        CommandGroup(replacing: .appInfo) {
+            Button("About dedupd") {
+                // The bundle's own version is a number even in a development build.
+                NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: AppVersion.current, .version: ""])
+            }
             if environment.updates.isAvailable {
                 Button("Check for Updates…") {
                     environment.updates.check()

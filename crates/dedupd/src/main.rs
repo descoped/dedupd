@@ -33,7 +33,7 @@ mod shell_command;
 #[derive(Parser)]
 #[command(
     name = "dedupd",
-    version,
+    version = dedupd_api::VERSION,
     about = "One shared local store for AI models"
 )]
 struct Cli {

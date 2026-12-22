@@ -88,6 +88,9 @@ each module does.
 
 ## Releases
 
+A build that is not a release says so in its version, with the commit it was made from: `0.8.0-dev+0ec5b24`. The
+app, the daemon and `dedupd --version` show it.
+
 One version number, `version` in the workspace `Cargo.toml`, is the daemon's and the app's; the app's version and
 build number are synced from it.
 

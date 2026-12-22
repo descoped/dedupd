@@ -37,6 +37,12 @@ struct LaunchOptions: Equatable {
     /// The app is hosting its unit tests and must leave the real daemon alone.
     var isHostingUnitTests = false
 
+    /// This run may be beside another one: it shows canned data, hosts the
+    /// unit tests, or is a trial that follows a daemon of its own.
+    var mayRunBesideAnother: Bool {
+        fixture != nil || isHostingUnitTests || agentHome != nil || agentLabel != nil || daemonAddress != nil
+    }
+
     init(arguments: [String] = [], environment: [String: String] = [:]) {
         var unfinished: [String] = []
         // The word after the name, unless it is the next option's name or
