@@ -39,7 +39,7 @@ Direct engineering English: what dedupd does, the mechanism, then the limits. Th
 | a file once found stays held against | detections persist until a newer signature set clears the file |
 | the look at a model before its weights are fetched | pre-download inspection |
 
-Two claims were wrong in earlier copy, so check them whenever they are touched. ClamAV scans after the download, never before it. Activation never overwrites an app's file, but reclaim replaces a duplicate with a clone of identical content.
+Two claims were wrong in earlier copy, so check them whenever they are touched. ClamAV scans after the download, never before it. Activation does not overwrite model files an app already has (it can update an Ollama manifest of the same model and the cache's branch file), and reclaim replaces a duplicate with a clone of identical content.
 
 ## Facts
 

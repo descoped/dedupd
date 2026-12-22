@@ -55,7 +55,7 @@ export const home: Home = {
     heading: 'Local retention and archives',
     paragraphs: [
       'Downloaded models stay in the store until you remove them. When Hugging Face is unreachable or a public model has been removed, the local Hub and Ollama registry endpoints serve the stored copy. Models can be archived to another disk and restored later.',
-      'Commands that remove files list them first and require confirmation. Activation never overwrites an existing app file. Duplicate copies are replaced only by clones with identical content.',
+      'Commands that remove files list them first and require confirmation. Activation does not overwrite model files an app already has. Duplicate copies are replaced only by clones with identical content.',
     ],
   },
 }

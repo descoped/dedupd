@@ -176,6 +176,8 @@ keep large safetensors files in folders of their own. Each profile is added with
 
 ## macOS
 
+- The no-entry sign for a forbidden finding in the lists of the Library, Discover and Favorites. Today it is shown on
+  the job only.
 - Downloads from Hugging Face through its Xet storage, which is faster than the plain download used today.
 
 ## Not planned

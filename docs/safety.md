@@ -41,8 +41,8 @@ a download shows, for each stage, the number of files inspected, the findings an
 
 ### GGUF and safetensors headers
 
-- **Forbidden**: data after the last tensor, beyond the padding GGUF allows, and a `.gguf` file that is not in GGUF
-  format.
+- **Forbidden**: data after the last tensor (in GGUF, beyond the padding the format allows; in safetensors, any byte),
+  and a `.gguf` file that is not in GGUF format.
 - **Caution**: a truncated file, an unknown tensor type, and a header that cannot be parsed.
 
 ### Chat templates

@@ -66,9 +66,11 @@ Tools that sum file sizes, such as `du`, count a clone at its full size. The fre
 | Bionic and LM Studio | The files under `models/{org}/{repo}/` |
 | Hugging Face cache | `models--org--repo/` with `blobs/`, `snapshots/{commit}/` and `refs/main` |
 
-Placement never overwrites an existing file. A file with different content, or an Ollama manifest of the same name that
-belongs to another model, is reported as a conflict and left unchanged. In the Hugging Face cache, the branch file is
-written last, after every file has been placed. An existing branch file that names another commit is updated only from a
+Placement does not overwrite model files that an application already has. A file with different content, or an Ollama
+manifest of the same name that belongs to another model, is reported as a conflict and left unchanged.
+
+Two metadata files can be updated in place: the Ollama manifest of the same model, and the branch file in the Hugging
+Face cache. The branch file is written last, and only if every file was placed. It is moved to another commit only by a
 current response of the source, not from stored metadata.
 
 Placement is independent for each application. If it fails in one, it continues in the others, and the job reports the
