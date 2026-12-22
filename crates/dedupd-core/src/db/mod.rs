@@ -479,14 +479,26 @@ impl Db {
         Ok(())
     }
 
+    /// The id of a repository, recorded now if the database does not know it.
+    /// Another spelling of a known name (see `repo_id`) is that repository.
     pub fn upsert_repo(&self, provider: &str, name: &str) -> Result<i64> {
-        self.conn.execute(
-            "INSERT OR IGNORE INTO repos (provider, name) VALUES (?1, ?2)",
-            params![provider, name],
-        )?;
+        if let Some(id) = self.repo_id(provider, name)? {
+            return Ok(id);
+        }
+        // An id is not used twice (as long as the clock is not set back past
+        // the last one given): work that still holds the id of a model
+        // deleted meanwhile (an adoption, a request) then fails to record
+        // its file, and does not record it for another model. SQLite's own
+        // choice is the largest id there is and one, which a delete frees.
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(0));
         Ok(self.conn.query_row(
-            "SELECT id FROM repos WHERE provider = ?1 AND name = ?2",
-            params![provider, name],
+            "INSERT INTO repos (id, provider, name)
+             VALUES (max(?3, (SELECT COALESCE(max(id), 0) + 1 FROM repos)), ?1, ?2)
+             ON CONFLICT (provider, name) DO UPDATE SET name = excluded.name
+             RETURNING id",
+            params![provider, name, at],
             |r| r.get(0),
         )?)
     }
@@ -679,19 +691,73 @@ impl Db {
         Ok(())
     }
 
-    /// The id of a Hugging Face repository the database knows; otherwise
-    /// the error [`NotInLibrary`].
+    /// The id of a model the database knows, by its name exactly as the
+    /// library shows it, from Hugging Face or from Ollama's own registry
+    /// (whose names have a host in front); otherwise the error
+    /// [`NotInLibrary`].
     pub fn known_repo(&self, repo: &str) -> Result<i64> {
-        self.repo_id(PROVIDER_HF, repo)?
-            .ok_or_else(|| NotInLibrary(repo.to_string()).into())
+        let found = self
+            .conn
+            .query_row(
+                "SELECT id FROM repos WHERE name = ?1 ORDER BY provider = ?2 DESC LIMIT 1",
+                params![repo, PROVIDER_HF],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = found {
+            return Ok(id);
+        }
+        let missing = anyhow::Error::from(NotInLibrary(repo.to_string()));
+        let known = self.spelled(repo)?;
+        Err(if known == repo {
+            missing
+        } else {
+            missing.context(format!("the library has this model as {known}"))
+        })
     }
 
+    /// [`Self::known_repo`] for a model of Hugging Face's, the only ones
+    /// dedupd can put back into an app.
+    pub fn known_hf_repo(&self, repo: &str) -> Result<i64> {
+        let id = self.known_repo(repo)?;
+        let provider: String =
+            self.conn
+                .query_row("SELECT provider FROM repos WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                })?;
+        anyhow::ensure!(
+            provider == PROVIDER_HF,
+            "{repo} came from Ollama's own registry, and dedupd could not put it back into Ollama"
+        );
+        Ok(id)
+    }
+
+    /// The name the database has for a Hugging Face repository, which may be
+    /// another spelling of `name`; `name` itself when it knows none.
+    pub fn spelled(&self, name: &str) -> Result<String> {
+        let known: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT name FROM repos WHERE provider = ?1 AND name = ?2 COLLATE NOCASE
+                 ORDER BY name = ?2 DESC LIMIT 1",
+                params![PROVIDER_HF, name],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(known.unwrap_or_else(|| name.to_string()))
+    }
+
+    /// The id of a repository, if the database knows it. Hugging Face takes
+    /// a name in any mix of capitals for the one repository, and so does
+    /// this; the exact name comes first.
     pub fn repo_id(&self, provider: &str, name: &str) -> Result<Option<i64>> {
         Ok(self
             .conn
             .query_row(
-                "SELECT id FROM repos WHERE provider = ?1 AND name = ?2",
-                params![provider, name],
+                "SELECT id FROM repos
+                 WHERE provider = ?1 AND (name = ?2 OR (?1 = ?3 AND name = ?2 COLLATE NOCASE))
+                 ORDER BY name = ?2 DESC LIMIT 1",
+                params![provider, name, PROVIDER_HF],
                 |r| r.get(0),
             )
             .optional()?)

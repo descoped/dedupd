@@ -42,6 +42,14 @@ pub struct PullRequest {
 }
 
 impl PullRequest {
+    /// The same request with the repository's name as `repo` spells it.
+    pub fn spelled_as(&self, repo: &str) -> Self {
+        Self {
+            repo: repo.to_string(),
+            ..self.clone()
+        }
+    }
+
     /// A request for `model`, written `org/repo[:quant][@revision]` as on
     /// the command line. `include` holds extra file patterns.
     pub fn from_spec(
@@ -119,6 +127,11 @@ impl Watch for FileWatch {
 /// What a pull will do: the revision it works on and the files it needs.
 pub struct Plan {
     pub repo_id: i64,
+    /// The repository's name as Hugging Face spells it, which the request
+    /// may have written with other capitals. The rest of the pull goes by
+    /// this one (`PullRequest::spelled_as`), so one model is one folder in
+    /// an app and one row in the library.
+    pub repo: String,
     pub snap: Snapshot,
     /// The provider could not answer and the archived copy is used.
     pub from_archive: bool,
@@ -136,6 +149,7 @@ pub struct Plan {
 /// The revision a pull works on.
 struct Resolved {
     repo_id: i64,
+    repo: String,
     snap: Snapshot,
     from_archive: bool,
     note: Option<String>,
@@ -159,9 +173,15 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
     };
     let mut db = engine.db();
     if let Some(snap) = fresh {
-        let repo_id = db.archive_snapshot(PROVIDER_HF, &req.repo, revision, &snap)?;
+        let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
+        let hubs = info["id"]
+            .as_str()
+            .filter(|id| id.eq_ignore_ascii_case(&req.repo));
+        let repo = db.spelled(hubs.unwrap_or(&req.repo))?;
+        let repo_id = db.archive_snapshot(PROVIDER_HF, &repo, revision, &snap)?;
         return Ok(Resolved {
             repo_id,
+            repo,
             snap,
             from_archive: false,
             note: None,
@@ -173,6 +193,7 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
     ) {
         (Some((repo_id, snap)), e) => Ok(Resolved {
             repo_id,
+            repo: db.spelled(&req.repo)?,
             snap,
             from_archive: true,
             note: e.map(|e| format!("{e}; using the kept copy")),
@@ -315,6 +336,7 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
 pub async fn plan(engine: &Engine, req: &PullRequest, pinned: Option<&str>) -> Result<Plan> {
     let Resolved {
         repo_id,
+        repo,
         snap,
         from_archive,
         note,
@@ -323,6 +345,7 @@ pub async fn plan(engine: &Engine, req: &PullRequest, pinned: Option<&str>) -> R
     let bytes = entries.iter().map(|e| e.size).sum();
     Ok(Plan {
         repo_id,
+        repo,
         snap,
         from_archive,
         note,
@@ -455,6 +478,7 @@ pub async fn pull(
     progress: &Arc<Progress>,
 ) -> Result<PullResult> {
     let plan = plan(engine, req, None).await?;
+    let req = &req.spelled_as(&plan.repo);
     preflight::check(engine, req, &plan).await?;
     progress.total.fetch_add(plan.bytes, Ordering::Relaxed);
     let (items, downloaded) = fetch(engine, req, &plan, progress.clone())

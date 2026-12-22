@@ -52,7 +52,8 @@ fn still_working(now: &ModelMove) -> String {
 pub(crate) fn refuses_job(moving: Option<&ModelMove>, model: &str) -> Option<String> {
     let now = moving.filter(|m| m.running)?;
     let (repo, ..) = dedupd_core::names::parse_model(model).ok()?;
-    (repo == now.repo).then(|| still_working(now))
+    repo.eq_ignore_ascii_case(&now.repo)
+        .then(|| still_working(now))
 }
 
 /// Start the move in the background. Refused, with the reason, when another

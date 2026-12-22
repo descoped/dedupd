@@ -170,6 +170,14 @@ impl Store {
             .collect()
     }
 
+    /// The names of the stores whose disks are away.
+    pub fn stores_away(&self) -> Vec<String> {
+        let here = self.attached_stores();
+        let all = self.stores().into_iter().map(|s| s.name);
+        all.filter(|name| here.iter().all(|s| s.name != *name))
+            .collect()
+    }
+
     fn primary_root(&self) -> StoreRoot {
         StoreRoot {
             name: PRIMARY_STORE.to_string(),

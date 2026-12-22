@@ -569,15 +569,24 @@ pub fn scan_apps(
             App::Hf => {
                 // The cache records which commit each branch name was at.
                 let refs = hf_cache::refs(&dirs.hf_cache)?;
+                let scanned = hf_cache::scan(&dirs.hf_cache)?;
                 let db = lock(db);
                 for (repo, name, commit) in refs {
+                    // A folder with a branch name and no file (what a client
+                    // leaves of a cut-off download, or beside a model that
+                    // was deleted) is no model.
+                    if db.repo_id(PROVIDER_HF, &repo)?.is_none()
+                        && !scanned.iter().any(|r| r.name == repo)
+                    {
+                        continue;
+                    }
                     let repo_id = db.upsert_repo(PROVIDER_HF, &repo)?;
                     if db.ref_commit(repo_id, &name)?.is_none() {
                         db.set_ref(repo_id, &name, &commit)?;
                     }
                 }
                 drop(db);
-                repos.extend(hf_cache::scan(&dirs.hf_cache)?);
+                repos.extend(scanned);
             }
             App::Ollama => {
                 let found = ollama::manifests(&dirs.ollama)?;

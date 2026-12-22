@@ -295,10 +295,11 @@ impl Queue {
             .adding
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let model = &self.spelled(model)?;
         let wanted: BTreeSet<App> = apps.iter().copied().collect();
         let same = self.snapshot().jobs.into_iter().find(|job| {
             !job.state.is_finished()
-                && job.model == model.trim()
+                && job.model == *model
                 && job.include == include
                 && job.offline == offline
                 && job.apps.iter().copied().collect::<BTreeSet<_>>() == wanted
@@ -315,6 +316,16 @@ impl Queue {
         Ok((self.add(model, include, apps, offline, kind)?, false))
     }
 
+    /// `model` with the repository's name as the library has it, when it
+    /// knows the model under other capitals.
+    fn spelled(&self, model: &str) -> Result<String> {
+        let model = model.trim();
+        let Ok((repo, ..)) = crate::names::parse_model(model) else {
+            return Ok(model.to_string());
+        };
+        Ok(model.replacen(&repo, &self.engine.db().spelled(&repo)?, 1))
+    }
+
     /// Queue a job for `model` (`org/repo[:quant][@revision]`), also when
     /// an equal one is queued already, and return its id. The job is saved
     /// before this returns and starts when its turn comes. Fails for a
@@ -327,7 +338,8 @@ impl Queue {
         offline: bool,
         kind: JobKind,
     ) -> Result<i64> {
-        let req = PullRequest::from_spec(model, include, apps, offline, 1)?;
+        let model = self.spelled(model)?;
+        let req = PullRequest::from_spec(&model, include, apps, offline, 1)?;
         let id = self
             .engine
             .db()
@@ -335,7 +347,7 @@ impl Queue {
         let at = now();
         let mut record = JobRecord {
             id,
-            model: model.trim().to_string(),
+            model,
             repo: req.repo,
             revision: req.revision,
             quant: req.selection.quant,
