@@ -63,4 +63,5 @@ Hugging Face is the only supported source. The app recognises a ModelScope addre
 supported; ModelScope is on the [roadmap](roadmap.md).
 
 Models that are published only in Ollama's own library, such as some speech models, cannot be downloaded or shared by
-dedupd. Pull them with Ollama. The Ollama library is also on the [roadmap](roadmap.md) as a further source.
+dedupd. Pull them with Ollama. dedupd stores what Ollama holds and can delete such a model, but does not archive it,
+because it could not put it back into Ollama. The Ollama library is also on the [roadmap](roadmap.md) as a further source.

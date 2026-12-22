@@ -66,7 +66,7 @@ The apps are named `bionic`, `ollama` and `hf` (the Hugging Face cache; `mlx` an
 |---|---|
 | `dedupd forget <repo>` | Remove a model's records from the library, so that `gc` can remove its files. Lists them first; `--apply` removes them. Refused while an app holds the model. |
 | `dedupd delete <repo>` | Permanently delete a model from every app, the library, every store and every attached archive. A file another model uses stays. Lists what it would remove; `--apply` removes it. |
-| `dedupd gc` | Show stored files nothing refers to; `--apply` removes them, here and in every archive (while an archive's disk is away, their records stay so a later `gc` removes the copies there). `--offload` also lists local copies of files that are in the backup archive and in no app, each with the model and path it is kept under where a kept model lists it. |
+| `dedupd gc` | Show stored files nothing refers to; `--apply` removes them, here and in every archive (while the disk of a store or an archive is away, or a copy cannot be removed, their records stay so a later `gc` removes the copies there). `--offload` also lists local copies of files that are in the backup archive and in no app, each with the model and path it is kept under where a kept model lists it. |
 
 ## The daemon
 

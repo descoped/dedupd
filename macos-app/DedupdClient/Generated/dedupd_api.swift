@@ -2270,7 +2270,7 @@ public struct DeletePlan: Equatable, Hashable {
      */
     public var archives: [ArchiveCopies]
     /**
-     * Archives whose disk is away: what they hold goes at the next
+     * Stores and archives whose disk is away: what they hold goes at the next
      * clean-up with the disk attached.
      */
     public var away: [String]
@@ -2295,7 +2295,7 @@ public struct DeletePlan: Equatable, Hashable {
          * The attached archives holding copies that are deleted.
          */archives: [ArchiveCopies], 
         /**
-         * Archives whose disk is away: what they hold goes at the next
+         * Stores and archives whose disk is away: what they hold goes at the next
          * clean-up with the disk attached.
          */away: [String], 
         /**
