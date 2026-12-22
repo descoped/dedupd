@@ -1,7 +1,7 @@
 ---
 title: "Guide"
 description: "Install dedupd on your Mac, download your first model, share the models you already have, archive to another disk, and use the command line."
-headline: "Up and running in a few minutes"
+headline: "Install and use dedupd"
 lead: "Install the app, start the background service and download a model. dedupd also finds the models you already have and frees the space taken by duplicates."
 order: 3
 ---
@@ -14,7 +14,7 @@ order: 3
 
 The daemon is the background service that downloads and shares models. It starts at login and keeps working when the app is closed. dedupd checks for updates once a day and asks before it installs one.
 
-## First model
+## Download a model
 
 1. Open **Discover** and search, or paste a Hugging Face link.
 2. Pick a version. dedupd recommends one that fits your Mac.
@@ -77,9 +77,9 @@ LM Studio and Bionic share one models folder, which the command line calls `bion
 
 If you work with a coding assistant such as Claude Code, `dedupd docs --install` adds a skill that teaches it every command.
 
-## Other tools
+## Local Hugging Face endpoint
 
-dedupd also runs a local Hugging Face endpoint. Point your tools at it, and their downloads are stored and shared as well:
+Tools that download from Hugging Face can download through dedupd instead, so those models are stored and shared too. Set this address before you start the tool:
 
 ```sh
 export HF_ENDPOINT=http://127.0.0.1:8642
@@ -87,6 +87,6 @@ export HF_ENDPOINT=http://127.0.0.1:8642
 
 Models you already have are served from your Mac, also when Hugging Face is down. Gated and private models still need Hugging Face to confirm your access.
 
-## Reference
+## Technical reference
 
 The full reference is on GitHub: [every command and setting](https://github.com/descoped/dedupd/blob/main/docs/command-line.md), [every screen of the app](https://github.com/descoped/dedupd/blob/main/docs/app.md) and [how dedupd works inside](https://github.com/descoped/dedupd/blob/main/docs/how-it-works.md). Found a problem? [Open an issue](https://github.com/descoped/dedupd/issues).

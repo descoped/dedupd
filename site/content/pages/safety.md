@@ -16,7 +16,7 @@ order: 1
 
 dedupd never runs a model file to check it.
 
-## When something is found
+## What happens when a check fails
 
 A serious finding, such as an executable or a template that runs a command, stops the job. The model is not added to any app, and dedupd shows you the file and the reason.
 
@@ -36,9 +36,9 @@ dedupd keeps its own ClamAV settings and signatures, about 115 MB, and leaves yo
 
 Scanning has been tested with ClamAV 1.5.5 from Cisco's package. The Homebrew build has not been tested yet.
 
-## What the checks can't tell you
+## What dedupd can't detect
 
-No findings doesn't mean a model is safe. dedupd can't detect:
+No findings doesn't mean a model is safe. These are not detected:
 
 - harmful behaviour or backdoors trained into the weights
 - malware that ClamAV has no signature for
@@ -47,7 +47,7 @@ No findings doesn't mean a model is safe. dedupd can't detect:
 
 Models that were already in your apps are checked when you activate them in another app, not when dedupd first finds them.
 
-## Good habits
+## How to choose safer models
 
 - Choose GGUF or safetensors over pickle files (`.bin`, `.pt`, `.ckpt`).
 - Check the account name on Hugging Face before you download.

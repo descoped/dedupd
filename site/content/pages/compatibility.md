@@ -1,12 +1,12 @@
 ---
 title: "Compatibility"
 description: "The apps and model formats dedupd supports on a Mac: Ollama, LM Studio, Bionic, MLX, llama.cpp and Hugging Face tools, with GGUF, MLX and safetensors."
-headline: "Works with the apps you already run"
-lead: "dedupd puts models where Ollama, LM Studio, Bionic and Hugging Face tools already look for them. No plug-ins, and no settings to change in the apps."
+headline: "Supported apps and model formats"
+lead: "dedupd works with Ollama, LM Studio, Bionic, MLX, llama.cpp and Hugging Face tools. A downloaded model can be used in every app that supports its format, without plug-ins or changed settings."
 order: 2
 ---
 
-## Apps and formats
+## Formats by app
 
 | App | GGUF | MLX | Safetensors |
 |---|---|---|---|
@@ -28,13 +28,13 @@ Ollama only runs the MLX architectures it knows. If it rejects a model, dedupd s
 
 This relies on behaviour Ollama doesn't document, so a future Ollama version may need a dedupd update.
 
-## Your Mac
+## Mac requirements
 
 - macOS 26 or later on Apple silicon.
 - An APFS disk, which is the standard on every Mac. Sharing files without copying them depends on it.
 - Models on an external disk work too, if that disk uses APFS. dedupd then keeps a store on that disk.
 
-## Limits
+## What doesn't work
 
 - Ollama can't use a GGUF model that is split into several files.
 - GGUF and MLX versions of the same model are different files, so they don't share space.

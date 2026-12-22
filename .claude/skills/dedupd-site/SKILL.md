@@ -22,6 +22,7 @@ The reader is a tech-savvy person who runs local models in Ollama, LM Studio or 
 - Lead with the benefit, and support it with a concrete technical fact ("One 16 GB model, three apps, 16 GB on disk").
 - Speak to "you". Contractions are fine. Short sentences, short paragraphs.
 - Use the words of the reader's tools (GGUF, chat template, APFS). Leave out dedupd's internals: placer, content-addressed, adoption, reclaim, finding, revision.
+- A heading names what is under it, so a reader who sees only the heading knows what they will find: "Supported apps and model formats", "Install and use dedupd". The owner rejected "Works with the apps you already run" as word salad: it sounds pleasant and does not say which apps or what works. Test each heading alone: if it could stand on another product's site, or needs the text below it to be understood, rewrite it with the plain nouns.
 - On the Guide, name the exact buttons and screens. Keep `##` headings to a few words.
 - No hype, no slogans without a fact, no colon that reveals the point, no asides between dashes, no speed claims that were not measured. Two earlier versions were rejected: one as AI slop (a storyteller's voice), one as a spec sheet for developers.
 - Planned is called planned, untested is called untested. No findings never reads as "safe". No Touch ID.
