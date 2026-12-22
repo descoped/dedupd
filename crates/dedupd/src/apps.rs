@@ -35,20 +35,20 @@ pub fn cmd_apps(o: &Opened, model: Option<String>, as_json: bool) -> Result<()> 
     if as_json {
         println!("{}", serde_json::to_string_pretty(&detail.variants)?);
     } else {
-        show::print_variants(&detail, true);
+        show::print_variants(o, &detail, true);
     }
     Ok(())
 }
 
 fn overview(o: &Opened, installed: &Installed, as_json: bool) -> Result<()> {
     if as_json {
-        let apps: Vec<_> = profile::profiles()
-            .iter()
+        let apps: Vec<_> = installed
+            .profiles()
             .map(|p| {
                 let version = installed.version(p.app);
                 json!({
                     "app": p.app.as_str(),
-                    "name": p.name,
+                    "name": installed.name(p),
                     "models": o.engine.dirs.models(p.app),
                     "version": version,
                     "version_state": p.version_state(None, version),
@@ -67,15 +67,17 @@ fn overview(o: &Opened, installed: &Installed, as_json: bool) -> Result<()> {
             human(mac.gpu_memory)
         );
     }
-    for p in profile::profiles() {
+    for p in installed.profiles() {
         let version = installed.version(p.app);
         println!(
             "{}{} ({})",
-            p.name,
+            installed.name(p),
             version.map(|v| format!(" {v}")).unwrap_or_default(),
             tried(p.version_state(None, version))
         );
-        println!("  models in {}", o.engine.dirs.models(p.app).display());
+        if let Some(folder) = o.engine.dirs.models(p.app) {
+            println!("  models in {}", folder.display());
+        }
         for m in &p.methods {
             println!(
                 "  {:<22} {}, {}{}",

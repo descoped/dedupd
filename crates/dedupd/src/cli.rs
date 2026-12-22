@@ -5,6 +5,7 @@
 //! earlier versions are in `old_names`, not here.
 
 use crate::agree::Change;
+use crate::providers::app_words;
 use crate::{launchd, scanner, shell_command, skill};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use dedupd_api::app::App;
@@ -40,8 +41,7 @@ pub struct Cli {
 pub struct ModelArgs {
     /// The model: org/repo, org/repo:Q4_K_M or org/repo@revision
     pub model: String,
-    /// Apps to activate the model in: bionic, ollama, hf (also: mlx, llama.cpp)
-    #[arg(long = "for", value_delimiter = ',', value_name = "APPS")]
+    #[arg(long = "for", value_delimiter = ',', value_name = "APPS", value_parser = crate::providers::app, help = format!("Apps to activate the model in: {} (also: mlx, llama.cpp)", app_words()))]
     pub apps: Vec<App>,
     /// Only files matching these patterns, for example '*Q8_0*.gguf'
     #[arg(long, value_delimiter = ',', value_name = "PATTERNS")]
@@ -53,8 +53,7 @@ pub enum Command {
     /// List the models in the library
     #[command(visible_alias = "ls")]
     List {
-        /// Only models in these apps: bionic, ollama, hf
-        #[arg(long = "app", value_delimiter = ',', value_name = "APPS")]
+        #[arg(long = "app", value_delimiter = ',', value_name = "APPS", value_parser = crate::providers::app, help = format!("Only models in these apps: {}", app_words()))]
         apps: Vec<App>,
         /// Only archived models
         #[arg(long, conflicts_with = "apps")]
@@ -91,8 +90,7 @@ pub enum Command {
     Deactivate {
         /// The model, as org/repo
         model: String,
-        /// Apps to remove it from: bionic, ollama, hf [default: every app that has it]
-        #[arg(long = "from", value_delimiter = ',', value_name = "APPS")]
+        #[arg(long = "from", value_delimiter = ',', value_name = "APPS", value_parser = crate::providers::app, help = format!("Apps to remove it from: {} [default: every app that has it]", app_words()))]
         apps: Vec<App>,
         #[command(flatten)]
         change: Change,
@@ -138,8 +136,7 @@ pub enum Command {
     },
     /// Add the models your apps already hold to the store
     Adopt {
-        /// Apps to read: bionic, ollama, hf [default: all]
-        #[arg(long = "from", value_delimiter = ',', value_name = "APPS")]
+        #[arg(long = "from", value_delimiter = ',', value_name = "APPS", value_parser = crate::providers::app, help = format!("Apps to read: {} [default: all]", app_words()))]
         apps: Vec<App>,
         /// Read this folder as a Bionic models folder instead of the apps' own folders
         #[arg(long, value_name = "DIR")]

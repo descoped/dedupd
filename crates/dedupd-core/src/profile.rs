@@ -18,10 +18,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const SOURCES: [&str; 3] = [
+const SOURCES: [&str; 4] = [
     include_str!("../profiles/bionic.toml"),
     include_str!("../profiles/ollama.toml"),
     include_str!("../profiles/hf.toml"),
+    include_str!("../profiles/source_cache.toml"),
 ];
 
 /// New disk space a method takes, in words.
@@ -452,8 +453,9 @@ impl Installed {
                 (Some(bundle), _) => {
                     bundle_version(&dirs.apps.join(bundle).join("Contents/Info.plist"))
                 }
-                (None, Some(file)) => std::fs::read_to_string(dirs.models(p.app).join(file))
-                    .ok()
+                (None, Some(file)) => dirs
+                    .models(p.app)
+                    .and_then(|dir| std::fs::read_to_string(dir.join(file)).ok())
                     .map(|v| v.trim().to_string())
                     .filter(|v| !v.is_empty()),
                 (None, None) => None,
@@ -486,6 +488,23 @@ impl Installed {
         self.versions.get(app.as_str()).map(String::as_str)
     }
 
+    /// The profiles of the apps there can be with these sources: the cache
+    /// of a source's tools is left out when no source has one.
+    pub fn profiles(&self) -> impl Iterator<Item = &'static Profile> {
+        let cache = self.sources.with_cache().is_some();
+        profiles()
+            .iter()
+            .filter(move |p| p.app != App::SourceCache || cache)
+    }
+
+    /// The app's name at the start of a sentence.
+    pub fn name(&self, profile: &Profile) -> String {
+        match self.sources.with_cache() {
+            Some((_, cache)) if profile.app == App::SourceCache => format!("The {}", cache.title),
+            _ => profile.name.clone(),
+        }
+    }
+
     /// The app's command line tool, when the app is installed and has one.
     pub fn command(&self, app: App) -> Option<&Path> {
         self.commands.get(app.as_str()).map(PathBuf::as_path)
@@ -494,8 +513,8 @@ impl Installed {
 
 /// The answer of every app for one model.
 fn decisions(traits: &Traits, installed: &Installed) -> Vec<Decision> {
-    profiles()
-        .iter()
+    installed
+        .profiles()
         .map(|p| p.decide_as_found(traits, installed.version(p.app), installed.is_there(p.app)))
         .collect()
 }
@@ -567,20 +586,33 @@ fn not_from_there(sources: &Sources, repo: &str, app: App) -> Option<String> {
     if foreign || !names::is_model_name(names::without_host(repo)) {
         return Some("the model is from a source this dedupd does not download from".into());
     }
-    (app == App::Hf)
-        .then(|| not_in_hf_cache(sources, repo))
-        .flatten()
+    not_in_cache(sources, repo, app)
 }
 
-/// Why a model from another source is not put into the Hugging Face cache,
-/// which names a model by its commit at Hugging Face; `None` for one from
-/// there.
-pub fn not_in_hf_cache(sources: &Sources, repo: &str) -> Option<String> {
-    names::host(repo).map(|_| {
-        format!(
-            "the Hugging Face cache holds only models from Hugging Face, and this one is from {}",
-            sources.title(repo)
-        )
+/// Why a model is not put into `app` when that is a cache and the model is
+/// from another source: a cache names a model as its own source does. The
+/// cache it does go into is named.
+pub fn not_in_cache(sources: &Sources, repo: &str, app: App) -> Option<String> {
+    let own = sources.of(repo).and_then(|(source, _)| source.cache);
+    let holds = match (app, own) {
+        (App::Hf, None) if names::host(repo).is_none() => return None,
+        (App::SourceCache, Some(_)) => return None,
+        (App::Hf, _) => "the Hugging Face cache holds only models from Hugging Face".to_string(),
+        (App::SourceCache, _) => {
+            let Some((source, cache)) = sources.with_cache() else {
+                return Some("no source this dedupd has keeps a cache of its own".into());
+            };
+            format!(
+                "the {} holds only models from {}",
+                cache.title, source.title
+            )
+        }
+        _ => return None,
+    };
+    let title = sources.title(repo);
+    Some(match own {
+        Some(own) => format!("{holds}; one from {title} goes into the {}", own.title),
+        None => format!("{holds}, and this one is from {title}"),
     })
 }
 
@@ -632,7 +664,7 @@ pub fn runners(kind: Kind) -> (Vec<&'static str>, bool) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Judged {
     pub format: Format,
-    /// One per app, in the order of `App::ALL`.
+    /// One per app there is with these sources, in the order of `App::ALL`.
     pub decisions: Vec<Decision>,
 }
 
@@ -658,11 +690,11 @@ impl Judged {
 /// Every app with its installed version and the formats dedupd can put
 /// into it.
 pub fn apps(installed: &Installed) -> Vec<AppInfo> {
-    profiles()
-        .iter()
+    installed
+        .profiles()
         .map(|p| AppInfo {
             app: p.app,
-            name: p.name.clone(),
+            name: installed.name(p),
             version: installed.version(p.app).map(str::to_string),
             takes: taken(p),
         })
@@ -779,7 +811,9 @@ mod tests {
         for (p, app) in all.iter().zip(App::ALL) {
             assert_eq!(p.app, app);
             assert!(!p.methods.is_empty());
-            assert!(p.detect.bundle.is_some() || p.detect.file.is_some());
+            // A cache of a source's tools states no version.
+            let detected = p.detect.bundle.is_some() || p.detect.file.is_some();
+            assert_eq!(detected, app != App::SourceCache);
         }
     }
 

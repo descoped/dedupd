@@ -11,6 +11,7 @@
 //! client: the checks of what comes from outside ([`names`]) and the pacing
 //! of requests ([`governor`]).
 
+mod cache;
 pub mod description;
 mod error;
 pub mod governor;
@@ -21,6 +22,7 @@ mod revision;
 mod search;
 mod source;
 
+pub use cache::{CacheLayout, CachedModel, ToolCache};
 pub use error::{ProviderError, is_temporary};
 pub use providers::Providers;
 pub use revision::{Described, Expect, RepoFile, Signals, Snapshot, is_commit, ref_name};

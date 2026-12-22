@@ -178,6 +178,12 @@
           "bytes": 0,
           "files": 0,
           "store": "Internal"
+        },
+        {
+          "app": "source-cache",
+          "bytes": 0,
+          "files": 0,
+          "store": "Internal"
         }
       ],
       "decisions": [
@@ -205,6 +211,15 @@
           "method": "clone",
           "reason": "Shares the stored files",
           "state": "ready",
+          "version": null,
+          "version_state": "unknown"
+        },
+        {
+          "app": "source-cache",
+          "cost": "none",
+          "method": null,
+          "reason": "the ModelScope cache holds only models from ModelScope, and this one is from Hugging Face",
+          "state": "no",
           "version": null,
           "version_state": "unknown"
         }

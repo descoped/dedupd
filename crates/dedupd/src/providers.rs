@@ -5,11 +5,41 @@
 //! other one is a cargo feature of this program.
 
 use anyhow::{Result, ensure};
+use dedupd_api::app::{App, UnknownApp};
 use dedupd_core::config::Config;
-use dedupd_provider::Providers;
 use dedupd_provider::governor::Governor;
+use dedupd_provider::{Providers, Source};
 use dedupd_provider_huggingface::{HuggingFace, SOURCE, Token};
 use std::sync::Arc;
+
+/// The sources besides Hugging Face that are built in.
+const MORE: &[&Source] = &[
+    #[cfg(feature = "modelscope")]
+    &dedupd_provider_modelscope::SOURCE,
+];
+
+/// The words for the apps, as a list for the help.
+pub fn app_words() -> String {
+    let own = App::ALL.into_iter().filter(|app| *app != App::SourceCache);
+    let mut words: Vec<&str> = own.map(App::as_str).collect();
+    words.extend(MORE.iter().filter(|s| s.cache.is_some()).map(|s| s.id));
+    words.join(", ")
+}
+
+/// The app a word on the command line stands for: an app's own, or a
+/// source's for the cache its tools read.
+pub fn app(word: &str) -> Result<App, String> {
+    let cache = |id: &str| MORE.iter().any(|s| s.cache.is_some() && s.id == id);
+    match word.trim().to_lowercase() {
+        id if cache(&id) => Ok(App::SourceCache),
+        _ => word.parse().map_err(|_: UnknownApp| {
+            format!(
+                "unknown app {word}; use one of {} (also: mlx, llama.cpp)",
+                app_words()
+            )
+        }),
+    }
+}
 
 /// The providers that are built in, Hugging Face first, which `governor`
 /// paces together with the downloads. Hugging Face is asked at `endpoint`,
@@ -90,6 +120,22 @@ mod tests {
         assert_eq!(at(&set, Some("http://127.0.0.1:3")), "http://127.0.0.1:3");
         assert_eq!(at(&set, None), "http://127.0.0.1:2");
         assert_eq!(at(&Config::default(), None), "https://huggingface.co");
+    }
+
+    #[test]
+    fn a_source_with_a_cache_is_a_word_for_it() {
+        assert_eq!(app("lm-studio"), Ok(App::Bionic));
+        let refused = app("gimp").unwrap_err();
+        assert!(refused.contains("unknown app gimp"), "{refused}");
+        let sources = with(&Config::default(), None).unwrap().sources();
+        let ids: Vec<&str> = sources.iter().map(|s| s.id).collect();
+        assert_eq!(ids[1..], MORE.iter().map(|s| s.id).collect::<Vec<_>>());
+        // There is one place for such a cache (`App::SourceCache`).
+        assert!(sources.iter().filter(|s| s.cache.is_some()).count() <= 1);
+        for source in sources.iter().filter(|s| s.cache.is_some()) {
+            assert_eq!(app(source.id), Ok(App::SourceCache));
+            assert!(refused.contains(source.id), "{refused}");
+        }
     }
 
     #[test]

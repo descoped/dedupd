@@ -9,7 +9,7 @@ use axum::body::{Body, Bytes};
 use axum::http::{Method, StatusCode, header};
 use axum::response::Response;
 use dedupd_api::activity::ActivityList;
-use dedupd_api::app::{App, AppList};
+use dedupd_api::app::AppList;
 use dedupd_api::daemon::{ArchiveSetting, ArchivesBody, StoreSetting, StoresBody};
 use dedupd_api::daemon::{
     DaemonEvent, DaemonInfo, DaemonSettings, DaemonStatus, LogTail, Setting, Started,
@@ -95,13 +95,14 @@ fn store_settings(server: &Server) -> Vec<StoreSetting> {
                 .as_ref()
                 .and_then(|v| v.volume().ok())
                 .unwrap_or((0, 0));
-            let apps = App::ALL
-                .into_iter()
+            let apps = engine
+                .dirs
+                .there()
                 .filter(|app| {
-                    engine
-                        .store
-                        .for_folder(engine.dirs.models(*app))
-                        .is_ok_and(|v| v.root().home.root() == s.home.root())
+                    let folder = engine.dirs.models(*app);
+                    folder
+                        .and_then(|dir| engine.store.for_folder(dir).ok())
+                        .is_some_and(|v| v.root().home.root() == s.home.root())
                 })
                 .collect();
             StoreSetting {

@@ -47,6 +47,11 @@ enum RecordedProfiles {
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
     ]
 
     static let splitGGUF: [Decision] = [
@@ -62,6 +67,11 @@ enum RecordedProfiles {
         ),
         Decision(
             app: .huggingFace, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),
@@ -83,6 +93,11 @@ enum RecordedProfiles {
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
     ]
 
     static let mlx4: [Decision] = [
@@ -98,6 +113,11 @@ enum RecordedProfiles {
         ),
         Decision(
             app: .huggingFace, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),
@@ -119,6 +139,11 @@ enum RecordedProfiles {
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
     ]
 
     static let mlx8: [Decision] = [
@@ -137,6 +162,11 @@ enum RecordedProfiles {
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
     ]
 
     static let other: [Decision] = [
@@ -152,6 +182,11 @@ enum RecordedProfiles {
         ),
         Decision(
             app: .huggingFace, state: .ready, method: "clone", cost: .nothing,
+            reason: "Shares the stored files",
+            version: nil, versionState: .unknown
+        ),
+        Decision(
+            app: .sourceCache, state: .ready, method: "clone", cost: .nothing,
             reason: "Shares the stored files",
             version: nil, versionState: .unknown
         ),

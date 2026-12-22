@@ -1,3 +1,4 @@
+use crate::cache::ToolCache;
 use crate::names;
 use dedupd_api::hub::SearchSort;
 use dedupd_api::source::{ModelSource, UnsupportedSite};
@@ -24,6 +25,8 @@ pub struct Source {
     pub own_order: &'static str,
     /// Hosts that are near this site and are not supported, with their names.
     pub unsupported: &'static [(&'static str, &'static str)],
+    /// The cache its own tools read, when that is not the Hugging Face cache.
+    pub cache: Option<&'static ToolCache>,
 }
 
 impl Source {
@@ -73,6 +76,11 @@ impl From<&Source> for ModelSource {
                     title: title.to_string(),
                 })
                 .collect(),
+            cache: s.cache.map(|c| dedupd_api::source::ToolCache {
+                title: c.title.into(),
+                short_title: c.short_title.into(),
+                tools: c.tools.into(),
+            }),
         }
     }
 }
@@ -99,6 +107,11 @@ impl Sources {
         let (host, name) = names::split_host(repo);
         let site = self.iter().find(|s| s.host == host.unwrap_or_default())?;
         Some((site, name))
+    }
+
+    /// The site whose tools read a cache of their own, and that cache.
+    pub fn with_cache(&self) -> Option<(&'static Source, &'static ToolCache)> {
+        self.iter().find_map(|s| Some((s, s.cache?)))
     }
 
     /// Whether `repo` is a name in the library of a model from one of these.
@@ -140,6 +153,7 @@ mod tests {
         sorts: &SearchSort::ALL,
         own_order: "Trending",
         unsupported: &[],
+        cache: None,
     };
     const THERE: Source = Source {
         id: "there",
@@ -151,6 +165,7 @@ mod tests {
         sorts: &[SearchSort::Trending],
         own_order: "Default order",
         unsupported: &[("there.test", "There's other site")],
+        cache: None,
     };
 
     #[test]

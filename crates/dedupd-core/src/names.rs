@@ -56,6 +56,7 @@ mod tests {
         sorts: &[],
         own_order: "",
         unsupported: &[],
+        cache: None,
     };
 
     #[test]

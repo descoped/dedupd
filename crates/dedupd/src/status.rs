@@ -13,12 +13,13 @@ use serde_json::json;
 /// The apps whose folders are on the disk of the store at `root`.
 fn served(o: &Opened, root: &std::path::Path) -> Vec<App> {
     let e = &o.engine;
-    App::ALL
-        .into_iter()
+    e.dirs
+        .there()
         .filter(|app| {
-            e.store
-                .for_folder(e.dirs.models(*app))
-                .is_ok_and(|v| v.root().home.root() == root)
+            let folder = e.dirs.models(*app);
+            folder
+                .and_then(|dir| e.store.for_folder(dir).ok())
+                .is_some_and(|v| v.root().home.root() == root)
         })
         .collect()
 }
@@ -101,7 +102,7 @@ pub fn cmd_status(o: &Opened, as_json: bool) -> Result<()> {
     for s in e.store.stores() {
         let apps: Vec<&str> = served(o, s.home.root())
             .into_iter()
-            .map(App::as_str)
+            .map(|app| e.dirs.word(app))
             .collect();
         line(
             "store",
@@ -132,7 +133,12 @@ pub fn cmd_status(o: &Opened, as_json: bool) -> Result<()> {
     for a in &totals.apps {
         line(
             "app",
-            format!("{}: {} files, {}", a.app, a.files, human(a.bytes)),
+            format!(
+                "{}: {} files, {}",
+                e.dirs.word(a.app),
+                a.files,
+                human(a.bytes)
+            ),
         );
     }
     line(

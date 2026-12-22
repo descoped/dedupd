@@ -8,6 +8,8 @@
 //! stands for that here, unless a repository has a branch of that name.
 //! Only open models: no account and no token is used.
 
+mod cache;
+
 use dedupd_api::hub::{SearchQuery, SearchSort};
 use dedupd_api::library::ModelMeta;
 use dedupd_api::url::{encode_component, encode_path};
@@ -39,6 +41,7 @@ pub const SOURCE: Source = Source {
         ("modelscope.ai", "ModelScope's international site"),
         ("www.modelscope.ai", "ModelScope's international site"),
     ],
+    cache: Some(&cache::CACHE),
 };
 
 pub struct ModelScope {

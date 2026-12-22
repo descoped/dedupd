@@ -39,18 +39,17 @@ pub struct Happened {
     pub result: std::result::Result<String, String>,
 }
 
-/// The sentences of the list.
-pub fn activated(app: App) -> String {
-    format!("Activated in {}", app.title())
+/// The sentences of the list. An app is named as `AppDirs::title` does.
+pub fn activated(app: &str) -> String {
+    format!("Activated in {app}")
 }
 
 /// The sentence for files removed from `app` when nothing says how many
 /// of the model's files it still has.
-pub fn removed_from(app: App, removed: usize) -> String {
+pub fn removed_from(app: &str, removed: usize) -> String {
     format!(
-        "Removed {} from {}; how much of the model is left there could not be read",
+        "Removed {} from {app}; how much of the model is left there could not be read",
         count(removed as u64, "file"),
-        app.title()
     )
 }
 
@@ -84,15 +83,12 @@ pub fn consented(action: &str, findings: &str) -> String {
 }
 
 /// The sentence for a model taken out of `app`.
-pub fn deactivated(app: App) -> String {
-    format!("Deactivated in {}", app.title())
+pub fn deactivated(app: &str) -> String {
+    format!("Deactivated in {app}")
 }
 
-pub fn partly_deactivated(app: App, removed: usize, left: usize) -> String {
-    format!(
-        "Partly deactivated in {}: {removed} files removed, {left} left there",
-        app.title()
-    )
+pub fn partly_deactivated(app: &str, removed: usize, left: usize) -> String {
+    format!("Partly deactivated in {app}: {removed} files removed, {left} left there")
 }
 
 pub const ARCHIVED: &str = "Moved to the archive disk";
@@ -309,13 +305,14 @@ pub fn record_activations(
     apps: &[App],
     placed: &[PlacedApp],
     skipped: &[NotActivated],
+    title: &dyn Fn(App) -> String,
 ) {
     let happened = apps
         .iter()
         .map(|app| {
             let result = match skipped.iter().find(|s| s.app == *app) {
                 Some(s) => Err(s.reason.clone()),
-                None if placed.iter().any(|p| p.app == *app) => Ok(activated(*app)),
+                None if placed.iter().any(|p| p.app == *app) => Ok(activated(&title(*app))),
                 None => Err("no reason was given".to_string()),
             };
             Happened {
@@ -516,6 +513,7 @@ mod tests {
             &[App::Bionic, App::Ollama, App::Hf],
             &placed,
             &skipped,
+            &|app| app.title().to_string(),
         );
 
         let entries = recent(&home, 10);
@@ -548,7 +546,7 @@ mod tests {
             "org/a",
             Some(App::Bionic),
             &nothing,
-            |n| (*n > 0).then(|| deactivated(App::Bionic)),
+            |n| (*n > 0).then(|| deactivated("Bionic")),
         );
         let failed: Result<usize> = Err(anyhow::anyhow!("removing x: permission denied"));
         record_result(

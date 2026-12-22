@@ -127,7 +127,7 @@ fn plan_noting(
             blocked = Some(format!(
                 "{} cannot be taken out of {}: {}, {}",
                 repo,
-                app.title(),
+                dirs.title(app),
                 first.path,
                 first.why
             ));

@@ -80,6 +80,10 @@ pub fn cmd_deactivate(o: &Opened, typed: &str, apps: Vec<App>, change: Change) -
             })
             .collect()
     };
+    let names = |apps: &[App]| -> String {
+        let words: Vec<&str> = apps.iter().map(|a| e.dirs.word(*a)).collect();
+        words.join(", ")
+    };
     let asked = names(&apps);
     let apps: Vec<App> = match apps.is_empty() {
         true => holding,
@@ -141,11 +145,6 @@ pub fn cmd_deactivate(o: &Opened, typed: &str, apps: Vec<App>, change: Change) -
     }
     println!("The stored copy stays, so the model can be activated again without downloading.");
     Ok(())
-}
-
-fn names(apps: &[App]) -> String {
-    let names: Vec<&str> = apps.iter().map(|a| a.as_str()).collect();
-    names.join(", ")
 }
 
 /// Have the daemon archive or restore `repo`, when one runs on this home:

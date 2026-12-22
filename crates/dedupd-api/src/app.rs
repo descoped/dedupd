@@ -15,9 +15,14 @@ pub enum App {
     /// llama.cpp all read.
     #[cfg_attr(feature = "ffi", uniffi(name = "huggingFace"))]
     Hf,
+    /// The cache that the tools of the model's own source read, for a source
+    /// whose tools do not use the Hugging Face cache. What it is called is
+    /// the source's to say (`ModelSource.cache`).
+    #[serde(rename = "source-cache")]
+    SourceCache,
 }
 
-crate::all_variants!(App: Bionic, Ollama, Hf);
+crate::all_variants!(App: Bionic, Ollama, Hf, SourceCache);
 
 impl App {
     /// The app's short name, as the control API and the database write it.
@@ -26,15 +31,24 @@ impl App {
             App::Bionic => "bionic",
             App::Ollama => "ollama",
             App::Hf => "hf",
+            App::SourceCache => "source-cache",
         }
     }
 
-    /// The app's name in a sentence.
+    /// Whether it only keeps files for tools that ask for a model by its
+    /// name, and runs none itself.
+    pub const fn is_cache(self) -> bool {
+        matches!(self, App::Hf | App::SourceCache)
+    }
+
+    /// The app's name in a sentence; for the cache of a source, where its
+    /// name is not known.
     pub const fn title(self) -> &'static str {
         match self {
             App::Bionic => "Bionic",
             App::Ollama => "Ollama",
             App::Hf => "the Hugging Face cache",
+            App::SourceCache => "the cache of its source",
         }
     }
 }
@@ -88,7 +102,8 @@ pub struct Machine {
     pub tight_up_to: u64,
 }
 
-/// The answer to `apps`: every app, in the order of [`App::ALL`].
+/// The answer to `apps`: every app there is with
+/// these sources, in the order of [`App::ALL`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct AppList {
@@ -108,7 +123,12 @@ pub struct UnknownApp(pub String);
 
 impl std::fmt::Display for UnknownApp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let names: Vec<&str> = App::ALL.iter().map(|app| app.as_str()).collect();
+        // The cache of a source is named by the source, which this cannot.
+        let names: Vec<&str> = App::ALL
+            .iter()
+            .filter(|app| **app != App::SourceCache)
+            .map(|app| app.as_str())
+            .collect();
         let (last, first) = names.split_last().expect("there are apps");
         write!(
             f,
@@ -130,6 +150,7 @@ impl std::str::FromStr for App {
             "bionic" | "lmstudio" | "lm-studio" => App::Bionic,
             "ollama" => App::Ollama,
             "hf" | "huggingface" | "mlx" | "llama.cpp" | "llamacpp" => App::Hf,
+            "source-cache" => App::SourceCache,
             other => return Err(UnknownApp(other.to_string())),
         })
     }

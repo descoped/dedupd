@@ -26,6 +26,21 @@ pub struct ModelSource {
     /// What its own order (`SearchSort.trending`) is called.
     pub own_order: String,
     pub unsupported: Vec<UnsupportedSite>,
+    /// The cache its own tools read, when that is not the Hugging Face
+    /// cache; its models can be activated in it (`App::SourceCache`).
+    #[serde(default)]
+    pub cache: Option<ToolCache>,
+}
+
+/// The cache on this Mac that the tools of a source read.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct ToolCache {
+    /// Its name without an article: "Example cache".
+    pub title: String,
+    pub short_title: String,
+    /// The tools that read it, as a list in words.
+    pub tools: String,
 }
 
 /// A host near a source that dedupd does not download from.

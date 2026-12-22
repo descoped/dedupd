@@ -3,14 +3,16 @@
 //! Each file is hashed, checked against what the provider says the repository
 //! contains, and cloned into the store. The app's own files are only read.
 
-use crate::db::{Db, MANIFEST_FROM_APP, NewPlacement, ORIGIN_ADOPTED, PROVIDER_HF, lock};
+use crate::db::{
+    Db, MANIFEST_FROM_APP, NewPlacement, ORIGIN_ADOPTED, PROVIDER_HF, PROVIDER_OLLAMA, lock,
+};
 use crate::hash::{FileHashes, hash_file};
 use crate::sources::{LocalFile, LocalRepo};
 use crate::store::{Added, Fingerprint, Store};
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::library::VerifyState;
-use dedupd_provider::{ProviderError, Providers, RepoFile, Snapshot, Sources};
+use dedupd_provider::{ProviderError, Providers, RepoFile, Snapshot, Sources, names};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -205,15 +207,15 @@ async fn plan_repo(
     on_event: &mut (dyn FnMut(Event<'_>) + Send),
 ) -> Result<(RepoState, RepoOutcome, Vec<Job>)> {
     let revision = repo.revision.as_deref().unwrap_or("main");
-    // Only Hugging Face repositories can be checked against the Hub, and
-    // only by a name and a revision that are ones: both come from folder
-    // names here and go into the address asked. Anything else is adopted
-    // without asking.
+    // Only a model of a source that dedupd downloads from can be checked,
+    // and only by a name and a revision that are ones: both come from
+    // folder names here and go into the address asked. Anything else is
+    // adopted without asking.
     let asked = providers
         .filter(|_| {
-            repo.provider == PROVIDER_HF
-                && crate::names::is_repo_name(&repo.name)
-                && (revision == "main" || dedupd_provider::is_commit(revision))
+            repo.provider != PROVIDER_OLLAMA
+                && names::is_repo_name(names::without_host(&repo.name))
+                && names::is_revision(revision)
         })
         .and_then(|p| p.of(&repo.name));
     let (upstream, snapshot) = match asked {
@@ -562,7 +564,7 @@ pub fn scan_apps(
     dirs: &crate::place::AppDirs,
     apps: &[App],
 ) -> Result<Vec<LocalRepo>> {
-    use crate::sources::{bionic, hf_cache, ollama};
+    use crate::sources::{bionic, hf_cache, ollama, source_cache};
     let mut repos = Vec::new();
     for app in apps {
         match app {
@@ -657,6 +659,11 @@ pub fn scan_apps(
                 }
                 scanned.retain(|r| !r.files.is_empty());
                 repos.extend(scanned);
+            }
+            App::SourceCache => {
+                if let Some(cache) = &dirs.source_cache {
+                    repos.extend(source_cache::scan(cache)?);
+                }
             }
             App::Bionic => {}
         }

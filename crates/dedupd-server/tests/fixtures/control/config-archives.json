@@ -34,7 +34,8 @@
       "apps": [
         "bionic",
         "ollama",
-        "hf"
+        "hf",
+        "source-cache"
       ],
       "attached": true,
       "free": 400000000000,

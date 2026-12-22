@@ -5,14 +5,15 @@ mod common;
 
 use common::{COMMIT, Ranged, engine, sha256};
 use dedupd_api::app::App;
-use dedupd_api::library::UpstreamState;
+use dedupd_api::library::{UpstreamState, VerifyState};
 use dedupd_core::engine::Engine;
 use dedupd_core::pull::{self, PullRequest};
-use dedupd_core::{Home, adopt, archive, delete, library};
+use dedupd_core::{Home, adopt, archive, delete, library, maintain};
 use dedupd_provider::{Provider, ProviderError, Sources};
 use dedupd_provider_modelscope::{ModelScope, SOURCE};
 use serde_json::{Value, json};
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 use wiremock::matchers::{header_exists, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -164,9 +165,14 @@ async fn a_model_from_modelscope_is_stored_and_put_into_the_apps() {
     // Asked for in other capitals; it is kept as ModelScope spells it.
     let done = pulled(&f, "modelscope.cn/org/repo-gguf:Q4_K_M", &App::ALL).await;
     let placed: Vec<App> = done.placed.iter().map(|p| p.app).collect();
-    assert_eq!(placed, [App::Bionic, App::Ollama], "{done:?}");
+    let takes = [App::Bionic, App::Ollama, App::SourceCache];
+    assert_eq!(placed, takes, "{done:?}");
     assert_eq!(done.skipped.len(), 1);
-    assert!(done.skipped[0].reason.contains("from ModelScope"));
+    let why = &done.skipped[0].reason;
+    assert!(
+        why.contains("one from ModelScope goes into the ModelScope cache"),
+        "{why}"
+    );
     assert!(!done.skipped[0].temporary);
 
     let sha = sha256(&f.source.weights);
@@ -189,10 +195,139 @@ async fn a_model_from_modelscope_is_stored_and_put_into_the_apps() {
     let detail = library::model(&e.db, &e.store, &e.dirs, REPO, &installed)
         .unwrap()
         .unwrap();
-    assert_eq!(detail.variants[0].usable_by, [App::Bionic, App::Ollama]);
+    assert_eq!(detail.variants[0].usable_by, takes);
     // An edition of the same model as the publisher's on Hugging Face.
     let there = dedupd_api::family::of(NAME, &model.meta);
     assert_eq!(model.family.key, there.key);
+}
+
+/// The folder ModelScope's tools look for the model in.
+fn cached(e: &Engine) -> std::path::PathBuf {
+    let root = &e.dirs.source_cache.as_ref().unwrap().root;
+    root.join("models/Org--Repo-GGUF/snapshots/master")
+}
+
+/// What its tools leave beside a model's folder after a download.
+fn link_of_the_tools(e: &Engine) -> std::path::PathBuf {
+    let models = cached(e).ancestors().nth(3).unwrap().to_path_buf();
+    let link = models.join(NAME);
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("../Org--Repo-GGUF/snapshots/master", &link).unwrap();
+    link
+}
+
+async fn adopted(e: &Engine) -> Vec<adopt::RepoOutcome> {
+    let found = adopt::scan_apps(
+        &e.db,
+        &e.sources(),
+        &e.dirs,
+        &e.dirs.there().collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let opts = adopt::Options::default();
+    adopt::adopt(
+        &e.db,
+        &e.store,
+        Some(&e.providers),
+        found,
+        &opts,
+        &mut |_| {},
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_model_goes_into_modelscopes_cache_and_out_of_it() {
+    let f = fixture().await;
+    let e = &f.e;
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::SourceCache]).await;
+    let folder = cached(e);
+    assert_eq!(fs::read(folder.join(WEIGHTS)).unwrap(), f.source.weights);
+    assert!(folder.join("README.md").is_file());
+    let link = link_of_the_tools(e);
+    // A scan finds the same model there, and nothing new.
+    let again = adopted(e).await;
+    assert_eq!(names(e), [REPO]);
+    let files = again.iter().flat_map(|r| &r.files);
+    assert!(files.clone().count() == 2 && files.clone().all(|f| f.verify == VerifyState::Verified));
+    assert!(
+        files
+            .into_iter()
+            .all(|f| f.action == adopt::Action::Unchanged)
+    );
+    let places = library::locations(&e.db, &e.store, &e.dirs).unwrap();
+    let cache = places.apps.last().unwrap();
+    assert_eq!((cache.app, cache.models), (Some(App::SourceCache), 1));
+
+    let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, REPO, App::SourceCache).unwrap();
+    assert_eq!((plan.remove.len(), plan.keep.len()), (2, 0));
+    maintain::deactivate(&e.db, &e.store, &e.dirs, &plan).unwrap();
+    // Neither the folder nor the link to it is left, which the tools would
+    // take for a download; the cache itself stays.
+    let models = e.dirs.models(App::SourceCache).unwrap().join("models");
+    assert!(!models.exists() && !link.is_symlink());
+    assert!(e.dirs.models(App::SourceCache).unwrap().is_dir());
+    assert!(e.store.contains(&sha256(&f.source.weights)));
+    let told: Vec<String> = dedupd_core::activity::recent(e.store.home(), 2)
+        .into_iter()
+        .map(|a| a.text)
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "Deactivated in the ModelScope cache",
+            "Activated in the ModelScope cache"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn what_modelscopes_tools_downloaded_is_adopted_and_shared() {
+    let f = fixture().await;
+    let e = &f.e;
+    let folder = cached(e);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(WEIGHTS), &f.source.weights).unwrap();
+    // A download that is not finished, and the link of the tools.
+    fs::write(folder.join("other.gguf.incomplete"), b"part").unwrap();
+    link_of_the_tools(e);
+    let found = adopted(e).await;
+    assert_eq!(names(e), [REPO]);
+    assert_eq!(found.len(), 1);
+    let files: Vec<_> = found[0]
+        .files
+        .iter()
+        .map(|f| (&*f.rel_path, f.verify))
+        .collect();
+    assert_eq!(files, [(WEIGHTS, VerifyState::Verified)]);
+    assert!(e.store.contains(&sha256(&f.source.weights)));
+
+    // Activating it adds what is missing and leaves the file that is there.
+    let before = fs::metadata(folder.join(WEIGHTS)).unwrap().ino();
+    let done = pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::SourceCache]).await;
+    let placed = &done.placed[0];
+    assert_eq!((placed.present, placed.cloned), (1, 1), "{done:?}");
+    assert_eq!(fs::metadata(folder.join(WEIGHTS)).unwrap().ino(), before);
+}
+
+#[tokio::test]
+async fn a_folder_of_an_older_version_is_used_as_its_tools_do() {
+    let f = fixture().await;
+    let e = &f.e;
+    let old = e
+        .dirs
+        .models(App::SourceCache)
+        .unwrap()
+        .join("hub/models")
+        .join(NAME);
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join(".msc"), b"a record").unwrap();
+    fs::write(old.join("README.md"), b"# Repo\n").unwrap();
+    let done = pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::SourceCache]).await;
+    assert_eq!((done.placed[0].present, done.placed[0].cloned), (1, 1));
+    assert!(old.join(WEIGHTS).is_file() && !cached(e).exists());
+    assert_eq!(adopted(e).await[0].files.len(), 2);
 }
 
 #[tokio::test]

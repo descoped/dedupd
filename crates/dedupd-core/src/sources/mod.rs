@@ -4,6 +4,7 @@
 pub mod bionic;
 pub mod hf_cache;
 pub mod ollama;
+pub mod source_cache;
 
 use crate::store::Fingerprint;
 use std::path::{Path, PathBuf};

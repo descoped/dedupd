@@ -646,7 +646,7 @@ pub(crate) fn unplace_plan_noting(
             })
             .collect(),
         App::Hf => hf_links(&hf_repo_dir(dirs, repo), &going),
-        App::Bionic => Vec::new(),
+        App::Bionic | App::SourceCache => Vec::new(),
     };
     Ok((plan, leaves))
 }
@@ -790,6 +790,7 @@ pub fn deactivate(
     plan: &UnplacePlan,
 ) -> Result<usize> {
     let app = plan.app;
+    let name = dirs.title(app);
     let done = unplace_apply(db, dirs, plan);
     // How many files of the model the app still has; `None` when the
     // database cannot say, which is not "none".
@@ -809,9 +810,11 @@ pub fn deactivate(
         &done,
         |removed| match (*removed, left()) {
             (0, _) => None,
-            (_, Some(0)) => Some(crate::activity::deactivated(app)),
-            (removed, Some(left)) => Some(crate::activity::partly_deactivated(app, removed, left)),
-            (removed, None) => Some(crate::activity::removed_from(app, removed)),
+            (_, Some(0)) => Some(crate::activity::deactivated(&name)),
+            (removed, Some(left)) => {
+                Some(crate::activity::partly_deactivated(&name, removed, left))
+            }
+            (removed, None) => Some(crate::activity::removed_from(&name, removed)),
         },
     );
     done
@@ -898,11 +901,10 @@ pub fn unplace_apply(db: &Mutex<Db>, dirs: &AppDirs, plan: &UnplacePlan) -> Resu
     }
     // Leave no empty folders behind. The app's own folder stays, and so do
     // the folders Ollama keeps directly in it.
-    let (stop, keep_top) = match app {
-        App::Bionic => (dirs.bionic.as_path(), false),
-        App::Hf => (dirs.hf_cache.as_path(), false),
-        App::Ollama => (dirs.ollama.as_path(), true),
+    let Some(stop) = dirs.models(app) else {
+        return Ok(removed.len());
     };
+    let keep_top = app == App::Ollama;
     let mut folders: Vec<PathBuf> = removed
         .iter()
         .chain(&links)
@@ -924,6 +926,16 @@ pub fn unplace_apply(db: &Mutex<Db>, dirs: &AppDirs, plan: &UnplacePlan) -> Resu
                 None => break,
             }
         }
+    }
+    // The tools' own link to the model's folder, when that has gone.
+    if app == App::SourceCache
+        && let Some(cache) = &dirs.source_cache
+        && let Some(name) = cache.name_of(&plan.repo)
+    {
+        let layout = cache.cache.layout;
+        layout
+            .clear_links(&cache.root, name)
+            .with_context(|| format!("removing the links to {name} in {}", cache.root.display()))?;
     }
     Ok(removed.len())
 }

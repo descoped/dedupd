@@ -8,10 +8,32 @@ use crate::store::{Fingerprint, Store};
 use anyhow::{Context, Result, bail};
 use dedupd_api::app::App;
 use dedupd_api::library::VerifyState;
+use dedupd_provider::{Source, Sources, ToolCache, names};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+/// The cache of a source's own tools on this Mac (`App::SourceCache`).
+#[derive(Debug, Clone)]
+pub struct SourceCache {
+    pub source: &'static Source,
+    pub cache: &'static ToolCache,
+    pub root: PathBuf,
+}
+
+impl SourceCache {
+    /// Its name in a sentence.
+    pub fn title(&self) -> String {
+        format!("the {}", self.cache.title)
+    }
+
+    /// The model's name at the source, when it is from there.
+    pub fn name_of<'a>(&self, repo: &'a str) -> Option<&'a str> {
+        let (host, name) = names::split_host(repo);
+        (host.unwrap_or_default() == self.source.host).then_some(name)
+    }
+}
 
 /// Where each app keeps its models.
 #[derive(Debug, Clone)]
@@ -19,6 +41,9 @@ pub struct AppDirs {
     pub bionic: PathBuf,
     pub ollama: PathBuf,
     pub hf_cache: PathBuf,
+    /// For a source whose tools have a cache of their own; none when no
+    /// source of this build has one.
+    pub source_cache: Option<SourceCache>,
     /// Where the apps themselves are installed; their versions are read
     /// from there.
     pub apps: PathBuf,
@@ -30,24 +55,44 @@ impl AppDirs {
     /// as its real path, without symbolic links, because a scan names files
     /// by their real paths and a placement by the folder: one file must have
     /// one name in the database.
-    pub fn resolve(config: &crate::config::Config) -> Result<Self> {
-        let dirs = Self::named(config)?;
+    pub fn resolve(config: &crate::config::Config, sources: &Sources) -> Result<Self> {
+        let dirs = Self::named(config, sources)?;
         Ok(Self {
             bionic: real_path(&dirs.bionic),
             ollama: real_path(&dirs.ollama),
             hf_cache: real_path(&dirs.hf_cache),
+            source_cache: dirs.source_cache.map(|c| SourceCache {
+                root: real_path(&c.root),
+                ..c
+            }),
             apps: dirs.apps,
         })
     }
 
-    fn named(config: &crate::config::Config) -> Result<Self> {
+    fn named(config: &crate::config::Config, sources: &Sources) -> Result<Self> {
         let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
         let env = |k: &str| {
             std::env::var_os(k)
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
         };
+        let source_cache = sources.with_cache();
+        let set = config.caches.clone().unwrap_or_default();
+        if let Some(id) = set
+            .keys()
+            .find(|id| source_cache.is_none_or(|(s, _)| s.id != id.as_str()))
+        {
+            bail!("[caches] in the settings names {id}, which is no source with a cache");
+        }
         Ok(Self {
+            source_cache: source_cache.map(|(source, cache)| SourceCache {
+                source,
+                cache,
+                root: set
+                    .get(source.id)
+                    .cloned()
+                    .unwrap_or_else(|| cache.layout.root(&env, &home)),
+            }),
             bionic: config
                 .bionic_models
                 .clone()
@@ -67,22 +112,59 @@ impl AppDirs {
         })
     }
 
-    /// All three under one folder; for tests and trials.
+    /// All of them under one folder; for tests and trials.
     pub fn under(root: &Path) -> Self {
         Self {
             bionic: root.join("lmstudio/models"),
             ollama: root.join("ollama/models"),
             hf_cache: root.join("huggingface/hub"),
+            source_cache: None,
             apps: root.join("Applications"),
         }
     }
 
-    /// The folder an app keeps its models in.
-    pub fn models(&self, app: App) -> &Path {
+    /// The same with the cache of a source's tools under `root` too.
+    pub fn with_cache_under(mut self, root: &Path, sources: &Sources) -> Self {
+        self.source_cache = sources.with_cache().map(|(source, cache)| SourceCache {
+            source,
+            cache,
+            root: root.join(source.id),
+        });
+        self
+    }
+
+    /// The folder an app keeps its models in. None for the cache of a
+    /// source's tools when no source here has one.
+    pub fn models(&self, app: App) -> Option<&Path> {
         match app {
-            App::Bionic => &self.bionic,
-            App::Ollama => &self.ollama,
-            App::Hf => &self.hf_cache,
+            App::Bionic => Some(&self.bionic),
+            App::Ollama => Some(&self.ollama),
+            App::Hf => Some(&self.hf_cache),
+            App::SourceCache => self.source_cache.as_ref().map(|c| c.root.as_path()),
+        }
+    }
+
+    /// The apps there are here, in the order of `App::ALL`.
+    pub fn there(&self) -> impl Iterator<Item = App> {
+        App::ALL
+            .into_iter()
+            .filter(|app| self.models(*app).is_some())
+    }
+
+    /// The word for an app on the command line: the cache of a source's
+    /// tools goes by the source's.
+    pub fn word(&self, app: App) -> &'static str {
+        match &self.source_cache {
+            Some(cache) if app == App::SourceCache => cache.source.id,
+            _ => app.as_str(),
+        }
+    }
+
+    /// What an app is called in a sentence.
+    pub fn title(&self, app: App) -> String {
+        match &self.source_cache {
+            Some(cache) if app == App::SourceCache => cache.title(),
+            _ => app.title().to_string(),
         }
     }
 }
@@ -251,6 +333,33 @@ pub fn place_bionic(dest: &Dest<'_>, commit: &str, items: &[Item]) -> Result<Pla
     for item in items {
         let t = Target {
             app: App::Bionic,
+            rel_path: &item.rel_path,
+            sha256: &item.sha256,
+            size: item.size,
+            commit: Some(commit),
+        };
+        place_clone(dest, &t, &base.join(&item.rel_path), &mut out)?;
+    }
+    Ok(out)
+}
+
+/// The cache of the model's own source: its files as they are, in the
+/// folder the source's tools look for `revision` in.
+pub fn place_source_cache(
+    dest: &Dest<'_>,
+    cache: &SourceCache,
+    commit: &str,
+    revision: &str,
+    items: &[Item],
+) -> Result<Placed> {
+    let mut out = Placed::default();
+    let name = cache
+        .name_of(dest.repo)
+        .with_context(|| format!("{} is not from {}", dest.repo, cache.source.title))?;
+    let base = cache.cache.layout.folder(&cache.root, name, revision);
+    for item in items {
+        let t = Target {
+            app: App::SourceCache,
             rel_path: &item.rel_path,
             sha256: &item.sha256,
             size: item.size,
