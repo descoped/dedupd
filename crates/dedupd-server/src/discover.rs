@@ -13,16 +13,15 @@ use dedupd_api::app::App;
 use dedupd_api::family;
 use dedupd_api::hub::{HubFile, HubModel, SearchHit, SearchPage, SearchQuery, SearchSort};
 use dedupd_api::library::ModelMeta;
-use dedupd_api::source;
 use dedupd_api::url::decode_path;
 use dedupd_core::db::provider_of;
 use dedupd_core::fit;
-use dedupd_core::hub::{HubError, TreeEntry, model_meta};
+use dedupd_core::hub::made_from;
 use dedupd_core::kind::Kind;
 use dedupd_core::library;
+use dedupd_core::names::without_host;
 use dedupd_core::profile::Installed;
-use dedupd_core::provider::huggingface::made_from;
-use serde_json::Value;
+use dedupd_provider::{Described, Found, ProviderError, RepoFile, description};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -38,38 +37,29 @@ const README_LIMIT: u64 = 512 * 1024;
 /// How long the page waits for it.
 const README_WAIT: Duration = Duration::from_secs(20);
 /// One model of a search answer: what the provider says, and what is here.
+/// `id` is its name in the library.
 fn hit(
-    info: &Value,
+    id: String,
+    found: &Found,
     here: &BTreeMap<String, Vec<App>>,
     busy: &[String],
     installed: &Installed,
-) -> Option<SearchHit> {
-    let id = info.get("id").and_then(|v| v.as_str())?;
-    let meta = model_meta(info);
-    Some(SearchHit {
+) -> SearchHit {
+    let meta = found.meta.clone();
+    SearchHit {
         fit: fit::with_runners(
-            fit::of_kind(
-                fit::estimate(info, &meta.formats, &installed.machines),
-                Kind::of(&meta),
-            ),
-            id,
+            fit::of_kind(fit::estimate(found, &installed.machines), Kind::of(&meta)),
+            &id,
             &meta,
             installed,
         ),
-        id: id.to_string(),
-        family: family::of(dedupd_core::names::without_host(id), &meta),
+        family: family::of(&found.name, &meta),
         meta,
-        archived: here.contains_key(id),
-        apps: here.get(id).cloned().unwrap_or_default(),
-        downloading: busy.iter().any(|repo| repo == id),
-    })
-}
-
-/// A search answer as the provider gave it, kept for a while.
-#[derive(Clone)]
-pub(crate) struct Found {
-    models: Vec<Value>,
-    next: Option<String>,
+        archived: here.contains_key(&id),
+        apps: here.get(&id).cloned().unwrap_or_default(),
+        downloading: busy.contains(&id),
+        id,
+    }
 }
 
 /// The repositories that have a download in the queue.
@@ -106,10 +96,10 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
     let asked = search_query(call);
     let size = call.param("limit").and_then(|n| n.parse().ok());
     let size = size.unwrap_or(PAGE).clamp(1, 100);
-    let Some(source) = source::from_id(&asked.source) else {
+    let Some(provider) = server.engine.at(&asked.source) else {
         return error(StatusCode::BAD_REQUEST, "that source is not known");
     };
-    let provider = server.engine.at(source);
+    let source = provider.source();
     if !provider.takes_cursor(asked.cursor.as_deref().unwrap_or_default(), size) {
         return error(
             StatusCode::BAD_REQUEST,
@@ -127,7 +117,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
         Some(answer) => answer,
         None => {
             let answer = match provider.search(&asked, size).await {
-                Ok((models, next)) => Found { models, next },
+                Ok(page) => page,
                 Err(e) => return hub_error(e),
             };
             let mut kept = held(&server.searches);
@@ -143,7 +133,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
     let (here, installed) = {
         let engine = server.engine.clone();
         let asked = blocking(move || {
-            let installed = Installed::detect(&engine.dirs).on(&engine.machines());
+            let installed = engine.installed();
             library::presence(&engine.db()).map(|here| (here, installed))
         });
         match asked.await {
@@ -156,7 +146,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
         models: answer
             .models
             .iter()
-            .filter_map(|m| hit(m, &here, &busy, &installed))
+            .map(|m| hit(source.named(&m.name), m, &here, &busy, &installed))
             .collect(),
         next: answer.next,
     })
@@ -166,10 +156,7 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
 /// other formats and quantizations. An optional part of the page: any
 /// failure gives none.
 async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<SearchHit> {
-    let base = meta
-        .base_model
-        .as_deref()
-        .unwrap_or(dedupd_core::names::without_host(repo));
+    let base = meta.base_model.as_deref().unwrap_or(without_host(repo));
     let Ok(models) = made_from(&server.engine.hub, base).await else {
         return Vec::new();
     };
@@ -177,7 +164,7 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     // are shown without what is here.
     let engine = server.engine.clone();
     let (here, installed) = blocking(move || {
-        let installed = Installed::detect(&engine.dirs).on(&engine.machines());
+        let installed = engine.installed();
         let here = library::presence(&engine.db()).unwrap_or_default();
         anyhow::Ok((here, installed))
     })
@@ -186,8 +173,8 @@ async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<Sear
     let busy = downloading(server);
     models
         .iter()
-        .filter(|m| m.get("id").and_then(|v| v.as_str()) != Some(repo))
-        .filter_map(|m| hit(m, &here, &busy, &installed))
+        .filter(|m| m.name != repo)
+        .map(|m| hit(m.name.clone(), m, &here, &busy, &installed))
         .collect()
 }
 
@@ -197,7 +184,7 @@ async fn readme(
     server: &Arc<Server>,
     repo: &str,
     commit: &str,
-    files: &[TreeEntry],
+    files: &[RepoFile],
 ) -> Option<String> {
     let file = files
         .iter()
@@ -221,28 +208,21 @@ async fn note_upstream(server: &Arc<Server>, repo: &str, gone: bool) {
     }
 }
 
-/// What the source says of `repo` now: its info as sent, the same read,
-/// the files and the commit.
-type Live = (String, Value, Vec<TreeEntry>, Option<String>);
-
-async fn live(server: &Arc<Server>, repo: &str) -> Result<Live, HubError> {
+async fn live(server: &Arc<Server>, repo: &str) -> Result<Described, ProviderError> {
     let (provider, name) = server.engine.provider(repo)?;
-    let found = provider.describe(name).await?;
-    let info = serde_json::from_str::<Value>(&found.info_json)
-        .map_err(|e| HubError::Malformed(format!("the info of {repo}: {e}")))?;
-    Ok((found.info_json, info, found.files, found.commit))
+    provider.describe(name).await
 }
 
 async fn model(server: &Arc<Server>, repo: &str) -> Response {
     let engine = &server.engine;
     let live = live(server, repo).await;
-    let (info_json, info, files, commit, from_archive) = match live {
-        Ok((text, info, files, commit)) => {
+    let (found, from_archive) = match live {
+        Ok(found) => {
             note_upstream(server, repo, false).await;
-            (text, info, files, commit, false)
+            (found, false)
         }
         Err(why) => {
-            if matches!(why, HubError::NotAvailable { .. }) {
+            if matches!(why, ProviderError::NotAvailable { .. }) {
                 note_upstream(server, repo, true).await;
             }
             // What is archived answers when the provider cannot.
@@ -258,11 +238,14 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
                 .await
             };
             match snapshot {
+                // One that cannot be read shows the model without its details.
                 Ok(Some(s)) => {
-                    // Kept as the provider gave it; one that cannot be read
-                    // shows the model without its details.
-                    let info = serde_json::from_str(&s.info_json).unwrap_or_default();
-                    (s.info_json, info, s.entries, Some(s.commit), true)
+                    let kept = Described {
+                        info_json: s.info_json,
+                        files: s.entries,
+                        commit: Some(s.commit),
+                    };
+                    (kept, true)
                 }
                 Ok(None) => return hub_error(why),
                 Err(e) => {
@@ -272,7 +255,12 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
             }
         }
     };
-    let meta = model_meta(&info);
+    let Described {
+        info_json,
+        files,
+        commit,
+    } = found;
+    let meta = description::meta(&info_json);
 
     let (related, readme) = match (&commit, from_archive) {
         (Some(commit), false) => tokio::join!(
@@ -286,7 +274,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
         let (files, meta) = (files.clone(), meta.clone());
         blocking(move || {
             let db = &engine.db;
-            let installed = Installed::detect(&engine.dirs).on(&engine.machines());
+            let installed = engine.installed();
             let variants = library::local_variants(
                 db,
                 &engine.store,
@@ -324,7 +312,7 @@ async fn model(server: &Arc<Server>, repo: &str) -> Response {
         .collect();
     ok(HubModel {
         id: repo.to_string(),
-        family: family::of(dedupd_core::names::without_host(repo), &meta),
+        family: family::of(without_host(repo), &meta),
         commit,
         from_archive,
         meta,
@@ -350,7 +338,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             // database, so it is a repository's name or nothing: no part of
             // it can climb to another path on the provider.
             let repo = decode_path(&name.join("/"));
-            if !dedupd_core::names::is_library_name(&repo) {
+            if !server.engine.sources().has_name(&repo) {
                 return plain(StatusCode::BAD_REQUEST, "that is not a model's name");
             }
             model(server, &repo).await

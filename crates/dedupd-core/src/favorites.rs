@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::hub::HubClient;
 use crate::paths::Home;
 use dedupd_api::favorites::{Favorite, FavoriteSource, Favorites, LikesSync};
+use dedupd_provider::Sources;
 
 /// How long the likes read are taken as current.
 const LIKES_FRESH_FOR: i64 = 3600;
@@ -143,11 +144,12 @@ impl Kept {
     }
 }
 
-/// Mark `repo` as a favorite, or no longer, at `now`.
-pub fn set(home: &Home, repo: &str, favorite: bool, now: i64) -> Result<Kept> {
+/// Mark `repo`, a model of one of `sources`, as a favorite, or no longer, at
+/// `now`.
+pub fn set(home: &Home, sources: &Sources, repo: &str, favorite: bool, now: i64) -> Result<Kept> {
     // A star can always be taken away, also from a name kept by a build
     // with another source.
-    if favorite && !crate::names::is_library_name(repo) {
+    if favorite && !sources.has_name(repo) {
         bail!("{repo:?} is not a model's name");
     }
     let mut kept = Kept::load_to_change(home)?;
@@ -216,6 +218,10 @@ pub fn record_likes(home: &Home, likes: Likes, now: i64) -> Result<Kept> {
 mod tests {
     use super::*;
 
+    fn hub() -> Sources {
+        [&crate::hub::SOURCE].into_iter().collect()
+    }
+
     fn repos(kept: &Kept) -> Vec<(&str, FavoriteSource)> {
         let mut all: Vec<_> = kept
             .favorites
@@ -231,19 +237,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let home = Home::new(dir.path().to_path_buf());
         std::fs::create_dir_all(home.root()).unwrap();
-        set(&home, "org/a", true, 10).unwrap();
+        set(&home, &hub(), "org/a", true, 10).unwrap();
         // Half a file, as a full disk or a crash can leave it.
         let whole = std::fs::read(home.favorites_path()).unwrap();
         std::fs::write(home.favorites_path(), &whole[..whole.len() / 2]).unwrap();
 
-        set(&home, "org/b", true, 20).unwrap();
+        set(&home, &hub(), "org/b", true, 20).unwrap();
         assert_eq!(Kept::load(&home).favorites.len(), 1);
         let aside = home.root().join("favorites.unreadable.json");
         assert_eq!(std::fs::read(&aside).unwrap(), &whole[..whole.len() / 2]);
 
         // It happens again: the first one set aside is kept.
         std::fs::write(home.favorites_path(), b"{").unwrap();
-        set(&home, "org/c", true, 30).unwrap();
+        set(&home, &hub(), "org/c", true, 30).unwrap();
         assert_eq!(std::fs::read(&aside).unwrap(), &whole[..whole.len() / 2]);
         let second = home.root().join("favorites.unreadable-2.json");
         assert_eq!(std::fs::read(second).unwrap(), b"{");
@@ -254,14 +260,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let home = Home::new(dir.path().to_path_buf());
         std::fs::create_dir_all(home.root()).unwrap();
-        set(&home, "org/a", true, 10).unwrap();
-        set(&home, "org/a", true, 20).unwrap();
+        set(&home, &hub(), "org/a", true, 10).unwrap();
+        set(&home, &hub(), "org/a", true, 20).unwrap();
         let kept = Kept::load(&home);
         assert_eq!(kept.favorites.len(), 1);
         assert_eq!(kept.favorites[0].added_at, 10);
-        set(&home, "org/a", false, 30).unwrap();
+        set(&home, &hub(), "org/a", false, 30).unwrap();
         assert!(Kept::load(&home).favorites.is_empty());
-        assert!(set(&home, "../etc", true, 40).is_err());
+        assert!(set(&home, &hub(), "../etc", true, 40).is_err());
     }
 
     #[test]
@@ -270,8 +276,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let home = Home::new(dir.path().to_path_buf());
         std::fs::create_dir_all(home.root()).unwrap();
-        set(&home, "org/mine", true, 1).unwrap();
-        set(&home, "org/both", true, 1).unwrap();
+        set(&home, &hub(), "org/mine", true, 1).unwrap();
+        set(&home, &hub(), "org/both", true, 1).unwrap();
         let mut kept = Kept::load(&home);
         let liked = |r: &[&str]| r.iter().map(|s| s.to_string()).collect::<Vec<_>>();
 
@@ -288,7 +294,7 @@ mod tests {
         kept.save(&home).unwrap();
 
         // Taken off in dedupd: not brought back by the next reading.
-        let mut kept = set(&home, "org/a", false, 110).unwrap();
+        let mut kept = set(&home, &hub(), "org/a", false, 110).unwrap();
         kept.take_likes("ove", &liked(&["org/a", "org/b", "org/both"]), 200);
         assert_eq!(repos(&kept).len(), 3);
         // Unliked on Hugging Face: gone, but a star of dedupd's own stays.

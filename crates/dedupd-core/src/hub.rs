@@ -1,168 +1,17 @@
 //! Read-only client for the Hugging Face Hub API: just enough to learn what a
 //! repository revision contains.
 
+mod provider;
 pub mod security;
 
-use crate::fetch::Expect;
-use crate::governor::{self, Class, Governor};
-use dedupd_api::library::ModelMeta;
+pub use provider::{SOURCE, made_from};
+
+use dedupd_provider::governor::{self, Class, Governor};
+use dedupd_provider::{ProviderError, RepoFile, Snapshot, is_commit};
 use serde::Deserialize;
 use std::sync::Arc;
 
 pub const DEFAULT_ENDPOINT: &str = "https://huggingface.co";
-
-#[derive(Debug, thiserror::Error)]
-pub enum HubError {
-    /// The Hub says the repository or revision does not exist, or will not
-    /// show it to this caller. The Hub answers 401 for both a missing and a
-    /// private repository, so the two cannot be told apart.
-    #[error(
-        "{repo} is not available on {} (HTTP {status})",
-        crate::names::source_name(repo)
-    )]
-    NotAvailable { repo: String, status: u16 },
-    #[error("the model source answered HTTP {status} for {url}")]
-    Status { status: u16, url: String },
-    /// The Hub is busy or this caller has used up its requests for now.
-    #[error("the model source asks to wait {seconds} seconds before the next request")]
-    Busy { seconds: u64 },
-    #[error("could not reach the model source: {0}")]
-    Transport(#[from] reqwest::Error),
-    #[error("unexpected answer from the model source: {0}")]
-    Malformed(String),
-}
-
-/// Whether trying again later may get another answer: the Hub was busy, out
-/// of reach, or failed on its side.
-pub fn is_temporary(e: &anyhow::Error) -> bool {
-    e.chain().any(|cause| {
-        matches!(
-            cause.downcast_ref::<HubError>(),
-            Some(HubError::Busy { .. } | HubError::Transport(_))
-        ) || matches!(
-            cause.downcast_ref::<HubError>(),
-            Some(HubError::Status { status, .. }) if *status >= 500 || *status == 429
-        )
-    })
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TreeEntry {
-    pub path: String,
-    pub size: u64,
-    /// Git blob id. For LFS files this is the id of the pointer file, not of
-    /// the content.
-    pub git_oid: String,
-    /// sha256 of the content, present only for files stored in LFS.
-    pub lfs_sha256: Option<String>,
-}
-
-impl TreeEntry {
-    /// The name the Hub and the Hugging Face cache give the file's content:
-    /// the sha256 for an LFS file, the git blob id otherwise.
-    pub fn etag(&self) -> &str {
-        self.lfs_sha256.as_deref().unwrap_or(&self.git_oid)
-    }
-
-    /// What a download of the file must hash to.
-    pub fn expect(&self) -> Expect {
-        match &self.lfs_sha256 {
-            Some(sha) => Expect::Sha256(sha.clone()),
-            None => Expect::GitOid(self.git_oid.clone()),
-        }
-    }
-}
-
-/// Everything the Hub says about one revision, with the raw answers kept so
-/// they can be archived verbatim.
-#[derive(Debug, Clone)]
-pub struct Snapshot {
-    pub commit: String,
-    pub info_json: String,
-    pub tree_json: String,
-    pub entries: Vec<TreeEntry>,
-}
-
-/// What the Hub's model info says about a model, in the terms the owner
-/// thinks in. Read from a search result, the live model info or an archived
-/// one alike; what an answer does not carry stays empty.
-pub fn model_meta(info: &serde_json::Value) -> ModelMeta {
-    let text = |v: &serde_json::Value| v.as_str().map(str::to_string);
-    let field = |name: &str| info.get(name).and_then(text);
-    let number = |name: &str| info.get(name).and_then(|v| v.as_u64());
-    // A card field that is one value or a list of them.
-    let card = |name: &str| -> Vec<String> {
-        match info.get("cardData").and_then(|c| c.get(name)) {
-            Some(serde_json::Value::String(s)) => vec![s.clone()],
-            Some(serde_json::Value::Array(a)) => a.iter().filter_map(text).collect(),
-            _ => Vec::new(),
-        }
-    };
-    let tags: Vec<String> = info
-        .get("tags")
-        .and_then(|t| t.as_array())
-        .map(|a| a.iter().filter_map(text).collect())
-        .unwrap_or_default();
-    let tagged = |prefix: &str| {
-        tags.iter()
-            .filter_map(|t| t.strip_prefix(prefix))
-            .find(|rest| !rest.contains(':'))
-            .map(str::to_string)
-    };
-    let library_name = field("library_name");
-    let mut formats = Vec::new();
-    for format in ["gguf", "mlx", "safetensors", "onnx"] {
-        if tags.iter().any(|t| t == format) || library_name.as_deref() == Some(format) {
-            formats.push(format.to_string());
-        }
-    }
-    let gguf = info.get("gguf");
-    ModelMeta {
-        author: field("author").or_else(|| {
-            let id = field("id").or_else(|| field("modelId"))?;
-            id.split_once('/').map(|(org, _)| org.to_string())
-        }),
-        pipeline_tag: field("pipeline_tag"),
-        license: card("license")
-            .into_iter()
-            .next()
-            .or_else(|| tagged("license:")),
-        base_model: card("base_model")
-            .into_iter()
-            .next()
-            .or_else(|| tagged("base_model:")),
-        parameters: info
-            .get("safetensors")
-            .and_then(|s| s.get("total"))
-            .and_then(|v| v.as_u64())
-            .or_else(|| gguf.and_then(|g| g.get("total")).and_then(|v| v.as_u64())),
-        architecture: gguf
-            .and_then(|g| g.get("architecture"))
-            .and_then(text)
-            .or_else(|| {
-                info.get("config")
-                    .and_then(|c| c.get("model_type"))
-                    .and_then(text)
-            }),
-        context_length: gguf
-            .and_then(|g| g.get("context_length"))
-            .and_then(|v| v.as_u64()),
-        // `false`, or the kind of approval: "auto" or "manual".
-        gated: info
-            .get("gated")
-            .is_some_and(|g| g.as_bool().unwrap_or(!g.is_null())),
-        private: info.get("private").and_then(|v| v.as_bool()) == Some(true),
-        formats,
-        languages: card("language"),
-        library_name,
-        tags,
-        downloads: number("downloads"),
-        likes: number("likes"),
-        last_modified: field("lastModified"),
-        created_at: field("createdAt"),
-        used_storage: number("usedStorage"),
-    }
-}
 
 #[derive(Deserialize)]
 struct RawEntry {
@@ -190,9 +39,9 @@ pub struct HubClient {
 }
 
 impl HubClient {
-    pub fn new(endpoint: impl Into<String>, token: Option<String>) -> Result<Self, HubError> {
+    pub fn new(endpoint: impl Into<String>, token: Option<String>) -> Result<Self, ProviderError> {
         let http = reqwest::Client::builder()
-            .user_agent(crate::USER_AGENT)
+            .user_agent(dedupd_provider::USER_AGENT)
             .connect_timeout(std::time::Duration::from_secs(10))
             .timeout(std::time::Duration::from_secs(60))
             .build()?;
@@ -246,7 +95,7 @@ impl HubClient {
         &self,
         path_and_query: &str,
         what: &str,
-    ) -> Result<reqwest::Response, HubError> {
+    ) -> Result<reqwest::Response, ProviderError> {
         let url = format!("{}{path_and_query}", self.endpoint);
         self.get(&url, what, None).await
     }
@@ -261,11 +110,11 @@ impl HubClient {
         url: &str,
         repo: &str,
         auth: Option<&str>,
-    ) -> Result<reqwest::Response, HubError> {
+    ) -> Result<reqwest::Response, ProviderError> {
         // The token goes to the configured endpoint only, never anywhere a
         // response might point.
         if !crate::token::goes_to(&self.endpoint, url) {
-            return Err(HubError::Malformed(format!(
+            return Err(ProviderError::Malformed(format!(
                 "refusing to follow a link away from {}: {url}",
                 self.endpoint
             )));
@@ -286,15 +135,16 @@ impl HubClient {
                 let pause = governor::retry_after(resp.headers())
                     .unwrap_or(std::time::Duration::from_secs(30));
                 let held = self.governor.congested(Some(pause));
-                Err(HubError::Busy {
+                Err(ProviderError::Busy {
                     seconds: held.as_secs().max(1),
                 })
             }
-            401 | 403 | 404 | 410 => Err(HubError::NotAvailable {
+            401 | 403 | 404 | 410 => Err(ProviderError::NotAvailable {
                 repo: repo.to_string(),
+                site: SOURCE.title,
                 status,
             }),
-            _ => Err(HubError::Status {
+            _ => Err(ProviderError::Status {
                 status,
                 url: url.to_string(),
             }),
@@ -302,7 +152,7 @@ impl HubClient {
     }
 
     /// Resolve `revision` (a branch, tag or commit) and list its files.
-    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, HubError> {
+    pub async fn snapshot(&self, repo: &str, revision: &str) -> Result<Snapshot, ProviderError> {
         self.snapshot_as(repo, revision, None).await
     }
 
@@ -313,11 +163,11 @@ impl HubClient {
         repo: &str,
         revision: &str,
         auth: Option<&str>,
-    ) -> Result<Snapshot, HubError> {
+    ) -> Result<Snapshot, ProviderError> {
         // Checked here, whoever calls: both go into the address, and the
         // daemon's own token may go with it.
         if !crate::names::is_model_name(repo) || !crate::names::is_revision(revision) {
-            return Err(HubError::Malformed(format!(
+            return Err(ProviderError::Malformed(format!(
                 "{repo}@{revision} is not a model and a revision"
             )));
         }
@@ -330,12 +180,12 @@ impl HubClient {
         );
         let info_json = self.get(&info_url, repo, auth).await?.text().await?;
         let info: serde_json::Value = serde_json::from_str(&info_json)
-            .map_err(|e| HubError::Malformed(format!("model info: {e}")))?;
+            .map_err(|e| ProviderError::Malformed(format!("model info: {e}")))?;
         let commit = info
             .get("sha")
             .and_then(|v| v.as_str())
             .filter(|s| is_commit(s))
-            .ok_or_else(|| HubError::Malformed("model info has no commit sha".into()))?
+            .ok_or_else(|| ProviderError::Malformed("model info has no commit sha".into()))?
             .to_string();
 
         let mut pages: Vec<serde_json::Value> = Vec::new();
@@ -355,14 +205,14 @@ impl HubClient {
             let page: Vec<serde_json::Value> = resp
                 .json()
                 .await
-                .map_err(|e| HubError::Malformed(format!("tree listing: {e}")))?;
+                .map_err(|e| ProviderError::Malformed(format!("tree listing: {e}")))?;
             pages.extend(page);
         }
 
         let mut entries = Vec::new();
         for value in &pages {
             let raw = RawEntry::deserialize(value)
-                .map_err(|e| HubError::Malformed(format!("tree entry: {e}")))?;
+                .map_err(|e| ProviderError::Malformed(format!("tree entry: {e}")))?;
             if raw.kind == "file" {
                 // These become file names on this Mac (in an app's folder,
                 // in the store), so a listing that holds anything but a
@@ -379,7 +229,7 @@ impl HubClient {
                     // Hugging Face shows a file it has blocked with its hash
                     // replaced by asterisks: nothing to verify it against.
                     let withheld = !hash.is_empty() && hash.bytes().all(|b| b == b'*');
-                    return Err(HubError::Malformed(if withheld {
+                    return Err(ProviderError::Malformed(if withheld {
                         format!(
                             "Hugging Face withholds the hash of {:?} in {repo} (it shows a file it has blocked that way), so there is nothing to verify it against and dedupd does not download this model",
                             raw.path
@@ -391,7 +241,7 @@ impl HubClient {
                         )
                     }));
                 }
-                entries.push(TreeEntry {
+                entries.push(RepoFile {
                     path: raw.path,
                     size: raw.size,
                     git_oid: raw.oid,
@@ -414,7 +264,7 @@ impl HubClient {
     /// no token, or when it belongs to an organisation, which likes nothing.
     /// Hugging Face limits how often this may be asked; the caller keeps
     /// the answer.
-    pub async fn whoami(&self) -> Result<Option<String>, HubError> {
+    pub async fn whoami(&self) -> Result<Option<String>, ProviderError> {
         if !self.has_token() {
             return Ok(None);
         }
@@ -424,13 +274,13 @@ impl HubClient {
             .await?
             .json()
             .await
-            .map_err(|e| HubError::Malformed(format!("account: {e}")))?;
+            .map_err(|e| ProviderError::Malformed(format!("account: {e}")))?;
         if me.get("type").and_then(|v| v.as_str()) != Some("user") {
             return Ok(None);
         }
         let name = me.get("name").and_then(|v| v.as_str()).unwrap_or_default();
         if !crate::names::is_name_part(name) {
-            return Err(HubError::Malformed(format!("account name {name:?}")));
+            return Err(ProviderError::Malformed(format!("account name {name:?}")));
         }
         Ok(Some(name.to_string()))
     }
@@ -438,9 +288,9 @@ impl HubClient {
     /// The models `user` has liked, as `org/repo`. Likes are public on
     /// Hugging Face; datasets, Spaces and names that are not a model's
     /// are left out.
-    pub async fn liked_models(&self, user: &str) -> Result<Vec<String>, HubError> {
+    pub async fn liked_models(&self, user: &str) -> Result<Vec<String>, ProviderError> {
         if !crate::names::is_name_part(user) {
-            return Err(HubError::Malformed(format!("account name {user:?}")));
+            return Err(ProviderError::Malformed(format!("account name {user:?}")));
         }
         let mut models = Vec::new();
         let mut next = Some(format!("{}/api/users/{user}/likes", self.endpoint));
@@ -456,7 +306,7 @@ impl HubClient {
             let page: Vec<serde_json::Value> = resp
                 .json()
                 .await
-                .map_err(|e| HubError::Malformed(format!("likes: {e}")))?;
+                .map_err(|e| ProviderError::Malformed(format!("likes: {e}")))?;
             for like in &page {
                 let repo = &like["repo"];
                 if repo["type"].as_str() == Some("model")
@@ -486,14 +336,14 @@ struct Pages {
 impl Pages {
     /// Note that `url` is asked next; an error when it was asked before or
     /// the listing has gone on for too long.
-    fn turn(&mut self, url: &str) -> Result<(), HubError> {
+    fn turn(&mut self, url: &str) -> Result<(), ProviderError> {
         if self.asked.len() >= MAX_PAGES {
-            return Err(HubError::Malformed(format!(
+            return Err(ProviderError::Malformed(format!(
                 "a listing of more than {MAX_PAGES} pages"
             )));
         }
         if !self.asked.insert(url.to_string()) {
-            return Err(HubError::Malformed(format!(
+            return Err(ProviderError::Malformed(format!(
                 "a listing whose next page is one already read: {url}"
             )));
         }
@@ -513,17 +363,6 @@ pub fn next_link(header: &str) -> Option<String> {
     })
 }
 
-/// True for a full 40-character git commit id.
-pub fn is_commit(s: &str) -> bool {
-    s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// The branch or tag name in `revision`; `None` when it is a commit id,
-/// which is not a ref.
-pub fn ref_name(revision: &str) -> Option<&str> {
-    (!is_commit(revision)).then_some(revision)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,36 +371,6 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
-
-    #[test]
-    fn reads_what_the_model_info_says() {
-        let info = serde_json::json!({
-            "id": "bartowski/SmolLM2-135M-Instruct-GGUF",
-            "gated": "auto",
-            "tags": ["gguf", "text-generation", "license:apache-2.0",
-                     "base_model:quantized:HuggingFaceTB/SmolLM2-135M-Instruct",
-                     "base_model:HuggingFaceTB/SmolLM2-135M-Instruct"],
-            "pipeline_tag": "text-generation",
-            "gguf": {"total": 134515008u64, "architecture": "llama", "context_length": 8192},
-            "cardData": {"language": ["en"]},
-            "downloads": 104143
-        });
-        let m = model_meta(&info);
-        assert_eq!(m.author.as_deref(), Some("bartowski"));
-        assert_eq!(m.formats, ["gguf"]);
-        assert_eq!(m.license.as_deref(), Some("apache-2.0"));
-        assert_eq!(
-            m.base_model.as_deref(),
-            Some("HuggingFaceTB/SmolLM2-135M-Instruct")
-        );
-        assert_eq!(
-            (m.parameters, m.context_length),
-            (Some(134515008), Some(8192))
-        );
-        assert!(m.gated && !m.private);
-        assert_eq!(m.languages, ["en"]);
-        assert!(!model_meta(&serde_json::json!({"gated": false})).gated);
-    }
 
     #[test]
     fn parses_link_header() {
@@ -622,13 +431,13 @@ mod tests {
         assert_eq!(
             snap.entries,
             vec![
-                TreeEntry {
+                RepoFile {
                     path: "config.json".into(),
                     size: 5,
                     git_oid: "1111111111111111111111111111111111111111".into(),
                     lfs_sha256: None
                 },
-                TreeEntry {
+                RepoFile {
                     path: "sub/model.gguf".into(),
                     size: 9,
                     git_oid: "g2".into(),
@@ -679,7 +488,7 @@ mod tests {
             assert!(
                 matches!(
                     hub.snapshot("org/repo", "main").await,
-                    Err(HubError::Malformed(_))
+                    Err(ProviderError::Malformed(_))
                 ),
                 "{bad}"
             );
@@ -695,7 +504,10 @@ mod tests {
             .await;
         let hub = HubClient::new(server.uri(), None).unwrap();
         let err = hub.snapshot("org/gone", "main").await.unwrap_err();
-        assert!(matches!(err, HubError::NotAvailable { status: 401, .. }));
+        assert!(matches!(
+            err,
+            ProviderError::NotAvailable { status: 401, .. }
+        ));
     }
 
     #[tokio::test]
@@ -748,7 +560,7 @@ mod tests {
             assert!(
                 matches!(
                     hub.snapshot(repo, revision).await,
-                    Err(HubError::Malformed(_))
+                    Err(ProviderError::Malformed(_))
                 ),
                 "{repo}@{revision}"
             );
@@ -757,7 +569,7 @@ mod tests {
         // A single name from before organisations is asked about.
         assert!(matches!(
             hub.snapshot("gpt2", "refs/pr/3").await,
-            Err(HubError::NotAvailable { .. })
+            Err(ProviderError::NotAvailable { .. })
         ));
     }
 
@@ -779,7 +591,7 @@ mod tests {
             .mount(&server)
             .await;
         let hub = HubClient::new(server.uri(), None).unwrap();
-        let Err(HubError::Malformed(why)) = hub.snapshot("org/repo", "main").await else {
+        let Err(ProviderError::Malformed(why)) = hub.snapshot("org/repo", "main").await else {
             panic!("a listing with a withheld hash was taken");
         };
         assert!(
@@ -808,7 +620,7 @@ mod tests {
         let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
         assert!(matches!(
             hub.snapshot("org/repo", "main").await,
-            Err(HubError::Malformed(_))
+            Err(ProviderError::Malformed(_))
         ));
     }
 
@@ -834,7 +646,7 @@ mod tests {
         let hub = HubClient::new(server.uri(), Some("secret".into())).unwrap();
         assert!(matches!(
             hub.snapshot("org/repo", "main").await,
-            Err(HubError::Malformed(_))
+            Err(ProviderError::Malformed(_))
         ));
     }
 

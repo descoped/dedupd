@@ -18,11 +18,12 @@ use dedupd_api::favorites::FavoriteBody;
 use dedupd_api::jobs::{Cleared, Enqueued, JobAction, JobRef, JobState, PullBody};
 use dedupd_api::library::{ModelList, RepoBody};
 use dedupd_api::moves::{DeleteBody, GcBody, MoveBody, MoveKind, UnplaceBody};
+use dedupd_api::source::ModelSource;
 use dedupd_api::url::decode_path;
 use dedupd_core::config::{Config, NamedArchive};
 use dedupd_core::db::NotInLibrary;
 use dedupd_core::hub::HubClient;
-use dedupd_core::profile::{self, Installed};
+use dedupd_core::profile;
 use dedupd_core::queue::QueueError;
 use dedupd_core::{Home, activity, archive, delete, family, library, maintain, status};
 use serde_json::Value;
@@ -232,11 +233,10 @@ fn events(server: &Arc<Server>) -> Response {
 fn enqueue(server: &Arc<Server>, body: PullBody) -> Result<(i64, bool), Refused> {
     // What is not a model's name is the caller's mistake; anything the
     // queue fails at after that is the daemon's.
-    if let Err(e) = dedupd_core::names::parse_model(&body.model) {
-        return Err(Box::new(error(StatusCode::BAD_REQUEST, format!("{e:#}"))));
-    }
+    let (repo, ..) = dedupd_core::names::parse_model(&server.engine.sources(), &body.model)
+        .map_err(|e| Box::new(error(StatusCode::BAD_REQUEST, format!("{e:#}"))))?;
     let _starting = held(&server.starting);
-    if let Some(why) = moves::refuses_job(server.moving.borrow().as_ref(), &body.model) {
+    if let Some(why) = moves::refuses_job(server.moving.borrow().as_ref(), &repo) {
         return Err(Box::new(error(StatusCode::CONFLICT, why)));
     }
     server
@@ -328,18 +328,21 @@ async fn move_model(server: &Arc<Server>, kind: MoveKind, body: MoveBody) -> Res
             }
             MoveKind::Archive => ok(archive::archive_plan(
                 &e.db,
+                &e.sources(),
                 &e.store,
                 &e.dirs,
                 &body.repo,
                 body.to.as_deref(),
             )?
             .answer()),
-            MoveKind::Restore => {
-                ok(
-                    archive::restore_plan(&e.db, &e.store, &body.repo, body.to.as_deref())?
-                        .answer(),
-                )
-            }
+            MoveKind::Restore => ok(archive::restore_plan(
+                &e.db,
+                &e.sources(),
+                &e.store,
+                &body.repo,
+                body.to.as_deref(),
+            )?
+            .answer()),
         })
     })
     .await;
@@ -496,9 +499,9 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
         (&Method::GET, ["apps"]) => answer(
             blocking(move || {
                 Ok(AppList {
-                    apps: profile::apps(&Installed::detect(&engine.dirs)),
+                    apps: profile::apps(&engine.installed()),
                     machine: engine.machines().first().cloned(),
-                    sources: dedupd_api::source::model_sources(),
+                    sources: engine.sources().iter().map(ModelSource::from).collect(),
                 })
             })
             .await,
@@ -506,10 +509,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
         (&Method::GET, ["models"]) => answer(
             blocking(move || {
                 Ok(ModelList {
-                    models: library::models(
-                        &engine.db(),
-                        &Installed::detect(&engine.dirs).on(&engine.machines()),
-                    )?,
+                    models: library::models(&engine.db(), &engine.installed())?,
                 })
             })
             .await,
@@ -519,7 +519,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             let found = {
                 let repo = repo.clone();
                 blocking(move || {
-                    let installed = Installed::detect(&engine.dirs).on(&engine.machines());
+                    let installed = engine.installed();
                     library::model(&engine.db, &engine.store, &engine.dirs, &repo, &installed)
                 })
                 .await
@@ -536,7 +536,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             let found = {
                 let repo = repo.clone();
                 blocking(move || {
-                    let installed = Installed::detect(&engine.dirs).on(&engine.machines());
+                    let installed = engine.installed();
                     family::of_repo(&engine.db, &engine.store, &engine.dirs, &repo, &installed)
                 })
                 .await
@@ -816,7 +816,7 @@ pub(crate) async fn handle(server: &Arc<Server>, call: &Call, rest: &[&str]) -> 
             answer(blocking(move || Ok(favorites::current(&server))).await)
         }
         (&Method::POST, ["favorites"]) => match body::<FavoriteBody>(call) {
-            Ok(b) if b.favorite && !dedupd_core::names::is_library_name(&b.repo) => error(
+            Ok(b) if b.favorite && !server.engine.sources().has_name(&b.repo) => error(
                 StatusCode::BAD_REQUEST,
                 format!("{:?} is not a model's name", b.repo),
             ),

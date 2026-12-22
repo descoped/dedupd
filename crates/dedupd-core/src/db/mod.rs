@@ -1,14 +1,13 @@
 //! The database beside the store. It records what each stored file is, which
 //! repository revisions are archived, and every app file dedupd knows about.
 
-use crate::hub::{Snapshot, TreeEntry, is_commit, ref_name};
 use crate::now;
 use crate::store::Fingerprint;
 use anyhow::{Context, Result};
 use dedupd_api::app::App;
 use dedupd_api::jobs::JobState;
 use dedupd_api::library::{Origin, VerifyState};
-use dedupd_api::source;
+use dedupd_provider::{RepoFile, Snapshot, Sources, is_commit, names, ref_name};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -52,9 +51,11 @@ pub(super) fn verify_counts(column: &str) -> String {
 /// Face's.
 pub const PROVIDER_OLLAMA: &str = "ollama";
 
-/// The provider a model a person can ask for comes from, by its name.
-pub fn provider_of(repo: &str) -> &'static str {
-    source::of(repo).0.provider
+/// `repos.provider` of a model a person can ask for, by its name: the host
+/// in front of it, or [`PROVIDER_HF`] when there is none. The host can be
+/// of a source this build does not have (`Sources::of` tells).
+pub fn provider_of(repo: &str) -> &str {
+    names::host(repo).unwrap_or(PROVIDER_HF)
 }
 
 /// `placements.origin` for a file the app had before dedupd knew it.
@@ -573,7 +574,7 @@ impl Db {
                 "INSERT INTO revision_files (revision_id, path, size, git_oid, lfs_sha256)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
             )?;
-            for TreeEntry {
+            for RepoFile {
                 path,
                 size,
                 git_oid,
@@ -755,9 +756,9 @@ impl Db {
         })
     }
 
-    /// [`Self::known_repo`] for a model from a source dedupd downloads from,
-    /// the only ones it can put back into an app.
-    pub fn known_source_repo(&self, repo: &str) -> Result<i64> {
+    /// [`Self::known_repo`] for a model from one of `sources`, the only ones
+    /// dedupd can put back into an app.
+    pub fn known_source_repo(&self, sources: &Sources, repo: &str) -> Result<i64> {
         let id = self.known_repo(repo)?;
         let provider: String =
             self.conn
@@ -765,7 +766,7 @@ impl Db {
                     r.get(0)
                 })?;
         anyhow::ensure!(
-            source::ALL.iter().any(|s| s.provider == provider),
+            provider != PROVIDER_OLLAMA && sources.of(repo).is_some(),
             "{repo} came from {}, and dedupd could not put it back",
             match provider.as_str() {
                 PROVIDER_OLLAMA => "Ollama's own registry",
@@ -857,7 +858,7 @@ impl Db {
         )?;
         let entries = stmt
             .query_map([rev_id], |r| {
-                Ok(TreeEntry {
+                Ok(RepoFile {
                     path: r.get(0)?,
                     size: count(r.get(1)?),
                     git_oid: r.get(2)?,
@@ -1003,7 +1004,7 @@ impl Db {
     }
 
     /// The stored content for a file the Hub lists, if it is archived.
-    pub fn blob_for_entry(&self, entry: &TreeEntry) -> Result<Option<BlobRow>> {
+    pub fn blob_for_entry(&self, entry: &RepoFile) -> Result<Option<BlobRow>> {
         match &entry.lfs_sha256 {
             Some(sha) => self.blob(sha),
             None => self.blob_by_git_oid(&entry.git_oid),

@@ -11,7 +11,7 @@ use crate::ollama::{HOST, Manifest};
 use crate::store::Fingerprint;
 use anyhow::{Context, Result};
 use dedupd_api::app::App;
-use dedupd_api::source;
+use dedupd_provider::{Sources, names};
 use std::path::Path;
 use walkdir::WalkDir;
 
@@ -20,11 +20,23 @@ pub const APP: &str = App::Ollama.as_str();
 /// A manifest found in Ollama's folder.
 #[derive(Debug, Clone)]
 pub struct FoundManifest {
-    pub provider: &'static str,
     /// `org/repo` for Hugging Face, `host/namespace/model` otherwise.
     pub repo: String,
     pub tag: String,
     pub body: String,
+}
+
+impl FoundManifest {
+    /// `repos.provider` of the model: one of `sources`, or an Ollama
+    /// registry.
+    pub fn provider(&self, sources: &Sources) -> &'static str {
+        if names::host(&self.repo).is_none() {
+            return PROVIDER_HF;
+        }
+        sources
+            .of(&self.repo)
+            .map_or(PROVIDER_OLLAMA, |(source, _)| source.host)
+    }
 }
 
 /// Every model manifest in Ollama's models folder, as its `manifests` tree
@@ -83,17 +95,12 @@ fn manifests_under(models_dir: &Path, tree: &str, every_one: bool) -> Result<Vec
                 return Err(e).with_context(|| format!("reading {}", entry.path().display()));
             }
         };
-        let (provider, repo) = if rel[0] == HOST {
-            (PROVIDER_HF, format!("{}/{}", rel[1], rel[2]))
+        let repo = if rel[0] == HOST {
+            format!("{}/{}", rel[1], rel[2])
         } else {
-            let source = source::ALL.iter().find(|s| s.host == rel[0]);
-            (
-                source.map_or(PROVIDER_OLLAMA, |s| s.provider),
-                format!("{}/{}/{}", rel[0], rel[1], rel[2]),
-            )
+            format!("{}/{}/{}", rel[0], rel[1], rel[2])
         };
         out.push(FoundManifest {
-            provider,
             repo,
             tag: rel[3].clone(),
             body,
@@ -108,9 +115,10 @@ fn manifests_under(models_dir: &Path, tree: &str, every_one: bool) -> Result<Vec
 /// recorded as being in Ollama for one of the two. What Ollama still needs
 /// is never read from those records but from its manifests
 /// (`manifests_in_use`).
-pub fn scan(models_dir: &Path) -> Result<Vec<LocalRepo>> {
+pub fn scan(models_dir: &Path, sources: &Sources) -> Result<Vec<LocalRepo>> {
     let mut repos: Vec<LocalRepo> = Vec::new();
     for found in manifests(models_dir)? {
+        let provider = found.provider(sources);
         let manifest = Manifest::parse(&found.body)?;
         let mut files = Vec::new();
         for layer in manifest.all() {
@@ -132,7 +140,7 @@ pub fn scan(models_dir: &Path) -> Result<Vec<LocalRepo>> {
         }
         match repos
             .iter_mut()
-            .find(|r| r.name == found.repo && r.provider == found.provider)
+            .find(|r| r.name == found.repo && r.provider == provider)
         {
             Some(repo) => {
                 for f in files {
@@ -143,7 +151,7 @@ pub fn scan(models_dir: &Path) -> Result<Vec<LocalRepo>> {
             }
             None if !files.is_empty() => repos.push(LocalRepo {
                 app: APP,
-                provider: found.provider,
+                provider,
                 name: found.repo,
                 revision: None,
                 files,
@@ -202,7 +210,13 @@ mod tests {
         let found = manifests(dir.path()).unwrap();
         let names: Vec<_> = found
             .iter()
-            .map(|m| (m.provider, m.repo.as_str(), m.tag.as_str()))
+            .map(|m| {
+                (
+                    m.provider(&Sources::default()),
+                    m.repo.as_str(),
+                    m.tag.as_str(),
+                )
+            })
             .collect();
         assert_eq!(
             names,
@@ -224,7 +238,7 @@ mod tests {
     fn a_layer_two_models_share_is_listed_for_each_and_a_missing_one_for_none() {
         let dir = folder();
         std::fs::remove_file(dir.path().join(format!("blobs/sha256-{WEIGHTS}"))).unwrap();
-        let repos = scan(dir.path()).unwrap();
+        let repos = scan(dir.path(), &Sources::default()).unwrap();
         let files = |name: &str| -> Vec<String> {
             let repo = repos.iter().find(|r| r.name == name).unwrap();
             repo.files.iter().map(|f| f.rel_path.clone()).collect()

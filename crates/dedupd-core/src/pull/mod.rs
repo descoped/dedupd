@@ -4,9 +4,8 @@
 use crate::db::provider_of;
 use crate::engine::{Engine, blocking};
 use crate::fetch::{Progress, Unavailable, Wait, Watch};
-use crate::hub::{Snapshot, TreeEntry, model_meta};
 use crate::kind::Kind;
-use crate::names::parse_model;
+use crate::names::{parse_model, without_host};
 use crate::ollama_mlx;
 use crate::place::{self, AppDirs, Dest, Item};
 use crate::profile;
@@ -15,6 +14,7 @@ use crate::store::Store;
 use anyhow::{Context, Result, bail};
 use dedupd_api::app::App;
 use dedupd_api::jobs::{NotActivated, PlacedApp, PullResult};
+use dedupd_provider::{RepoFile, Snapshot, Sources, description};
 use std::sync::atomic::Ordering;
 
 mod into_ollama;
@@ -53,13 +53,14 @@ impl PullRequest {
     /// A request for `model`, written `org/repo[:quant][@revision]` as on
     /// the command line. `include` holds extra file patterns.
     pub fn from_spec(
+        sources: &Sources,
         model: &str,
         include: Vec<String>,
         apps: Vec<App>,
         offline: bool,
         jobs: usize,
     ) -> Result<Self> {
-        let (repo, quant, revision) = parse_model(model)?;
+        let (repo, quant, revision) = parse_model(sources, model)?;
         Ok(Self {
             repo,
             revision,
@@ -138,7 +139,7 @@ pub struct Plan {
     /// Why the archived copy is used, for the owner.
     pub note: Option<String>,
     /// The files of the revision the request selects.
-    pub entries: Vec<TreeEntry>,
+    pub entries: Vec<RepoFile>,
     pub bytes: u64,
     /// The layers of Ollama's manifest (their sha256) with a finding that
     /// stops a model and that the owner agreed to for this pull, as its
@@ -173,13 +174,10 @@ async fn resolve(engine: &Engine, req: &PullRequest, revision: &str) -> Result<R
     };
     let mut db = engine.db();
     if let Some(snap) = fresh {
-        let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
-        let name = crate::names::without_host(&req.repo);
-        let hubs = info["id"]
-            .as_str()
-            .filter(|id| id.eq_ignore_ascii_case(name));
-        let asked = match hubs {
-            Some(id) => req.repo.replace(name, id),
+        let name = without_host(&req.repo);
+        let theirs = description::name(&snap.info_json);
+        let asked = match theirs.filter(|id| id.eq_ignore_ascii_case(name)) {
+            Some(id) => req.repo.replace(name, &id),
             None => req.repo.clone(),
         };
         let repo = db.spelled(&asked)?;
@@ -340,9 +338,9 @@ fn dest<'a>(engine: &'a Engine, repo_id: i64, repo: &'a str) -> Dest<'a> {
 /// same one, and its files would be recorded as this model's; the Hugging
 /// Face cache is for models Hugging Face has at a commit of its own.
 async fn not_from_there(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Option<String>> {
-    let name = crate::names::without_host(repo).to_string();
+    let name = without_host(repo).to_string();
     if app == App::Hf {
-        return Ok(crate::profile::not_in_hf_cache(repo));
+        return Ok(crate::profile::not_in_hf_cache(&engine.sources(), repo));
     }
     if app != App::Bionic {
         return Ok(None);
@@ -356,7 +354,7 @@ async fn not_from_there(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Op
             .find(|p| {
                 p.app == App::Bionic.as_str()
                     && p.repo != repo
-                    && crate::names::without_host(&p.repo) == name
+                    && without_host(&p.repo) == name
                     && std::path::Path::new(&p.path).starts_with(&folder)
             })
             .map(|p| p.repo))
@@ -365,7 +363,7 @@ async fn not_from_there(engine: &Arc<Engine>, app: App, repo: &str) -> Result<Op
     Ok(other.map(|other| {
         format!(
             "Bionic already has this model from {}, in the same folder",
-            crate::names::source_name(&other)
+            engine.sources().title(&other)
         )
     }))
 }
@@ -429,8 +427,7 @@ pub async fn place(
     let fresh = !plan.from_archive;
     // Bionic takes plain files, so only the model's kind is asked of its
     // profile here. Ollama's placement asks its whole profile.
-    let info: serde_json::Value = serde_json::from_str(&snap.info_json).unwrap_or_default();
-    let kind = Kind::of(&model_meta(&info));
+    let kind = Kind::of(&description::meta(&snap.info_json));
     for app in &req.apps {
         let (repo, commit, items) = (req.repo.clone(), snap.commit.clone(), items.clone());
         if *app == App::Bionic
@@ -450,7 +447,7 @@ pub async fn place(
             .await
             .map(Ok),
             App::Hf => {
-                let ref_name = crate::hub::ref_name(&req.revision).map(str::to_string);
+                let ref_name = dedupd_provider::ref_name(&req.revision).map(str::to_string);
                 blocking(engine, move |engine| {
                     place::place_hf(
                         &dest(engine, repo_id, &repo),

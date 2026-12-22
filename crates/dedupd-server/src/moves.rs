@@ -20,11 +20,11 @@ fn bytes(
     let e = &server.engine;
     Ok(match kind {
         MoveKind::Archive => {
-            let plan = archive::archive_plan(&e.db, &e.store, &e.dirs, repo, to)?;
+            let plan = archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, repo, to)?;
             (plan.bytes, Some(plan.archive_name))
         }
         MoveKind::Restore => {
-            let plan = archive::restore_plan(&e.db, &e.store, repo, to)?;
+            let plan = archive::restore_plan(&e.db, &e.sources(), &e.store, repo, to)?;
             (plan.bytes, Some(plan.store))
         }
         MoveKind::Delete => {
@@ -46,12 +46,10 @@ fn still_working(now: &ModelMove) -> String {
     )
 }
 
-/// Why a job for `model` (a spec as the queue takes it) is not queued while
-/// `moving` is the move the daemon is doing or did last: the job would
-/// fetch or place the files the move is taking away or bringing back.
-pub(crate) fn refuses_job(moving: Option<&ModelMove>, model: &str) -> Option<String> {
+/// Why a job for the model `repo` is not queued while `moving` is the move
+/// the daemon is doing or did last: the job would fetch or place the files the move is taking away or bringing back.
+pub(crate) fn refuses_job(moving: Option<&ModelMove>, repo: &str) -> Option<String> {
     let now = moving.filter(|m| m.running)?;
-    let (repo, ..) = dedupd_core::names::parse_model(model).ok()?;
     repo.eq_ignore_ascii_case(&now.repo)
         .then(|| still_working(now))
 }
@@ -69,7 +67,7 @@ pub(crate) async fn start(
 ) -> Result<(), String> {
     let started = begin(server, kind, repo.clone(), to).await;
     if let Err(why) = &started
-        && dedupd_core::names::is_library_name(&repo)
+        && server.engine.sources().has_name(&repo)
     {
         let action = match kind {
             MoveKind::Archive => ActivityAction::Archive,
@@ -164,6 +162,7 @@ async fn begin(
                     MoveKind::Archive => {
                         let r = archive::archive_apply(
                             &e.db,
+                            &e.sources(),
                             &e.store,
                             &e.dirs,
                             &repo,
@@ -176,6 +175,7 @@ async fn begin(
                         // A restore with files that are nowhere is an error.
                         let r = archive::restore(
                             &e.db,
+                            &e.sources(),
                             &e.store,
                             &repo,
                             archive_name.as_deref(),
@@ -240,11 +240,11 @@ mod tests {
     #[test]
     fn no_job_is_queued_for_a_model_that_is_moving() {
         let now = moving("org/Repo", true);
-        for spec in ["org/Repo", "org/Repo:Q4_K_M", "hf.co/org/Repo@main"] {
-            let why = refuses_job(Some(&now), spec).unwrap();
+        for repo in ["org/Repo", "ORG/repo"] {
+            let why = refuses_job(Some(&now), repo).unwrap();
             assert!(why.contains("org/Repo (archive)"), "{why}");
         }
-        assert_eq!(refuses_job(Some(&now), "org/Other:Q4_K_M"), None);
+        assert_eq!(refuses_job(Some(&now), "org/Other"), None);
         assert_eq!(
             refuses_job(Some(&moving("org/Repo", false)), "org/Repo"),
             None

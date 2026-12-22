@@ -562,6 +562,8 @@ dependencies = [
  "dedupd-api",
  "dedupd-client",
  "dedupd-core",
+ "dedupd-provider",
+ "dedupd-provider-modelscope",
  "dedupd-server",
  "serde_json",
  "tempfile",
@@ -596,6 +598,7 @@ version = "0.8.2"
 dependencies = [
  "anyhow",
  "dedupd-api",
+ "dedupd-provider",
  "futures-util",
  "hex",
  "libc",
@@ -617,6 +620,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "dedupd-provider"
+version = "0.8.2"
+dependencies = [
+ "anyhow",
+ "dedupd-api",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "dedupd-provider-modelscope"
+version = "0.8.2"
+dependencies = [
+ "dedupd-api",
+ "dedupd-core",
+ "dedupd-provider",
+ "hex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
 name = "dedupd-server"
 version = "0.8.2"
 dependencies = [
@@ -625,6 +659,8 @@ dependencies = [
  "dedupd-api",
  "dedupd-client",
  "dedupd-core",
+ "dedupd-provider",
+ "dedupd-provider-modelscope",
  "futures-util",
  "hex",
  "http-body-util",

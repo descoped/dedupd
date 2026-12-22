@@ -9,36 +9,13 @@
 //! download); the absence of a signal says nothing, and an unscanned
 //! revision is told as unscanned, never as clean.
 
-use super::{HubClient, HubError};
+use super::HubClient;
 use dedupd_api::audit::{Finding, HubScan, Kind, Level};
+use dedupd_provider::{ProviderError, Signals};
 use serde_json::Value;
 
 /// Entries read at most from one answer.
 const MOST_ENTRIES: usize = 500;
-
-/// The Hub's own verdict about the files of `commit`.
-pub struct Signals {
-    pub scan: HubScan,
-    pub findings: Vec<Finding>,
-}
-
-impl Signals {
-    /// The Hub was not asked (offline), or its answer carried no scan status.
-    pub fn not_asked() -> Self {
-        Self {
-            scan: HubScan::NotAsked,
-            findings: Vec::new(),
-        }
-    }
-
-    /// The Hub was asked and its answer could not be had or read.
-    pub fn unavailable() -> Self {
-        Self {
-            scan: HubScan::Unavailable,
-            findings: Vec::new(),
-        }
-    }
-}
 
 impl HubClient {
     /// Ask for the Hub's scan result of `commit`, for the files in `files`
@@ -48,9 +25,9 @@ impl HubClient {
         repo: &str,
         commit: &str,
         files: &[&str],
-    ) -> Result<Signals, HubError> {
-        if !crate::names::is_repo_name(repo) || !super::is_commit(commit) {
-            return Err(HubError::Malformed(format!("{repo}@{commit}")));
+    ) -> Result<Signals, ProviderError> {
+        if !crate::names::is_repo_name(repo) || !dedupd_provider::is_commit(commit) {
+            return Err(ProviderError::Malformed(format!("{repo}@{commit}")));
         }
         let url = format!(
             "{}/api/models/{repo}/revision/{commit}?securityStatus=true",
@@ -61,7 +38,7 @@ impl HubClient {
             .await?
             .json()
             .await
-            .map_err(|e| HubError::Malformed(format!("security status of {repo}: {e}")))?;
+            .map_err(|e| ProviderError::Malformed(format!("security status of {repo}: {e}")))?;
         Ok(read(&info, files))
     }
 }

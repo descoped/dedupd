@@ -6,10 +6,11 @@
 //! not have yet. A small file, or one of unknown size, is one stream that
 //! continues from the length of its partial file.
 
-use crate::governor::{self, Class, Governor};
 use crate::hash::hash_file;
 use crate::store::Store;
 use anyhow::{Result, anyhow};
+use dedupd_provider::Expect;
+use dedupd_provider::governor::{self, Class, Governor};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{BuildHasher, Hasher};
 use std::io::SeekFrom;
@@ -26,22 +27,11 @@ const ATTEMPTS: u32 = 6;
 /// The longest wait between two attempts.
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
-/// What a downloaded file must hash to before it may enter the store.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Expect {
-    /// The sha256 of the content: the Hub's `lfs.oid`, an Ollama layer digest.
-    Sha256(String),
-    /// The git blob id, which is how the Hub names files that are not in LFS.
-    GitOid(String),
-}
-
-impl Expect {
-    /// The name of this download's partial file.
-    fn key(&self) -> String {
-        match self {
-            Expect::Sha256(h) => h.clone(),
-            Expect::GitOid(o) => format!("git-{o}"),
-        }
+/// The name of a download's partial file.
+fn partial_key(expect: &Expect) -> String {
+    match expect {
+        Expect::Sha256(h) => h.clone(),
+        Expect::GitOid(o) => format!("git-{o}"),
     }
 }
 
@@ -234,7 +224,7 @@ impl Fetcher {
     pub fn new(endpoint: impl Into<String>, token: Option<String>) -> Result<Self> {
         let builder = || {
             reqwest::Client::builder()
-                .user_agent(crate::USER_AGENT)
+                .user_agent(dedupd_provider::USER_AGENT)
                 .connect_timeout(Duration::from_secs(15))
                 .read_timeout(Duration::from_secs(60))
         };
@@ -317,7 +307,7 @@ impl Fetcher {
 
     /// The address of a file of a repository at a commit. `repo` and
     /// `commit` go in as they are: the caller has checked them (`names`,
-    /// `hub::is_commit`). The path is escaped here.
+    /// `dedupd_provider::is_commit`). The path is escaped here.
     pub fn resolve_url(&self, repo: &str, commit: &str, path: &str) -> String {
         resolve_url(&self.endpoint, repo, commit, path)
     }
@@ -398,7 +388,7 @@ impl Fetcher {
 
     /// Remove what an unfinished download of this file left behind.
     pub fn discard(&self, store: &Store, expect: &Expect) {
-        let part = store.tmp_path(&format!("{}.part", expect.key()));
+        let part = store.tmp_path(&format!("{}.part", partial_key(expect)));
         let _ = std::fs::remove_file(parts_path(&part));
         let _ = std::fs::remove_file(part);
     }
@@ -420,7 +410,7 @@ impl Fetcher {
         expect: &Expect,
         watch: &dyn Watch,
     ) -> Result<Fetched> {
-        let key = expect.key();
+        let key = partial_key(expect);
         let turn = InFlight::enter(&self.in_flight, key.clone());
         let _guard = turn.lock.lock().await;
 

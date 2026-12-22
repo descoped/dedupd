@@ -6,14 +6,15 @@ mod common;
 use common::{COMMIT, REPO, Ranged, engine, git_oid, sha256};
 use dedupd_api::app::App;
 use dedupd_api::library::{Cost, DecisionState, FitState, VersionState};
-use dedupd_core::fetch::{Expect, Fetcher, Progress, Unwatched};
-use dedupd_core::hub::TreeEntry;
+use dedupd_core::fetch::{Fetcher, Progress, Unwatched};
 use dedupd_core::place::AppDirs;
 use dedupd_core::profile::Installed;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::select::Selection;
 use dedupd_core::store::Store;
 use dedupd_core::{Home, adopt, archive, delete, library, maintain};
+use dedupd_provider::Expect;
+use dedupd_provider::RepoFile;
 use serde_json::json;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -465,22 +466,34 @@ async fn a_model_is_archived_to_the_archive_named_and_restored_from_it() {
         .set_archives(vec![named("Drawer", &drawer), named("NAS", &nas)]);
 
     // Two archives and no backup: the owner says which.
-    let unsaid = archive::archive_plan(&e.db, &e.store, &e.dirs, REPO, None).unwrap_err();
+    let unsaid =
+        archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, REPO, None).unwrap_err();
     assert!(unsaid.to_string().contains("Drawer, NAS"), "{unsaid}");
     // The NAS is not attached (its parent folder is not there).
-    let away = archive::archive_plan(&e.db, &e.store, &e.dirs, REPO, Some("NAS")).unwrap_err();
+    let away = archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, REPO, Some("NAS"))
+        .unwrap_err();
     assert!(away.to_string().contains("not attached"), "{away}");
-    let unknown = archive::archive_plan(&e.db, &e.store, &e.dirs, REPO, Some("Attic")).unwrap_err();
+    let unknown =
+        archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, REPO, Some("Attic"))
+            .unwrap_err();
     assert!(
         unknown.to_string().contains("no archive named Attic"),
         "{unknown}"
     );
 
-    let plan = archive::archive_plan(&e.db, &e.store, &e.dirs, REPO, Some("drawer")).unwrap();
+    let plan = archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, REPO, Some("drawer"))
+        .unwrap();
     assert_eq!(plan.archive_name, "Drawer");
-    let report =
-        archive::archive_apply(&e.db, &e.store, &e.dirs, REPO, Some("drawer"), &mut |_| {})
-            .unwrap();
+    let report = archive::archive_apply(
+        &e.db,
+        &e.sources(),
+        &e.store,
+        &e.dirs,
+        REPO,
+        Some("drawer"),
+        &mut |_| {},
+    )
+    .unwrap();
     assert_eq!(report.archive, "Drawer");
     assert!(report.files > 0 && report.database_copy_failed.is_none());
     // The archive can be read on its own.
@@ -519,9 +532,9 @@ async fn a_model_is_archived_to_the_archive_named_and_restored_from_it() {
     assert_eq!(check.archive_away, plan.remove.len());
     fs::rename(dir.path().join("drawer-away"), dir.path().join("drawer")).unwrap();
 
-    let restore_plan = archive::restore_plan(&e.db, &e.store, REPO, None).unwrap();
+    let restore_plan = archive::restore_plan(&e.db, &e.sources(), &e.store, REPO, None).unwrap();
     assert_eq!(restore_plan.archives, ["Drawer"]);
-    archive::restore(&e.db, &e.store, REPO, None, &mut |_| {}).unwrap();
+    archive::restore(&e.db, &e.sources(), &e.store, REPO, None, &mut |_| {}).unwrap();
     for blob in &plan.remove {
         assert!(e.store.contains(&blob.sha256));
     }
@@ -529,7 +542,7 @@ async fn a_model_is_archived_to_the_archive_named_and_restored_from_it() {
     // A model whose files are all in a store needs nothing restored, with
     // or without an archive in sight.
     e.store.set_archives(vec![named("NAS", &nas)]);
-    let nothing = archive::restore_plan(&e.db, &e.store, REPO, None).unwrap_err();
+    let nothing = archive::restore_plan(&e.db, &e.sources(), &e.store, REPO, None).unwrap_err();
     assert!(
         nothing.to_string().contains("nothing to restore"),
         "{nothing}"
@@ -539,7 +552,7 @@ async fn a_model_is_archived_to_the_archive_named_and_restored_from_it() {
     for blob in &plan.remove {
         e.store.remove_everywhere(&blob.sha256).unwrap();
     }
-    let none = archive::restore_plan(&e.db, &e.store, REPO, None).unwrap_err();
+    let none = archive::restore_plan(&e.db, &e.sources(), &e.store, REPO, None).unwrap_err();
     assert!(none.to_string().contains("(NAS)"), "{none}");
 }
 
@@ -563,7 +576,7 @@ async fn a_model_is_archived_and_restored() {
             .model
             .archived_at
     };
-    let plan_of = || archive::archive_plan(&e.db, &e.store, &e.dirs, REPO, None);
+    let plan_of = || archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, REPO, None);
 
     // Without the disk, and for a model dedupd does not have, nothing is planned.
     let refused = plan_of().unwrap_err().to_string();
@@ -581,7 +594,9 @@ async fn a_model_is_archived_and_restored() {
     assert_eq!(on_archive(&e), (false, 0, 0, 0));
     fs::create_dir_all(&trunk).unwrap();
     assert_eq!(on_archive(&e), (true, 0, 0, 0));
-    assert!(archive::archive_plan(&e.db, &e.store, &e.dirs, "org/Nope", None).is_err());
+    assert!(
+        archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, "org/Nope", None).is_err()
+    );
 
     // The weights, the config, and the two small layers Ollama needs.
     let all: Vec<String> = [&up.weights, &up.config]
@@ -616,9 +631,16 @@ async fn a_model_is_archived_and_restored() {
     assert_eq!(plan.copy_files, 0);
 
     let mut checked = 0;
-    let report =
-        archive::archive_apply(&e.db, &e.store, &e.dirs, REPO, None, &mut |n| checked += n)
-            .unwrap();
+    let report = archive::archive_apply(
+        &e.db,
+        &e.sources(),
+        &e.store,
+        &e.dirs,
+        REPO,
+        None,
+        &mut |n| checked += n,
+    )
+    .unwrap();
     assert_eq!((report.files, report.copied), (4, 1));
     assert_eq!((report.freed, checked), (plan.bytes, plan.bytes));
     assert_eq!(report.deactivated.len(), 3);
@@ -663,10 +685,10 @@ async fn a_model_is_archived_and_restored() {
     assert!(again.deactivate.is_empty() && again.remove.is_empty());
 
     // Restoring copies the files back and puts the model into no app.
-    let plan = archive::restore_plan(&e.db, &e.store, REPO, None).unwrap();
+    let plan = archive::restore_plan(&e.db, &e.sources(), &e.store, REPO, None).unwrap();
     assert_eq!((plan.copy.len(), plan.missing.len()), (4, 0));
     assert!(!e.store.contains(&all[0]));
-    let report = archive::restore(&e.db, &e.store, REPO, None, &mut |_| {}).unwrap();
+    let report = archive::restore(&e.db, &e.sources(), &e.store, REPO, None, &mut |_| {}).unwrap();
     assert_eq!((report.files, report.bytes), (4, plan.bytes));
     for sha in &all {
         assert!(e.store.contains(sha));
@@ -695,11 +717,11 @@ async fn a_model_is_archived_and_restored() {
             "hf",
             "org/Other",
             "main",
-            &dedupd_core::hub::Snapshot {
+            &dedupd_provider::Snapshot {
                 commit: "1".repeat(40),
                 info_json: "{}".into(),
                 tree_json: "[]".into(),
-                entries: vec![TreeEntry {
+                entries: vec![RepoFile {
                     path: "other.gguf".into(),
                     size: up.weights.len() as u64,
                     git_oid: "pointer".into(),
@@ -716,15 +738,32 @@ async fn a_model_is_archived_and_restored() {
     let job = serde_json::json!({ "repo": REPO }).to_string();
     let id = e.db().insert_download("paused").unwrap();
     e.db().save_download(id, "paused", &job).unwrap();
-    let refused =
-        archive::archive_apply(&e.db, &e.store, &e.dirs, REPO, None, &mut |_| {}).unwrap_err();
+    let refused = archive::archive_apply(
+        &e.db,
+        &e.sources(),
+        &e.store,
+        &e.dirs,
+        REPO,
+        None,
+        &mut |_| {},
+    )
+    .unwrap_err();
     assert!(
         format!("{refused:#}").contains("not finished"),
         "{refused:#}"
     );
     assert!(archived_at(&e).is_none());
     e.db().save_download(id, "cancelled", &job).unwrap();
-    let report = archive::archive_apply(&e.db, &e.store, &e.dirs, REPO, None, &mut |_| {}).unwrap();
+    let report = archive::archive_apply(
+        &e.db,
+        &e.sources(),
+        &e.store,
+        &e.dirs,
+        REPO,
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
     let mut kept: Vec<(&str, &str)> = report
         .keep
         .iter()
@@ -762,7 +801,7 @@ fn the_balanced_quantization_that_fits_is_recommended() {
     let home = Home::new(dir.path().join("home"));
     let e = engine(&home, "http://127.0.0.1:9", &dir.path().join("apps"), None);
     // The sizes are the listing's own; nothing of them is stored.
-    let entry = |path: &str, size: u64| TreeEntry {
+    let entry = |path: &str, size: u64| RepoFile {
         path: path.to_string(),
         size,
         git_oid: git_oid(path.as_bytes()),
@@ -777,14 +816,14 @@ fn the_balanced_quantization_that_fits_is_recommended() {
     ];
     // The test's machine: 22.9 GB for the GPU.
     let installed = Installed::unknown().on(&e.machines);
-    let judged = |entries: &[TreeEntry]| {
+    let judged = |entries: &[RepoFile]| {
         library::local_variants(
             &e.db,
             &e.store,
             &e.dirs,
             "org/m",
             entries,
-            &dedupd_core::hub::model_meta(&json!({"tags": ["gguf"]})),
+            &dedupd_provider::hub_format::model_meta(&json!({"tags": ["gguf"]})),
             &installed,
         )
         .unwrap()
@@ -818,22 +857,22 @@ fn an_mlx_model_tells_each_app_what_it_can_do() {
     let dir = tempfile::tempdir().unwrap();
     let home = Home::new(dir.path().join("home"));
     let e = engine(&home, "http://127.0.0.1:9", &dir.path().join("apps"), None);
-    let entry = |path: &str, bytes: &[u8], lfs: bool| TreeEntry {
+    let entry = |path: &str, bytes: &[u8], lfs: bool| RepoFile {
         path: path.to_string(),
         size: bytes.len() as u64,
         git_oid: git_oid(bytes),
         lfs_sha256: lfs.then(|| sha256(bytes)),
     };
     let installed = Installed::unknown().with(App::Ollama, "0.40.16");
-    let meta = dedupd_core::hub::model_meta(&json!({"tags": ["mlx", "safetensors"]}));
-    let variant = |entries: &[TreeEntry]| {
+    let meta = dedupd_provider::hub_format::model_meta(&json!({"tags": ["mlx", "safetensors"]}));
+    let variant = |entries: &[RepoFile]| {
         library::local_variants(
             &e.db, &e.store, &e.dirs, "org/m", entries, &meta, &installed,
         )
         .unwrap()
         .remove(0)
     };
-    let ollama = |entries: &[TreeEntry]| {
+    let ollama = |entries: &[RepoFile]| {
         let mut found = variant(entries).decisions.into_iter();
         found.find(|d| d.app == App::Ollama).unwrap()
     };
@@ -966,7 +1005,7 @@ async fn files_only_the_store_has_are_recorded_again_after_the_database_is_remov
     }
     fs::remove_file(dirs.bionic.join(REPO).join("sub/config.json")).unwrap();
     let e = engine(&home, &up.server.uri(), &apps, None);
-    let repos = adopt::scan_apps(&e.db, &e.dirs, &[App::Bionic]).unwrap();
+    let repos = adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &[App::Bionic]).unwrap();
     adopt::adopt(
         &e.db,
         &e.store,
@@ -1723,7 +1762,7 @@ fn in_library(e: &dedupd_core::engine::Engine, repo: &str) -> bool {
 }
 
 async fn scan_and_adopt(e: &dedupd_core::engine::Engine, app: App) {
-    let found = adopt::scan_apps(&e.db, &e.dirs, &[app]).unwrap();
+    let found = adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &[app]).unwrap();
     adopt::adopt(
         &e.db,
         &e.store,
@@ -1800,7 +1839,7 @@ async fn a_deleted_model_does_not_come_back_from_what_a_client_left_in_the_cache
     fs::write(folder.join("blobs/abc.incomplete"), b"part").unwrap();
     delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
     assert!(folder.join("refs/main").is_file(), "the folder stays");
-    adopt::scan_apps(&e.db, &e.dirs, &App::ALL).unwrap();
+    adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &App::ALL).unwrap();
     assert!(!in_library(e, REPO));
 }
 
@@ -1872,7 +1911,8 @@ async fn a_model_from_ollamas_own_registry_can_be_deleted_and_is_not_archived() 
     }
     scan_and_adopt(e, App::Ollama).await;
     assert!(in_library(e, name));
-    let why = archive::archive_plan(&e.db, &e.store, &e.dirs, name, None).unwrap_err();
+    let why =
+        archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, name, None).unwrap_err();
     assert!(why.to_string().contains("Ollama's own registry"), "{why}");
 
     delete::delete_apply(&e.db, &e.store, &e.dirs, name).unwrap();

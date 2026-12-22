@@ -5,12 +5,13 @@
 
 use crate::db::{Db, NewPlacement, ORIGIN_ADOPTED, PROVIDER_HF, lock};
 use crate::hash::{FileHashes, hash_file};
-use crate::hub::{HubClient, HubError, Snapshot, TreeEntry};
+use crate::hub::HubClient;
 use crate::sources::{LocalFile, LocalRepo};
 use crate::store::{Added, Fingerprint, Store};
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::library::VerifyState;
+use dedupd_provider::{ProviderError, RepoFile, Snapshot, Sources};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -102,7 +103,7 @@ pub enum Event<'a> {
 }
 
 fn verify(
-    entry: Option<&TreeEntry>,
+    entry: Option<&RepoFile>,
     have_tree: bool,
     sha256: &str,
     git_oid: Option<&str>,
@@ -129,9 +130,9 @@ fn verify(
 /// A listed LFS file with this content under another path. Apps that store
 /// files by digest (Ollama) do not keep the repository path.
 fn by_content<'a>(
-    tree: Option<&'a HashMap<String, TreeEntry>>,
+    tree: Option<&'a HashMap<String, RepoFile>>,
     sha256: &str,
-) -> Option<&'a TreeEntry> {
+) -> Option<&'a RepoFile> {
     tree?
         .values()
         .find(|e| e.lfs_sha256.as_deref() == Some(sha256))
@@ -139,7 +140,7 @@ fn by_content<'a>(
 
 /// How the file at `rel_path` with this content compares with the listing.
 fn check(
-    tree: Option<&HashMap<String, TreeEntry>>,
+    tree: Option<&HashMap<String, RepoFile>>,
     rel_path: &str,
     sha256: &str,
     git_oid: Option<&str>,
@@ -161,7 +162,7 @@ struct RepoState {
     /// `None` in a dry run, which records nothing.
     repo_id: Option<i64>,
     app: &'static str,
-    tree: Option<HashMap<String, TreeEntry>>,
+    tree: Option<HashMap<String, RepoFile>>,
     commit: Option<String>,
 }
 
@@ -216,13 +217,15 @@ async fn plan_repo(
     let hub = hub.filter(|_| {
         repo.provider == PROVIDER_HF
             && crate::names::is_repo_name(&repo.name)
-            && (revision == "main" || crate::hub::is_commit(revision))
+            && (revision == "main" || dedupd_provider::is_commit(revision))
     });
     let (upstream, snapshot) = match hub {
         None => (Upstream::NotAsked, None),
         Some(hub) => match hub.snapshot(&repo.name, revision).await {
             Ok(s) => (Upstream::Commit(s.commit.clone()), Some(s)),
-            Err(e @ HubError::NotAvailable { .. }) => (Upstream::NotAvailable(e.to_string()), None),
+            Err(e @ ProviderError::NotAvailable { .. }) => {
+                (Upstream::NotAvailable(e.to_string()), None)
+            }
             Err(e) => (Upstream::Failed(e.to_string()), None),
         },
     };
@@ -558,6 +561,7 @@ pub fn recognise_stored(
 /// there: Hugging Face generates those and they exist nowhere else.
 pub fn scan_apps(
     db: &Mutex<Db>,
+    sources: &Sources,
     dirs: &crate::place::AppDirs,
     apps: &[App],
 ) -> Result<Vec<LocalRepo>> {
@@ -577,20 +581,19 @@ pub fn scan_apps(
                             && repo.files.iter().any(|f| f.abs_path == Path::new(&p.path))
                     });
                     let Some(owner) = owner else { return true };
-                    let (source, name) = dedupd_api::source::of(&owner.repo);
                     // Of a source this build does not have: its files stay
                     // as the build that had it recorded them. Any other file
                     // in the folder is taken as usual.
-                    if name != repo.name {
+                    let Some((source, _)) = sources.of(&owner.repo) else {
                         repo.files.retain(|f| {
                             !placed
                                 .iter()
                                 .any(|p| p.repo == owner.repo && f.abs_path == Path::new(&p.path))
                         });
                         return !repo.files.is_empty();
-                    }
+                    };
                     repo.name.clone_from(&owner.repo);
-                    repo.provider = source.provider;
+                    repo.provider = source.host;
                     true
                 });
                 repos.extend(scanned);
@@ -634,7 +637,7 @@ pub fn scan_apps(
                     if names_derived(&m.body) {
                         continue;
                     }
-                    let repo_id = db.upsert_repo(m.provider, &m.repo)?;
+                    let repo_id = db.upsert_repo(m.provider(sources), &m.repo)?;
                     let archived = db.manifest(repo_id, &m.tag, None)?;
                     if archived.map(|(_, body)| body).as_ref() != Some(&m.body) {
                         db.save_manifest(
@@ -647,7 +650,7 @@ pub fn scan_apps(
                     }
                 }
                 drop(db);
-                let mut scanned = ollama::scan(&dirs.ollama)?;
+                let mut scanned = ollama::scan(&dirs.ollama, sources)?;
                 for repo in &mut scanned {
                     repo.files.retain(|f| {
                         !f.rel_path

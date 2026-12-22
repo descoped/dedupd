@@ -183,6 +183,9 @@ async fn fixture_built(
         settings.archive_home(),
         token,
     );
+    // The sources of the program as it is released.
+    let modelscope = dedupd_provider_modelscope::ModelScope::new(&upstream.uri()).unwrap();
+    let engine = common::with_provider(engine, modelscope);
     let server = Server::new(engine, settings, home).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -264,7 +267,7 @@ async fn upstream_down(fx: &Fixture) {
 async fn a_gated_model_is_not_served_from_the_kept_copy_without_asking() {
     for gated in [false, true] {
         let fx = fixture().await;
-        let snap = dedupd_core::hub::Snapshot {
+        let snap = dedupd_provider::Snapshot {
             commit: COMMIT.into(),
             info_json: json!({"sha": COMMIT, "id": REPO, "gated": if gated { json!("manual") } else { json!(false) }})
                 .to_string(),
@@ -2380,17 +2383,8 @@ async fn control_api_answers_match_the_recorded_ones() {
             std::fs::write(&file, &now).unwrap();
             continue;
         }
-        let mut recorded = std::fs::read_to_string(&file)
+        let recorded = std::fs::read_to_string(&file)
             .unwrap_or_else(|_| panic!("{} is missing; record it", file.display()));
-        if name == "apps.json" {
-            // Recorded with every source; a build may have fewer.
-            let mut all: Value = serde_json::from_str(&recorded).unwrap();
-            all["sources"]
-                .as_array_mut()
-                .unwrap()
-                .retain(|s| dedupd_api::source::from_id(s["id"].as_str().unwrap()).is_some());
-            recorded = normalise(&all);
-        }
         assert_eq!(
             recorded, now,
             "{name} changed; re-record with DEDUPD_UPDATE_FIXTURES=1 and check the app still reads it"
@@ -3298,7 +3292,6 @@ async fn of_several_keys_enrolled_at_once_one_is_taken() {
     assert_eq!((status, &again), (200, &held));
 }
 
-#[cfg(feature = "modelscope")]
 #[tokio::test]
 async fn discover_searches_the_source_it_is_asked_for() {
     let fx = fixture().await;

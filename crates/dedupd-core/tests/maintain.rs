@@ -8,6 +8,7 @@ use dedupd_core::maintain;
 use dedupd_core::place::AppDirs;
 use dedupd_core::store::Store;
 use dedupd_core::{Home, archive};
+use dedupd_provider::Sources;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::sync::Mutex;
@@ -38,7 +39,7 @@ fn fx() -> Fx {
 }
 
 async fn adopt_all(fx: &Fx) -> Vec<adopt::RepoOutcome> {
-    let repos = adopt::scan_apps(&fx.db, &fx.dirs, &App::ALL).unwrap();
+    let repos = adopt::scan_apps(&fx.db, &Sources::default(), &fx.dirs, &App::ALL).unwrap();
     adopt::adopt(
         &fx.db,
         &fx.store,
@@ -219,11 +220,11 @@ async fn offload_frees_local_space_and_the_file_comes_back() {
     let sha = out[0].files[0].sha256.clone();
     {
         // Give the file an archived revision, as a pulled model has.
-        let snap = dedupd_core::hub::Snapshot {
+        let snap = dedupd_provider::Snapshot {
             commit: "c".repeat(40),
             info_json: "{}".into(),
             tree_json: "[]".into(),
-            entries: vec![dedupd_core::hub::TreeEntry {
+            entries: vec![dedupd_provider::RepoFile {
                 path: "model.gguf".into(),
                 size: 70_000,
                 git_oid: "g".into(),

@@ -1,42 +1,39 @@
-//! The sites models come from, behind one interface.
+//! What dedupd asks of a site that models are downloaded from.
 //!
-//! What a site is called and how its models are named is data
-//! (`dedupd_api::source`); how it is asked is a [`Provider`]. Everything else
-//! in dedupd names a model and has `Engine::provider` find who to ask, so a
-//! new site is an entry in that list, a module here and its line in
-//! [`others`], behind a cargo feature of its own.
+//! A site is a [`Provider`]: a crate of its own that depends on this one and
+//! on nothing else of dedupd but the control API's types. The core and the
+//! daemon know this interface only; the `dedupd` program picks the providers
+//! that are built in and hands them over.
 //!
-//! Hugging Face is always there: its own API (`HubClient`) also serves the
-//! front ends, the likes and the look-up of related models. The front ends
-//! speak its API and Ollama's, for its models only.
+//! What a provider answers is written here once, whichever site it is from:
+//! a revision's files ([`Snapshot`]), a search ([`Page`]), a failure
+//! ([`ProviderError`]). Also here is what every provider needs to be a good
+//! client: the checks of what comes from outside ([`names`]) and the pacing
+//! of requests ([`governor`]).
 
-pub mod huggingface;
-#[cfg(feature = "modelscope")]
-pub mod modelscope;
+pub mod description;
+mod error;
+pub mod governor;
+pub mod hub_format;
+pub mod names;
+mod revision;
+mod search;
+mod source;
 
-use crate::hub::security::Signals;
-use crate::hub::{HubError, Snapshot, TreeEntry};
+pub use error::{ProviderError, is_temporary};
+pub use revision::{Described, Expect, RepoFile, Signals, Snapshot, is_commit, ref_name};
+pub use search::{Counted, Found, Page};
+pub use source::{Source, Sources};
+
 use dedupd_api::hub::SearchQuery;
-use dedupd_api::source::Source;
-use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
 
+/// What dedupd calls itself when it asks a site for something.
+pub const USER_AGENT: &str = concat!("dedupd/", env!("CARGO_PKG_VERSION"));
+
 /// An answer on its way. Dropping it gives up the question.
-pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, HubError>> + Send + 'a>>;
-
-/// One page of a search: each model described as Hugging Face describes one
-/// (`hub::model_meta` reads it) under its name in the library, and the
-/// cursor of the next page.
-pub type Page = (Vec<Value>, Option<String>);
-
-/// What a site says of a model now, for a look before a download.
-pub struct Described {
-    /// Its description, in the fields Hugging Face uses.
-    pub info_json: String,
-    pub files: Vec<TreeEntry>,
-    pub commit: Option<String>,
-}
+pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, ProviderError>> + Send + 'a>>;
 
 /// A site that models are downloaded from.
 ///
@@ -46,7 +43,8 @@ pub struct Described {
 /// become file names on this Mac. An error names the model as the library
 /// does.
 pub trait Provider: Send + Sync {
-    /// The entry in the list of sources this is the client of.
+    /// What the site is called, how its models are named and where its pages
+    /// are.
     fn source(&self) -> &'static Source;
 
     /// The commit `main` stands for now, if the site says.
@@ -96,33 +94,5 @@ pub trait Provider: Send + Sync {
     /// only that this caller may not see it.
     fn says_gone(&self, status: u16) -> bool {
         matches!(status, 404 | 410)
-    }
-}
-
-/// The clients of every source but Hugging Face. `endpoint` gives the
-/// address to use for one, when it is not the site's own.
-#[cfg_attr(not(feature = "modelscope"), allow(unused_variables))]
-pub fn others(
-    endpoint: impl Fn(&Source) -> Option<String>,
-) -> Result<Vec<Box<dyn Provider>>, HubError> {
-    Ok(vec![
-        #[cfg(feature = "modelscope")]
-        Box::new(modelscope::ModelScope::new(
-            endpoint(&dedupd_api::source::MODELSCOPE)
-                .unwrap_or_else(|| modelscope::DEFAULT_ENDPOINT.to_string()),
-        )?),
-    ])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_source_has_its_client() {
-        let hub = crate::hub::HubClient::new("https://example.net", None).unwrap();
-        let mut found = vec![Provider::source(&hub)];
-        found.extend(others(|_| None).unwrap().iter().map(|p| p.source()));
-        assert_eq!(found, dedupd_api::source::ALL);
     }
 }

@@ -6,10 +6,11 @@ use dedupd_core::Home;
 use dedupd_core::db::Db;
 use dedupd_core::engine::Engine;
 use dedupd_core::fetch::Fetcher;
-use dedupd_core::governor::Governor;
 use dedupd_core::hub::HubClient;
 use dedupd_core::place::AppDirs;
 use dedupd_core::store::Store;
+use dedupd_provider::Provider;
+use dedupd_provider::governor::Governor;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -146,7 +147,7 @@ fn engine_built(
         hub: HubClient::new(endpoint, token.clone())
             .unwrap()
             .with_governor(governor.clone()),
-        others: dedupd_core::provider::others(|_| Some(endpoint.to_string())).unwrap(),
+        others: Vec::new(),
         fetcher: Fetcher::new(endpoint, token)
             .unwrap()
             .with_governor(governor.clone())
@@ -161,6 +162,13 @@ fn engine_built(
             Vec::new(),
         )),
     })
+}
+
+/// The same engine, which also downloads from `provider`'s site.
+pub fn with_provider(engine: Arc<Engine>, provider: impl Provider + 'static) -> Arc<Engine> {
+    let mut engine = Arc::into_inner(engine).expect("an engine that is not in use yet");
+    engine.others.push(Box::new(provider));
+    Arc::new(engine)
 }
 
 /// The manifest Hugging Face's registry would generate for a model with

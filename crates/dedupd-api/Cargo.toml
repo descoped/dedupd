@@ -7,10 +7,6 @@ repository.workspace = true
 description = "The records and words of the dedupd daemon's control API, shared by the daemon and its clients"
 
 [features]
-default = ["modelscope"]
-# ModelScope as a source of models. Without it, nothing of ModelScope is in
-# the build: not its client, its addresses nor its name.
-modelscope = []
 # UniFFI derives, for the client the macOS app links. The daemon builds
 # without them.
 ffi = ["dep:uniffi"]

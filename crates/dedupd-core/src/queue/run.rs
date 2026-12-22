@@ -5,15 +5,14 @@ use super::record::file_state;
 use super::{Job, Queue};
 use crate::db::provider_of;
 use crate::fetch::{NoSpace, Unavailable, WrongContent};
-use crate::hub::HubError;
-use crate::names::source_name;
 use crate::now;
 use crate::pull::preflight::Forbidden;
 use crate::pull::{self, Plan, PullRequest};
 use dedupd_api::app::App;
 use dedupd_api::audit::ScannerState;
 use dedupd_api::jobs::{JobKind, JobState, PullResult};
-use dedupd_api::source;
+use dedupd_provider::ProviderError;
+use dedupd_provider::Sources;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -91,7 +90,7 @@ impl Queue {
         let jobs = engine.governor.max_connections();
         let (mut req, pinned, earlier) = {
             let r = job.record();
-            match r.request(jobs) {
+            match r.request(&engine.sources(), jobs) {
                 Ok(req) => (req, r.commit.clone(), r.outcome.clone()),
                 Err(e) => {
                     drop(r);
@@ -126,7 +125,11 @@ impl Queue {
         let (items, downloaded) = match fetched {
             Ok(done) => done,
             Err(e) => {
-                let why = attention_text(&pull::gone_upstream(e, &req, &plan), &req);
+                let why = attention_text(
+                    &pull::gone_upstream(e, &req, &plan),
+                    &req,
+                    &engine.sources(),
+                );
                 return self.needs_owner(job, &req, why);
             }
         };
@@ -195,7 +198,11 @@ impl Queue {
                         self.keep_findings(job, stop.findings.clone());
                         crate::audit::words::stopped(&stop.findings)
                     }
-                    None => attention_text(&pull::gone_upstream(e, req, plan), req),
+                    None => attention_text(
+                        &pull::gone_upstream(e, req, plan),
+                        req,
+                        &self.engine.sources(),
+                    ),
                 };
                 self.needs_owner(job, req, why);
                 false
@@ -231,7 +238,7 @@ impl Queue {
             self.set(job, JobState::Resolving, None);
             let problem = match pull::plan(engine, req, pinned).await {
                 Ok(plan) => break plan,
-                Err(e) => problem_of(&e, req),
+                Err(e) => problem_of(&e, req, &self.engine.sources()),
             };
             failures += 1;
             match problem {
@@ -245,7 +252,7 @@ impl Queue {
                 Problem::Busy(seconds) => {
                     job.record().wait_until =
                         Some(now().saturating_add(i64::try_from(seconds).unwrap_or(i64::MAX)));
-                    let text = wait_text(source_name(&req.repo), seconds);
+                    let text = wait_text(self.engine.sources().title(&req.repo), seconds);
                     self.set(job, JobState::WaitingServer, Some(text));
                     tokio::time::sleep(Duration::from_secs(seconds)).await;
                 }
@@ -290,7 +297,7 @@ impl Queue {
         if let Err(e) = noted {
             eprintln!(
                 "dedupd: could not note what {} said about {}: {e:#}",
-                source_name(&req.repo),
+                self.engine.sources().title(&req.repo),
                 req.repo
             );
         }
@@ -399,17 +406,18 @@ pub(super) fn wait_text(source: &str, seconds: u64) -> String {
 }
 
 /// Why the revision could not be settled.
-fn problem_of(e: &anyhow::Error, req: &PullRequest) -> Problem {
-    match e.downcast_ref::<HubError>() {
-        Some(HubError::Busy { seconds }) => Problem::Busy(*seconds),
-        Some(HubError::Transport(_)) => {
-            Problem::Network(format!("{} cannot be reached", source_name(&req.repo)))
+fn problem_of(e: &anyhow::Error, req: &PullRequest, sources: &Sources) -> Problem {
+    match e.downcast_ref::<ProviderError>() {
+        Some(ProviderError::Busy { seconds }) => Problem::Busy(*seconds),
+        Some(ProviderError::Transport(_)) => {
+            Problem::Network(format!("{} cannot be reached", sources.title(&req.repo)))
         }
-        Some(HubError::Status { status, .. }) if *status >= 500 => {
-            Problem::Network(format!("{} answered HTTP {status}", source_name(&req.repo)))
-        }
-        Some(HubError::NotAvailable { status, .. }) => Problem::Owner {
-            why: not_available(*status, req),
+        Some(ProviderError::Status { status, .. }) if *status >= 500 => Problem::Network(format!(
+            "{} answered HTTP {status}",
+            sources.title(&req.repo)
+        )),
+        Some(ProviderError::NotAvailable { status, .. }) => Problem::Owner {
+            why: not_available(*status, req, sources),
             gone: true,
         },
         _ => Problem::Owner {
@@ -420,12 +428,12 @@ fn problem_of(e: &anyhow::Error, req: &PullRequest) -> Problem {
 }
 
 /// What to tell the owner when the provider will not hand something over.
-fn not_available(status: u16, req: &PullRequest) -> String {
+fn not_available(status: u16, req: &PullRequest, sources: &Sources) -> String {
     match status {
-        401 | 403 if source::of(&req.repo).0 != &source::HUGGING_FACE => format!(
+        401 | 403 if crate::names::host(&req.repo).is_some() => format!(
             "{} will not show {} without an account (HTTP {status}), and dedupd \
              downloads only its open models.",
-            source_name(&req.repo),
+            sources.title(&req.repo),
             req.repo
         ),
         401 | 403 => format!(
@@ -436,23 +444,25 @@ fn not_available(status: u16, req: &PullRequest) -> String {
         _ => format!(
             "{} is not on {} (HTTP {status}), and it is not kept here.",
             req.repo,
-            source_name(&req.repo)
+            sources.title(&req.repo)
         ),
     }
 }
 
 /// Why the files could not be fetched, for the owner.
-fn attention_text(e: &anyhow::Error, req: &PullRequest) -> String {
+fn attention_text(e: &anyhow::Error, req: &PullRequest, sources: &Sources) -> String {
     if let Some(unavailable) = e.downcast_ref::<Unavailable>() {
-        return not_available(unavailable.status, req);
+        return not_available(unavailable.status, req, sources);
     }
     if let Some(space) = e.downcast_ref::<NoSpace>() {
         return format!("{space}. Free some space, then retry.");
     }
     if e.downcast_ref::<WrongContent>().is_some() {
-        return "A file arrived damaged twice. Retry later; if it keeps happening the file \
-                on Hugging Face does not match its listing."
-            .to_string();
+        return format!(
+            "A file arrived damaged twice. Retry later; if it keeps happening the file \
+             on {} does not match its listing.",
+            sources.title(&req.repo)
+        );
     }
     format!("{e:#}")
 }

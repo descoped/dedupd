@@ -8,13 +8,13 @@ use dedupd_core::config::Config;
 use dedupd_core::db::Db;
 use dedupd_core::engine::Engine;
 use dedupd_core::fetch::{Fetcher, Progress};
-use dedupd_core::governor::Governor;
 use dedupd_core::hub::HubClient;
 use dedupd_core::place::AppDirs;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::store::Store;
 use dedupd_core::token::Token;
 use dedupd_core::{Home, archive, status};
+use dedupd_provider::governor::Governor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -26,6 +26,7 @@ mod launchd;
 mod lifecycle;
 mod maintenance;
 mod models;
+mod providers;
 mod scanner;
 mod serve;
 mod shell_command;
@@ -286,7 +287,7 @@ pub fn open(home: Option<PathBuf>, endpoint: Option<String>) -> Result<Opened> {
         hub: HubClient::new(endpoint.clone(), None)?
             .with_token(token.clone())
             .with_governor(governor.clone()),
-        others: dedupd_core::provider::others(|source| config.endpoint(source))?,
+        others: providers::others(&config)?,
         fetcher: Fetcher::new(endpoint, None)?
             .with_token(token)
             .with_governor(governor.clone()),
@@ -372,7 +373,14 @@ async fn cmd_pull(
     own: Own,
 ) -> Result<()> {
     let model_spec = model.model.clone();
-    let req = PullRequest::from_spec(&model.model, model.include, model.apps, offline, jobs)?;
+    let req = PullRequest::from_spec(
+        &o.engine.sources(),
+        &model.model,
+        model.include,
+        model.apps,
+        offline,
+        jobs,
+    )?;
     // When the daemon is running on this store it does the work, so one
     // process downloads and the daemon's own requests share the result.
     let daemon = daemon_at(o);
@@ -514,7 +522,7 @@ async fn cmd_adopt(
         dirs.bionic = dir;
         apps = vec![App::Bionic];
     }
-    let repos = adopt::scan_apps(&o.engine.db, &dirs, &apps)?;
+    let repos = adopt::scan_apps(&o.engine.db, &o.engine.sources(), &dirs, &apps)?;
     let total_files: usize = repos.iter().map(|r| r.files.len()).sum();
     let total_bytes: u64 = repos
         .iter()

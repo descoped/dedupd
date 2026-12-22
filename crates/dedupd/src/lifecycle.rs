@@ -170,7 +170,7 @@ fn moved_by_daemon(
 
 pub fn cmd_archive(o: &Opened, repo: &str, to: Option<&str>, apply: bool) -> Result<()> {
     let e = &o.engine;
-    let plan = archive::archive_plan(&e.db, &e.store, &e.dirs, repo, to)?;
+    let plan = archive::archive_plan(&e.db, &e.sources(), &e.store, &e.dirs, repo, to)?;
     if !apply {
         println!(
             "Archiving {repo} to the archive {} ({}) would:",
@@ -222,6 +222,7 @@ pub fn cmd_archive(o: &Opened, repo: &str, to: Option<&str>, apply: bool) -> Res
     let mut said = Progress::new("checked", plan.bytes);
     let report = archive::archive_apply(
         &e.db,
+        &e.sources(),
         &e.store,
         &e.dirs,
         repo,
@@ -304,9 +305,16 @@ pub fn cmd_delete(o: &Opened, repo: &str, apply: bool) -> Result<()> {
 
 pub fn cmd_restore(o: &Opened, repo: &str, into: Option<&str>) -> Result<()> {
     let e = &o.engine;
-    let plan = archive::restore_plan(&e.db, &e.store, repo, into)?;
+    let plan = archive::restore_plan(&e.db, &e.sources(), &e.store, repo, into)?;
     if plan.copy.is_empty() && plan.missing.is_empty() {
-        archive::restore(&e.db, &e.store, repo, Some(&plan.store), &mut |_| {})?;
+        archive::restore(
+            &e.db,
+            &e.sources(),
+            &e.store,
+            repo,
+            Some(&plan.store),
+            &mut |_| {},
+        )?;
         println!(
             "{repo} is in the store {} already. Nothing to copy.",
             plan.store
@@ -330,9 +338,14 @@ pub fn cmd_restore(o: &Opened, repo: &str, into: Option<&str>) -> Result<()> {
         return Ok(());
     }
     let mut said = Progress::new("copied", plan.bytes);
-    let report = match archive::restore(&e.db, &e.store, repo, Some(&plan.store), &mut |size| {
-        said.add(size)
-    }) {
+    let report = match archive::restore(
+        &e.db,
+        &e.sources(),
+        &e.store,
+        repo,
+        Some(&plan.store),
+        &mut |size| said.add(size),
+    ) {
         Ok(report) => report,
         Err(e) => {
             // Say which files are nowhere before giving up.

@@ -1,20 +1,16 @@
 //! ModelScope as a source: its own API in, the same store and apps out.
 
-#![cfg(feature = "modelscope")]
-
+#[path = "../../dedupd-core/tests/common/mod.rs"]
 mod common;
 
 use common::{COMMIT, Ranged, engine, sha256};
 use dedupd_api::app::App;
 use dedupd_api::library::UpstreamState;
-use dedupd_api::source::MODELSCOPE;
 use dedupd_core::engine::Engine;
-use dedupd_core::hub::HubError;
-use dedupd_core::profile::Installed;
-use dedupd_core::provider::Provider;
-use dedupd_core::provider::modelscope::ModelScope;
 use dedupd_core::pull::{self, PullRequest};
 use dedupd_core::{Home, adopt, archive, delete, library};
+use dedupd_provider::{Provider, ProviderError, Sources};
+use dedupd_provider_modelscope::{ModelScope, SOURCE};
 use serde_json::{Value, json};
 use std::fs;
 use std::sync::Arc;
@@ -131,11 +127,21 @@ async fn fixture() -> Fixture {
         &dir.path().join("apps"),
         Some(trunk),
     );
+    let e = common::with_provider(e, there(&source.server));
     Fixture { source, dir, e }
 }
 
+/// The client of the made-up ModelScope at `server`.
+fn there(server: &MockServer) -> ModelScope {
+    ModelScope::new(&server.uri()).unwrap()
+}
+
+fn sources() -> Sources {
+    [&dedupd_core::hub::SOURCE, &SOURCE].into_iter().collect()
+}
+
 fn request(spec: &str, apps: &[App]) -> PullRequest {
-    PullRequest::from_spec(spec, vec![], apps.to_vec(), false, 4).unwrap()
+    PullRequest::from_spec(&sources(), spec, vec![], apps.to_vec(), false, 4).unwrap()
 }
 
 async fn pulled(f: &Fixture, spec: &str, apps: &[App]) -> dedupd_api::jobs::PullResult {
@@ -169,7 +175,7 @@ async fn a_model_from_modelscope_is_stored_and_put_into_the_apps() {
     assert!(manifest.is_file());
     assert_eq!(names(e), [REPO]);
 
-    let installed = Installed::detect(&e.dirs);
+    let installed = e.installed();
     let model = library::model(&e.db, &e.store, &e.dirs, REPO, &installed)
         .unwrap()
         .unwrap()
@@ -194,7 +200,7 @@ async fn what_the_apps_hold_stays_modelscopes_after_a_scan() {
     pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Bionic, App::Ollama]).await;
     // A file the owner adds to the folder belongs to the same model.
     fs::write(e.dirs.bionic.join(NAME).join("note.txt"), "x").unwrap();
-    let found = adopt::scan_apps(&e.db, &e.dirs, &App::ALL).unwrap();
+    let found = adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &App::ALL).unwrap();
     adopt::adopt(
         &e.db,
         &e.store,
@@ -214,10 +220,19 @@ async fn a_modelscope_model_is_archived_restored_and_deleted_like_another() {
     let e = &f.e;
     let sha = sha256(&f.source.weights);
     pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Bionic, App::Ollama]).await;
-    archive::archive_apply(&e.db, &e.store, &e.dirs, REPO, None, &mut |_| {}).unwrap();
+    archive::archive_apply(
+        &e.db,
+        &e.sources(),
+        &e.store,
+        &e.dirs,
+        REPO,
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
     assert!(!e.store.contains(&sha));
     assert!(!e.dirs.bionic.join(NAME).join(WEIGHTS).exists());
-    archive::restore(&e.db, &e.store, REPO, None, &mut |_| {}).unwrap();
+    archive::restore(&e.db, &e.sources(), &e.store, REPO, None, &mut |_| {}).unwrap();
     assert!(e.store.contains(&sha));
     delete::delete_apply(&e.db, &e.store, &e.dirs, REPO).unwrap();
     assert!(!e.store.contains(&sha) && names(e).is_empty());
@@ -233,7 +248,7 @@ async fn bionic_is_not_given_the_same_folder_twice() {
     let file = e.dirs.bionic.join(NAME).join(WEIGHTS);
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, &f.source.weights).unwrap();
-    let found = adopt::scan_apps(&e.db, &e.dirs, &[App::Bionic]).unwrap();
+    let found = adopt::scan_apps(&e.db, &e.sources(), &e.dirs, &[App::Bionic]).unwrap();
     adopt::adopt(
         &e.db,
         &e.store,
@@ -269,15 +284,14 @@ async fn the_hugging_face_token_is_never_sent_to_modelscope() {
     let hf = MockServer::start().await;
     let dir = tempfile::tempdir().unwrap();
     let home = Home::new(dir.path().join("home"));
-    let mut e = common::engine_with_token(
+    let e = common::engine_with_token(
         &home,
         &hf.uri(),
         &dir.path().join("apps"),
         None,
         Some("secret"),
     );
-    Arc::get_mut(&mut e).unwrap().others =
-        vec![Box::new(ModelScope::new(f.source.server.uri()).unwrap())];
+    let e = common::with_provider(e, there(&f.source.server));
     Mock::given(header_exists("authorization"))
         .respond_with(ResponseTemplate::new(500))
         .with_priority(1)
@@ -303,12 +317,12 @@ async fn modelscopes_answers_are_checked() {
     let gone = e.snapshot("modelscope.cn/nobody/nothing", "main").await;
     assert!(matches!(
         gone,
-        Err(HubError::NotAvailable { status: 404, .. })
+        Err(ProviderError::NotAvailable { status: 404, .. })
     ));
     let branch = e.snapshot(REPO, "dev").await;
     assert!(matches!(
         branch,
-        Err(HubError::NotAvailable { status: 404, .. })
+        Err(ProviderError::NotAvailable { status: 404, .. })
     ));
     pulled(&f, &format!("{REPO}:Q4_K_M"), &[]).await;
     let check = library::check_upstream(e, REPO).await.unwrap();
@@ -329,10 +343,10 @@ async fn modelscopes_answers_are_checked() {
         json!({"data": {"id": "Org/Bad"}}),
     )
     .await;
-    let client = ModelScope::new(bad.uri()).unwrap();
+    let client = there(&bad);
     let refused = client.snapshot("Org/Bad", COMMIT).await;
     assert!(
-        matches!(refused, Err(HubError::Malformed(_))),
+        matches!(refused, Err(ProviderError::Malformed(_))),
         "{refused:?}"
     );
 }
@@ -348,12 +362,12 @@ async fn a_model_an_older_build_took_for_ollamas_goes_on_under_its_source() {
         .unwrap();
     pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::Ollama]).await;
     assert_eq!(names(e), [REPO]);
-    let now = e.db().repo_id("modelscope", REPO).unwrap();
+    let now = e.db().repo_id("modelscope.cn", REPO).unwrap();
     assert_eq!(now, Some(id));
 }
 
 #[tokio::test]
-async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
+async fn a_search_is_asked_in_modelscopes_words() {
     use dedupd_api::hub::{SearchQuery, SearchSort};
     use dedupd_api::library::FitState;
     let f = fixture().await;
@@ -391,46 +405,51 @@ async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
         .mount(&f.source.server)
         .await;
     let mut query = SearchQuery {
-        source: MODELSCOPE.id.into(),
+        source: SOURCE.id.into(),
         text: " qwen 3 ".into(),
         format: "mlx".into(),
         task: "automatic-speech-recognition".into(),
         sort: SearchSort::Modified,
         ..Default::default()
     };
-    let search = f.e.at(&MODELSCOPE);
-    let (found, next) = search.search(&query, 100).await.unwrap();
-    assert_eq!(found[0]["id"], "modelscope.cn/org/page-1");
-    assert_eq!(next.as_deref(), Some("2"));
+    let search = f.e.at(SOURCE.id).unwrap();
+    let page = search.search(&query, 100).await.unwrap();
+    assert_eq!(page.models[0].name, "org/page-1");
+    assert_eq!(page.next.as_deref(), Some("2"));
     // It lists 3000 at the most, whatever it counts.
     query.cursor = Some("60".into());
-    assert_eq!(search.search(&query, 100).await.unwrap().1, None);
+    assert_eq!(search.search(&query, 100).await.unwrap().next, None);
     for bad in ["61", "0", "-1", "x&page_size=9"] {
         query.cursor = Some(bad.into());
         let refused = search.search(&query, 100).await;
-        assert!(matches!(refused, Err(HubError::Malformed(_))), "{bad}");
+        assert!(matches!(refused, Err(ProviderError::Malformed(_))), "{bad}");
     }
 
     let one = SearchQuery {
         text: "one".into(),
         ..Default::default()
     };
-    let (found, next) = search.search(&one, 40).await.unwrap();
-    assert_eq!((found.len(), next), (1, None), "a name that is none is out");
-    let meta = dedupd_core::hub::model_meta(&found[0]);
+    let page = search.search(&one, 40).await.unwrap();
+    assert_eq!(
+        (page.models.len(), page.next),
+        (1, None),
+        "a name that is none is out"
+    );
+    let found = &page.models[0];
+    let meta = &found.meta;
     assert_eq!(meta.formats, ["mlx", "safetensors"]);
     assert_eq!(meta.author.as_deref(), Some("org"));
     let task = meta.pipeline_tag.as_deref();
     assert_eq!(task, Some("automatic-speech-recognition"));
     // Judged by the size of its files, not by its count of parameters.
-    let fit = dedupd_core::fit::estimate(&found[0], &meta.formats, &[common::test_machine()]);
+    let fit = dedupd_core::fit::estimate(found, &[common::test_machine()]);
     assert_eq!((fit.state, fit.need), (FitState::Fits, 3_000_000_000));
 
     // The weights in two formats are counted once.
-    let mut twice = found[0].clone();
-    twice["source"]["file_size"] = 9_000_000_000u64.into();
-    let plain = vec!["safetensors".to_string()];
-    let fit = dedupd_core::fit::estimate(&twice, &plain, &[common::test_machine()]);
+    let mut twice = found.clone();
+    twice.counted.files_bytes = Some(9_000_000_000);
+    twice.meta.formats = vec!["safetensors".to_string()];
+    let fit = dedupd_core::fit::estimate(&twice, &[common::test_machine()]);
     assert_eq!(fit.need, 2_000_000_000);
 
     // A count of a helper file, as ModelScope gives for some, says nothing.
@@ -441,10 +460,9 @@ async fn a_search_is_asked_in_modelscopes_words_and_answered_in_the_hubs() {
         async move {
             let server = MockServer::start().await;
             answer(&server, "/openapi/v1/models", json!({"data": helper})).await;
-            let there = ModelScope::new(server.uri()).unwrap();
-            let (found, _) = there.search(&SearchQuery::default(), 9).await.unwrap();
-            let meta = dedupd_core::hub::model_meta(&found[0]);
-            dedupd_core::fit::estimate(&found[0], &meta.formats, &[common::test_machine()]).state
+            let there = there(&server);
+            let page = there.search(&SearchQuery::default(), 9).await.unwrap();
+            dedupd_core::fit::estimate(&page.models[0], &[common::test_machine()]).state
         }
     };
     assert_eq!(judged(485_268_480).await, FitState::Unknown);

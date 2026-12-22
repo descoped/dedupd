@@ -5241,7 +5241,8 @@ public func FfiConverterTypeModelMove_lift(_ buf: RustBuffer) throws -> ModelMov
 
 
 /**
- * [`Source`] as the control API gives it.
+ * A site models come from: what it is called, how its models are named and
+ * where its pages are.
  */
 public struct ModelSource: Equatable, Hashable {
     /**

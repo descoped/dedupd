@@ -43,7 +43,7 @@ pub fn refs(hub_dir: &Path) -> Result<Vec<(String, String, String)>> {
         {
             let commit = std::fs::read_to_string(entry.path()).unwrap_or_default();
             let commit = commit.trim();
-            if crate::hub::is_commit(commit) {
+            if dedupd_provider::is_commit(commit) {
                 out.push((
                     repo.clone(),
                     entry.file_name().to_string_lossy().into_owned(),

@@ -2,7 +2,7 @@
 //! explicit removal. Nothing here runs unless the owner or the daemon asks.
 
 use crate::clone::{clone_into_place, same_volume};
-use crate::db::{BlobRow, Db, PROVIDER_HF, lock};
+use crate::db::{BlobRow, Db, lock};
 use crate::hash::hash_file;
 use crate::place::{AppDirs, hf_repo_dir};
 use crate::store::{Fingerprint, Store};
@@ -733,9 +733,9 @@ fn ollama_use(dirs: &AppDirs, repo: &str) -> Result<(Vec<String>, HashSet<String
     // as used by nothing.
     for found in crate::sources::ollama::manifests_in_use(&dirs.ollama)? {
         if found.repo.eq_ignore_ascii_case(repo) {
-            let rel = match found.provider {
-                PROVIDER_HF => Path::new(crate::ollama::HOST).join(&found.repo),
-                _ => PathBuf::from(&found.repo),
+            let rel = match crate::names::host(&found.repo) {
+                None => Path::new(crate::ollama::HOST).join(&found.repo),
+                Some(_) => PathBuf::from(&found.repo),
             }
             .join(&found.tag);
             for tree in ["manifests", "manifests-v2"] {

@@ -187,7 +187,7 @@ fn new_files(server: &Server, settle: Duration) -> (Vec<LocalRepo>, Scanned) {
     // One app at a time: a folder that cannot be read is that app's.
     let mut repos = Vec::new();
     for app in App::ALL {
-        match adopt::scan_apps(&engine.db, &engine.dirs, &[app]) {
+        match adopt::scan_apps(&engine.db, &engine.sources(), &engine.dirs, &[app]) {
             Ok(found) => repos.extend(found),
             Err(e) => errors.push(format!(
                 "the folder of {} could not be read: {e:#}",

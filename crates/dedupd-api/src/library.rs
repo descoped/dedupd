@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// What the provider says about a model.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
 pub struct ModelMeta {
     pub author: Option<String>,

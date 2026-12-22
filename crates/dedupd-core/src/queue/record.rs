@@ -1,8 +1,6 @@
 //! What a job is, as the database keeps it and the owner sees it.
 
 use super::MAX_EVENTS;
-use crate::fetch::Expect;
-use crate::hub::TreeEntry;
 use crate::now;
 use crate::pull::PullRequest;
 use anyhow::Result;
@@ -11,6 +9,7 @@ use dedupd_api::jobs::{
     FileStage, Job as JobSummary, JobDetail, JobEvent, JobFile, JobKind, JobState, NotActivated,
     PullResult,
 };
+use dedupd_provider::{Expect, RepoFile, Sources};
 use serde::{Deserialize, Serialize};
 
 /// Where a file of a job comes from, as the fetcher knows it.
@@ -77,8 +76,9 @@ pub struct JobRecord {
 }
 
 impl JobRecord {
-    pub(super) fn request(&self, jobs: usize) -> Result<PullRequest> {
+    pub(super) fn request(&self, sources: &Sources, jobs: usize) -> Result<PullRequest> {
         PullRequest::from_spec(
+            sources,
             &self.model,
             self.include.clone(),
             self.apps.clone(),
@@ -229,7 +229,7 @@ impl JobRecord {
     }
 }
 
-pub(super) fn file_state(entry: &TreeEntry) -> JobFile {
+pub(super) fn file_state(entry: &RepoFile) -> JobFile {
     JobFile {
         path: entry.path.clone(),
         size: entry.size,

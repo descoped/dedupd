@@ -1,8 +1,8 @@
 //! Choosing which files of a repository to fetch and place.
 
-use crate::hub::TreeEntry;
 use anyhow::{Result, bail};
 use dedupd_api::library::VariantKind;
+use dedupd_provider::RepoFile;
 use std::collections::BTreeMap;
 
 /// The quantization Hugging Face serves to Ollama when no tag is given.
@@ -74,7 +74,7 @@ fn is_imatrix(path: &str) -> bool {
 
 /// Weights that are not the GGUF a variant is made of: another edition in
 /// the same repository, or a part of a GGUF cut up under another ending.
-fn is_other_weights(e: &TreeEntry) -> bool {
+fn is_other_weights(e: &RepoFile) -> bool {
     const ENDINGS: [&str; 13] = [
         ".safetensors",
         ".bin",
@@ -97,7 +97,7 @@ fn is_other_weights(e: &TreeEntry) -> bool {
 
 /// Whether a file goes with every quantization of a GGUF repository: the
 /// small files and the vision add-on.
-fn is_shared(e: &TreeEntry) -> bool {
+fn is_shared(e: &RepoFile) -> bool {
     if is_gguf(&e.path) {
         is_projector(&e.path)
     } else {
@@ -107,8 +107,8 @@ fn is_shared(e: &TreeEntry) -> bool {
 
 /// The files one choice of a GGUF repository is made of. A draft model takes
 /// no vision add-on.
-fn files_of(entries: &[TreeEntry], group: &str, parts: &[&TreeEntry]) -> Vec<TreeEntry> {
-    let mut files: Vec<TreeEntry> = entries
+fn files_of(entries: &[RepoFile], group: &str, parts: &[&RepoFile]) -> Vec<RepoFile> {
+    let mut files: Vec<RepoFile> = entries
         .iter()
         .filter(|e| is_shared(e) && !(is_draft(group) && is_projector(&e.path)))
         .chain(parts.iter().copied())
@@ -119,8 +119,8 @@ fn files_of(entries: &[TreeEntry], group: &str, parts: &[&TreeEntry]) -> Vec<Tre
 }
 
 /// The GGUF choices of a repository, each with its parts.
-fn gguf_groups(entries: &[TreeEntry]) -> BTreeMap<String, Vec<&TreeEntry>> {
-    let mut groups: BTreeMap<String, Vec<&TreeEntry>> = BTreeMap::new();
+fn gguf_groups(entries: &[RepoFile]) -> BTreeMap<String, Vec<&RepoFile>> {
+    let mut groups: BTreeMap<String, Vec<&RepoFile>> = BTreeMap::new();
     for e in weights(entries) {
         groups.entry(gguf_group(&e.path)).or_default().push(e);
     }
@@ -180,7 +180,7 @@ pub struct Variant {
     /// The weight files. More than one for a split GGUF.
     pub weights: Vec<String>,
     /// Every file of the variant, the small ones included.
-    pub files: Vec<TreeEntry>,
+    pub files: Vec<RepoFile>,
     pub bytes: u64,
     /// A draft model, which helps another one and is not run by itself.
     pub draft: bool,
@@ -199,7 +199,7 @@ impl Variant {
         if self.kind == VariantKind::Files {
             return whole_weights(&self.files);
         }
-        let size = |e: &TreeEntry| e.size;
+        let size = |e: &RepoFile| e.size;
         let parts: u64 = self
             .files
             .iter()
@@ -221,10 +221,10 @@ impl Variant {
 /// The weights of a repository that is taken whole. Safetensors files are
 /// preferred to the same weights in another form, and the ones at the top of
 /// the repository to the copies some keep in folders.
-fn whole_weights(files: &[TreeEntry]) -> u64 {
-    let ending = |e: &TreeEntry, end: &str| e.path.to_lowercase().ends_with(end);
-    let safetensors: Vec<&TreeEntry> = files.iter().filter(|e| ending(e, ".safetensors")).collect();
-    let chosen: Vec<&TreeEntry> = if safetensors.is_empty() {
+fn whole_weights(files: &[RepoFile]) -> u64 {
+    let ending = |e: &RepoFile, end: &str| e.path.to_lowercase().ends_with(end);
+    let safetensors: Vec<&RepoFile> = files.iter().filter(|e| ending(e, ".safetensors")).collect();
+    let chosen: Vec<&RepoFile> = if safetensors.is_empty() {
         files.iter().filter(|e| is_other_weights(e)).collect()
     } else {
         safetensors
@@ -242,7 +242,7 @@ fn whole_weights(files: &[TreeEntry]) -> u64 {
 }
 
 /// What the repository can be downloaded as, smallest first.
-pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
+pub fn variants(entries: &[RepoFile]) -> Vec<Variant> {
     let groups = gguf_groups(entries);
     if groups.is_empty() {
         return vec![Variant {
@@ -297,7 +297,7 @@ pub fn variants(entries: &[TreeEntry]) -> Vec<Variant> {
 /// The GGUF files among `entries` that are models: not a vision add-on or
 /// quantization data. A draft model counts, as it can be downloaded by name;
 /// a repository of nothing else is of those.
-pub fn weights(entries: &[TreeEntry]) -> Vec<&TreeEntry> {
+pub fn weights(entries: &[RepoFile]) -> Vec<&RepoFile> {
     entries
         .iter()
         .filter(|e| is_gguf(&e.path) && !is_projector(&e.path) && !is_imatrix(&e.path))
@@ -310,9 +310,9 @@ pub fn weights(entries: &[TreeEntry]) -> Vec<&TreeEntry> {
 /// file of a repository that has no GGUF weights (an MLX or safetensors
 /// repository), or one quantization of a GGUF repository plus its small files
 /// and its vision add-on, without the weights of other editions.
-pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> {
+pub fn select(entries: &[RepoFile], sel: &Selection) -> Result<Vec<RepoFile>> {
     if !sel.include.is_empty() {
-        let picked: Vec<TreeEntry> = entries
+        let picked: Vec<RepoFile> = entries
             .iter()
             .filter(|e| {
                 sel.include
@@ -405,8 +405,8 @@ pub fn select(entries: &[TreeEntry], sel: &Selection) -> Result<Vec<TreeEntry>> 
 mod tests {
     use super::*;
 
-    fn entry(path: &str) -> TreeEntry {
-        TreeEntry {
+    fn entry(path: &str) -> RepoFile {
+        RepoFile {
             path: path.into(),
             size: 1,
             git_oid: "g".into(),
@@ -414,7 +414,7 @@ mod tests {
         }
     }
 
-    fn paths(v: &[TreeEntry]) -> Vec<&str> {
+    fn paths(v: &[RepoFile]) -> Vec<&str> {
         v.iter().map(|e| e.path.as_str()).collect()
     }
 
@@ -517,12 +517,9 @@ mod tests {
         }
         // The one that is alone with its quantization keeps the short name.
         assert!(quants.contains(&"Q8_0"));
-        // A spec made of such a name passes the check on what a person types.
+        // Such a name passes the check on what a person types.
         for quant in quants {
-            assert!(
-                crate::names::parse_model(&format!("org/repo:{quant}")).is_ok(),
-                "{quant}"
-            );
+            assert!(crate::names::is_tag(quant), "{quant}");
         }
     }
 
@@ -582,7 +579,7 @@ mod tests {
             entry("image-BF16/config.json"),
             entry("old/pytorch_model.bin"),
         ];
-        e.push(TreeEntry {
+        e.push(RepoFile {
             lfs_sha256: Some("s".into()),
             ..entry("image-Q6_K.gguf-split-a")
         });
@@ -682,7 +679,7 @@ mod tests {
 
     #[test]
     fn what_is_loaded_is_less_than_what_is_downloaded() {
-        let sized = |path: &str, size: u64| TreeEntry {
+        let sized = |path: &str, size: u64| RepoFile {
             size,
             ..entry(path)
         };
