@@ -149,6 +149,10 @@ struct LibraryStoreTests {
         #expect(plan.deactivate.map(\.app) == [.bionic, .ollama])
         #expect(plan.steps.first == "The model is taken out of Bionic and Ollama.")
         #expect(plan.steps.last == "dedupd forgets the model. To have it again, download it again.")
+        // Every file is another model's too.
+        var shared = plan
+        shared.files = 0
+        #expect(shared.steps[1] == "Other models use all of its stored files, so none is deleted.")
         // Asking changes nothing.
         #expect(library.models.count == 5)
         await library.applyDelete()

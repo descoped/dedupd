@@ -39,13 +39,13 @@ enum Pane: String, CaseIterable, Identifiable, Sendable {
     /// What the screen is for, shown under its title.
     var subtitle: String {
         switch self {
-        case .library: "The models on this Mac and where each app has them"
+        case .library: "The models on this Mac and the apps that have them"
         case .discover: "Search Hugging Face and look at a model before downloading it"
         case .favorites: "The models you starred, and the ones you like on Hugging Face"
-        case .downloads: "What is being downloaded, and how hard the server is being asked"
-        case .activity: "What happened to your models in the apps"
-        case .storage: "Where the files are and what can be cleaned up"
-        case .daemon: "The background service that does the work"
+        case .downloads: "Running, queued and finished downloads, with speed and request limits"
+        case .activity: "Activations, deactivations, archives and restores"
+        case .storage: "Disk use, stores, archives and clean-up"
+        case .daemon: "The background service: status, settings and log"
         }
     }
 }

@@ -9,6 +9,7 @@ struct StorageView: View {
 
     var body: some View {
         content
+            .paneContent()
             .navigationTitle(Pane.storage.title)
             .navigationSubtitle(Pane.storage.subtitle)
             .toolbar {
@@ -17,7 +18,7 @@ struct StorageView: View {
                         Task { await daemon.scan() }
                     }
                     .disabled(!daemon.isRunning || daemon.isScanning)
-                    .help("Look at the app folders now: adopt new models and share duplicate copies")
+                    .help("Scan the app folders now: add new models to the library and replace duplicate files with clones")
                     .accessibilityIdentifier("scan-button")
                 }
             }
@@ -122,7 +123,7 @@ private struct VolumeCard: View {
             }
             if shared > 0 {
                 Label(
-                    "Sharing saves \(ByteFormat.string(shared)): the apps see that much, and it is on the disk once.",
+                    "Clones save \(ByteFormat.string(shared)): the apps and the store share the same data on disk.",
                     systemImage: "square.on.square"
                 )
                 .font(.callout)

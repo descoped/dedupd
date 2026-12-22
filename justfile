@@ -4,6 +4,8 @@
 derived := "build/DerivedData"
 # Every xcodebuild call for the app starts like this.
 xcb := "xcodebuild -scheme Dedupd -destination 'platform=macOS,arch=arm64' -derivedDataPath " + derived
+# Which UI tests run: all, or some, each as -only-testing:DedupdUITests/<class>/<test>.
+uitests := env("DEDUPD_UITESTS", "-only-testing:DedupdUITests")
 
 default:
     @just --list --unsorted
@@ -71,7 +73,7 @@ app-unit: app-gen
 
 # Run the app's UI tests against canned daemons (takes over the screen for a minute)
 app-uitest *settings: app-gen
-    cd macos-app && rm -rf build/UITestResults.xcresult && {{xcb}} -only-testing:DedupdUITests -resultBundlePath build/UITestResults.xcresult {{settings}} test
+    cd macos-app && rm -rf build/UITestResults.xcresult && {{xcb}} {{uitests}} -resultBundlePath build/UITestResults.xcresult {{settings}} test
 
 # Run all the app's tests: unit and UI
 app-test: app-gen

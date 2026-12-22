@@ -28,6 +28,7 @@ struct OverrideTests {
     func offered() {
         #expect(FixtureData.refusedDownload.overridable)
         #expect(FixtureData.refusedDownload.anywayTitle == "Download Anyway…")
+        #expect(FixtureData.refusedDownload.consentEffect.hasSuffix("a separate step with its own confirmation."))
         #expect(FixtureData.jobs.allSatisfy { !$0.overridable })
     }
 

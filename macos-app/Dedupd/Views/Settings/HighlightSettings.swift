@@ -48,7 +48,7 @@ struct HighlightSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 } else {
-                    Text("Shown once dedupd is running: it judges the models.")
+                    Text("Available when the daemon is running.")
                         .foregroundStyle(.secondary)
                 }
             }

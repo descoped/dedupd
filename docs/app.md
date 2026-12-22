@@ -49,6 +49,8 @@ in, and whether their files are verified against Hugging Face. The inspector sho
 An app that cannot run the model has no Activate button. Its row shows the reason, for example an Ollama version that
 does not support the model's architecture.
 
+In a narrow window, the table hides the Added, Format, Size and Apps columns, in that order. The inspector shows them.
+
 ![The Library screen](images/library.png)
 
 ## Discover

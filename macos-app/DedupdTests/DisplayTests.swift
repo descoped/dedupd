@@ -428,3 +428,41 @@ struct OutsideValueTests {
         #expect(changes == [SettingChange(key: .speedLimit, value: .number(value: sent))])
     }
 }
+
+@Suite("The Library's columns in a narrow table")
+struct LibraryColumnTests {
+    @Test("Columns step aside one by one as the table narrows", arguments: [
+        (900, []), (780, [.added]), (650, [.added, .format]), (560, [.added, .format, .size]),
+        (460, [.added, .format, .size, .apps])
+    ] as [(CGFloat, Set<LibraryColumn>)])
+    func narrowTables(width: CGFloat, hidden: Set<LibraryColumn>) {
+        #expect(LibraryColumn.hidden(width: width) == hidden)
+    }
+}
+
+@Suite("The line under each screen's title")
+struct PaneSubtitleTests {
+    @Test("Every screen has its own line, short enough for the title bar and without a full stop")
+    func subtitles() {
+        let lines = Pane.allCases.map(\.subtitle)
+        #expect(Set(lines).count == Pane.allCases.count)
+        #expect(lines.allSatisfy { !$0.isEmpty && $0.count <= 72 && !$0.hasSuffix(".") })
+    }
+}
+
+@Suite("How a screen and its inspector share the width")
+struct PaneSizeTests {
+    @Test("The inspector keeps its limits and leaves the screen its smallest width")
+    func inspectorWidth() {
+        #expect(PaneSize.inspectorWidth(wanted: 390, available: 1240) == 390)
+        #expect(PaneSize.inspectorWidth(wanted: 900, available: 1240) == 560)
+        #expect(PaneSize.inspectorWidth(wanted: 100, available: 1240) == 300)
+        #expect(PaneSize.inspectorWidth(wanted: 560, available: 760) == 379)
+        #expect(PaneSize.inspectorWidth(wanted: 390, available: 600) == 300)
+    }
+
+    @Test("The smallest window has room for the sidebar, a screen and the inspector")
+    func smallestWindow() {
+        #expect(PaneSize.window.width >= 260 + PaneSize.divider + PaneSize.both)
+    }
+}

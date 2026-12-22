@@ -11,10 +11,13 @@ struct LibraryView: View {
     @Environment(FavoritesStore.self) private var favorites
     @Environment(DiscoverStore.self) private var discover
     @State private var showsInspector = true
+    /// How wide the table is, which decides the columns it has room for.
+    @State private var tableWidth = CGFloat.infinity
 
     var body: some View {
         @Bindable var library = library
         content
+            .paneContent()
             .navigationTitle(Pane.library.title)
             .navigationSubtitle(library.hasLoaded ? library.countText : Pane.library.subtitle)
             .searchable(text: $library.filterText, placement: .toolbar, prompt: "Filter by name")
@@ -29,13 +32,12 @@ struct LibraryView: View {
                         Task { await daemon.scan() }
                     }
                     .disabled(!daemon.isRunning || daemon.isScanning)
-                    .help("Look at the app folders now: adopt new models and share duplicate copies")
+                    .help("Scan the app folders now: add new models to the library and replace duplicate files with clones")
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 LibraryInspector()
-                    .inspectorColumnWidth(min: 300, ideal: 350, max: 560)
             }
             .sheet(isPresented: showsRemoval) {
                 if let plan = library.removal {
@@ -101,7 +103,7 @@ struct LibraryView: View {
             } description: {
                 Text(
                     "Models that Ollama, Bionic or a Hugging Face tool already have appear here after a scan. "
-                        + "New ones come from Discover."
+                        + "Download new ones in Discover."
                 )
             } actions: {
                 Button("Search Hugging Face") {
@@ -162,11 +164,11 @@ struct LibraryView: View {
     private var table: some View {
         @Bindable var library = library
         let comfortable = settings.density == .comfortable
+        let hidden = LibraryColumn.hidden(width: tableWidth)
         return Table(shown, selection: $library.selection, sortOrder: $library.sortOrder) {
             // The name takes whatever width is left. The other columns have
-            // one width each, as wide as what they show, so the whole table
-            // fits beside the sidebar and the inspector without scrolling
-            // sideways (the window's smallest width is set to match).
+            // one width each, as wide as what they show, and step aside in a
+            // narrow window, so the table does not scroll sideways.
             TableColumn("Model", value: \.repo) { model in
                 ModelNameCell(
                     name: model.name,
@@ -178,28 +180,34 @@ struct LibraryView: View {
                 .background(RowShade(color: settings.rowColors.shade(model.fit.verdict(formats: model.meta.formats).tone)))
                 .accessibilityIdentifier("model-\(model.repo)")
             }
-            .width(min: 140, ideal: 360)
+            .width(min: LibraryColumn.modelMinimum, ideal: 360)
             TableColumn("Runs here") { model in
                 RunsHereCell(fit: model.fit, formats: model.meta.formats)
             }
             .width(TableWidth.runs)
-            TableColumn("Format") { model in
-                PrimaryFormat(meta: model.meta)
-                    .frame(maxWidth: .infinity, alignment: .center)
+            if !hidden.contains(.format) {
+                TableColumn("Format") { model in
+                    PrimaryFormat(meta: model.meta)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+                .width(TableWidth.format)
+                .alignment(.center)
             }
-            .width(TableWidth.format)
-            .alignment(.center)
-            TableColumn("Size", value: \.bytes) { model in
-                Text(ByteFormat.string(model.bytes))
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if !hidden.contains(.size) {
+                TableColumn("Size", value: \.bytes) { model in
+                    Text(ByteFormat.string(model.bytes))
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .width(TableWidth.size)
+                .alignment(.trailing)
             }
-            .width(TableWidth.size)
-            .alignment(.trailing)
-            TableColumn("Apps") { model in
-                AppBadges(apps: model.appNames, none: model.isArchived ? "Archived" : "Store only")
+            if !hidden.contains(.apps) {
+                TableColumn("Apps") { model in
+                    AppBadges(apps: model.appNames, none: model.isArchived ? "Archived" : "Store only")
+                }
+                .width(TableWidth.apps)
             }
-            .width(TableWidth.apps)
             TableColumn("State") { model in
                 // The symbol alone; the words are in its tooltip and in the
                 // inspector, so the column stays narrow beside it.
@@ -208,12 +216,15 @@ struct LibraryView: View {
             }
             .width(TableWidth.state)
             .alignment(.center)
-            TableColumn("Added", value: \.fetched) { model in
-                Text(model.fetchedAt.map { TimeFormat.relative(TimeFormat.date(epoch: $0)) } ?? "—")
-                    .foregroundStyle(.secondary)
+            if !hidden.contains(.added) {
+                TableColumn("Added", value: \.fetched) { model in
+                    Text(model.fetchedAt.map { TimeFormat.relative(TimeFormat.date(epoch: $0)) } ?? "—")
+                        .foregroundStyle(.secondary)
+                }
+                .width(TableWidth.time)
             }
-            .width(TableWidth.time)
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { tableWidth = $0 }
         .contextMenu(forSelectionType: LibraryModel.ID.self) { ids in
             if let model = library.models.first(where: { ids.contains($0.id) }) {
                 LibraryModelMenu(

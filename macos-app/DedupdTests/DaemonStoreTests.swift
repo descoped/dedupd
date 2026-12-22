@@ -52,7 +52,7 @@ struct DaemonStoreTests {
         #expect(!daemon.isOtherBuild)
         #expect(!daemon.isRunning)
         #expect(daemon.jobs.isEmpty)
-        #expect(daemon.summary == "The daemon does not take this app")
+        #expect(daemon.summary == "The daemon refused this app")
         #expect(daemon.menuBarSymbol == "exclamationmark.triangle")
         // Once it takes the app, its lines are read again.
         await daemon.receive(.event(event([])))

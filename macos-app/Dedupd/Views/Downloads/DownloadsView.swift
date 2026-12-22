@@ -17,6 +17,7 @@ struct DownloadsView: View {
 
     var body: some View {
         content
+            .paneContent()
             .navigationTitle(Pane.downloads.title)
             .navigationSubtitle(daemon.downloadSummary ?? Pane.downloads.subtitle)
             .toolbar {
@@ -27,19 +28,18 @@ struct DownloadsView: View {
                         }
                     }
                     .disabled(!daemon.isRunning)
-                    .help("The most the daemon downloads a second. It takes effect at once.")
+                    .help("Maximum download speed. Takes effect immediately.")
                     Button("Clear Finished", systemImage: "checklist.checked") {
                         Task { await daemon.clearFinished() }
                     }
                     .disabled(!daemon.downloadJobs.contains { $0.state.isFinished })
-                    .help("Take the downloads that are done or cancelled off the list")
+                    .help("Remove finished and cancelled downloads from the list")
                     .accessibilityIdentifier("clear-finished")
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 DownloadInspector(job: daemon.downloadJobs.first { $0.id == selection })
-                    .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
             }
     }
 
@@ -159,32 +159,13 @@ struct GovernorStrip: View {
     @State private var explains = false
 
     var body: some View {
-        let governor = downloads.governor
         HStack(alignment: .top, spacing: 24) {
-            figure(
-                "Connections",
-                "\(governor.connections) of \(governor.window)",
-                "at most \(governor.maxConnections)",
-                fraction: governor.window == 0 ? 0 : Double(governor.connections) / Double(governor.window)
-            )
-            figure(
-                "Speed",
-                ByteFormat.speed(downloads.speed),
-                governor.speedLimit == 0 ? "no limit" : "limit \(ByteFormat.speed(governor.speedLimit))",
-                fraction: governor.speedLimit == 0 ? nil : Double(downloads.speed) / Double(governor.speedLimit)
-            )
-            ForEach(governor.budgets, id: \.name) { budget in
-                figure(
-                    budget.title,
-                    "\(budget.remaining) of \(budget.quota) left",
-                    "more in \(ByteFormat.duration(seconds: budget.resetsIn))",
-                    fraction: budget.fraction
-                )
-            }
-            if governor.holdSeconds > 0 {
-                Label("The server asked for a pause: \(ByteFormat.duration(seconds: governor.holdSeconds))", systemImage: "hourglass")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
+            // In a narrow window the figures the server gives step aside.
+            ViewThatFits(in: .horizontal) {
+                figures(spacing: 24, budgets: true)
+                figures(spacing: 14, budgets: true)
+                figures(spacing: 24, budgets: false)
+                figures(spacing: 14, budgets: false, shortPause: true)
             }
             Spacer(minLength: 0)
             Button("How downloads are paced", systemImage: "questionmark.circle") {
@@ -210,6 +191,39 @@ struct GovernorStrip: View {
         .accessibilityIdentifier("governor")
     }
 
+    private func figures(spacing: CGFloat, budgets: Bool, shortPause: Bool = false) -> some View {
+        let governor = downloads.governor
+        return HStack(alignment: .top, spacing: spacing) {
+            figure(
+                "Connections",
+                "\(governor.connections) of \(governor.window)",
+                "at most \(governor.maxConnections)",
+                fraction: governor.window == 0 ? 0 : Double(governor.connections) / Double(governor.window)
+            )
+            figure(
+                "Speed",
+                ByteFormat.speed(downloads.speed),
+                governor.speedLimit == 0 ? "no limit" : "limit \(ByteFormat.speed(governor.speedLimit))",
+                fraction: governor.speedLimit == 0 ? nil : Double(downloads.speed) / Double(governor.speedLimit)
+            )
+            ForEach(budgets ? governor.budgets : [], id: \.name) { budget in
+                figure(
+                    budget.title,
+                    "\(budget.remaining) of \(budget.quota) left",
+                    "more in \(ByteFormat.duration(seconds: budget.resetsIn))",
+                    fraction: budget.fraction
+                )
+            }
+            if governor.holdSeconds > 0 {
+                let pause = ByteFormat.duration(seconds: governor.holdSeconds)
+                Label(shortPause ? "Paused: \(pause)" : "The server asked for a pause: \(pause)", systemImage: "hourglass")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .lineLimit(1)
+    }
+
     private func figure(_ title: String, _ value: String, _ note: String, fraction: Double?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
@@ -227,6 +241,9 @@ struct GovernorStrip: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
+        // One width whatever the figures are, so what fits in the strip does
+        // not change while a download runs.
+        .frame(minWidth: 100, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(value), \(note)")
     }

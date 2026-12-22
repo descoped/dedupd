@@ -31,6 +31,7 @@ struct DiscoverView: View {
     var body: some View {
         @Bindable var discover = discover
         content
+            .paneContent()
             .navigationTitle(Pane.discover.title)
             .navigationSubtitle(subtitle)
             .searchable(text: $discover.text, placement: .toolbar, prompt: "Search, or paste a model's name or address")
@@ -47,9 +48,8 @@ struct DiscoverView: View {
                     InspectorToggle(isShown: $showsInspector)
                 }
             }
-            .inspector(isPresented: $showsInspector) {
+            .paneInspector(isPresented: $showsInspector) {
                 DiscoverInspector()
-                    .inspectorColumnWidth(min: 340, ideal: 420, max: 580)
             }
             .task(id: daemon.isRunning) {
                 if daemon.isRunning, !discover.hasSearched {

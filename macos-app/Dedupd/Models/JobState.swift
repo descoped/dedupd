@@ -96,12 +96,12 @@ extension JobAction {
     func help(activation: Bool) -> String {
         let job = activation ? "activation" : "download"
         return switch self {
-        case .pause: "Stop for now. What is downloaded is kept."
+        case .pause: "Pause. Downloaded data is kept."
         case .resume: "Continue where it stopped"
         case .retry: "Try the \(job) again"
         case .start: "Start this \(job) ahead of the queue"
-        case .cancel: activation ? "Give up this activation. The stored copy stays." : "Stop and give up this download"
-        case .remove: "Take it off the list. Downloaded files stay."
+        case .cancel: activation ? "Cancel this activation. The stored copy stays." : "Cancel this download"
+        case .remove: "Remove it from the list. Downloaded files stay."
         }
     }
 }

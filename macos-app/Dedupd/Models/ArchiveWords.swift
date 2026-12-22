@@ -106,7 +106,7 @@ extension DeletePlan {
         }
         steps.append(
             files == 0
-                ? "No stored file is its alone, so none is deleted."
+                ? "Other models use all of its stored files, so none is deleted."
                 : "\(ByteFormat.files(files)), \(ByteFormat.string(bytes)), are deleted from this Mac's stores."
         )
         for archive in archives {
@@ -199,7 +199,7 @@ extension ArchiveSetting: @retroactive Identifiable {
             return "On the same disk as the store: no protection if that disk fails."
         }
         return backup
-            ? "Gets a copy of every download, and of the models you archive here."
+            ? "Backup: keeps a copy of every download, and the models you archive here."
             : "Holds the models you archive here."
     }
 

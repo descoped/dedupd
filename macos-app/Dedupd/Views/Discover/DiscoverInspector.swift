@@ -186,7 +186,10 @@ private struct VersionList: View {
     var body: some View {
         let choice = VersionChoice(variants) { daemon.jobs.queued(for: $0) != nil }
         if !choice.others.isEmpty {
-            Text("One model in several sizes; one is enough. Smaller needs less memory, larger is closer to the original.")
+            Text(
+                "Each version is the same model at another quantization; you need only one. "
+                    + "A smaller one uses less memory, a larger one is closer to the original weights."
+            )
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

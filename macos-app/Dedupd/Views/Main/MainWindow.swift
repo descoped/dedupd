@@ -25,7 +25,7 @@ struct MainWindow: View {
             case .daemon: DaemonView()
             }
         }
-        .frame(minWidth: 1300, minHeight: 560)
+        .frame(minWidth: PaneSize.window.width, minHeight: PaneSize.window.height)
         .alert("That did not work", isPresented: showsProblem) {
             Button("OK", role: .cancel) {
                 // Closing the alert is all it does.
