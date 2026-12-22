@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getCMSContent, resolveSeoContent, SeoJsonLd } from '@krantho/ui-react/server'
-import { SectionNav } from '../../components/section-nav'
+import { SectionAddress } from '../../components/section-address'
 import { sectionsOf } from '../../lib/sections'
 import { site } from '../../lib/krantho'
 
@@ -39,7 +39,7 @@ export default async function Page({ params }: Props): Promise<React.ReactElemen
         <h1>{String(page.fields.headline)}</h1>
         <p className="hero-lead">{String(page.fields.lead)}</p>
       </header>
-      <SectionNav items={sections.map(({ id, title }) => ({ id, title }))} />
+      <SectionAddress ids={sections.map((section) => section.id)} />
       {sections.map((section) => (
         <section className="row" id={section.id} key={section.id}>
           <h2 dangerouslySetInnerHTML={{ __html: section.title }} />

@@ -12,8 +12,8 @@ It is written for people who use the app. The technical reference is in [`docs/`
 | Safety, Compatibility, Guide, What's new | `content/pages/<name>.md` | `app/[slug]/page.tsx` |
 
 A page in `content/pages` starts with front matter: `title` (the menu and the browser tab), `description` (search engines
-and `llms.txt`), `headline`, `lead` and `order` (the place in the menu). Its body is `##` sections; each becomes a row and
-a link in the bar under the header, so keep the headings short. Pictures are `images/<name>.png` from `docs/images`.
+and `llms.txt`), `headline`, `lead` and `order` (the place in the menu). Its body is `##` sections; each becomes a row with
+the heading on the left, so keep the headings short. Pictures are `images/<name>.png` from `docs/images`.
 `content/pages/home.md` holds only the home page's title and description.
 
 ## Building
@@ -32,7 +32,7 @@ pnpm build      # the whole site as static files in out/
 | File | Purpose |
 |---|---|
 | `krantho.config.ts`, `krantho.collections.ts`, `lib/krantho.ts` | The site's settings, the collection of pages and the menu |
-| `components/site-header.tsx`, `menu.tsx`, `section-nav.tsx` | The header and menu of every page, and the bar that marks the section in view |
+| `components/site-header.tsx`, `menu.tsx`, `section-address.tsx` | The header and menu of every page, and the page's address, which follows the section being read |
 | `components/brand.tsx` | The logo and the GitHub link, drawn in the text colour |
 | `scripts/copy-images.mjs` | Copies `docs/images` into `public/images`; krantho makes AVIF and WebP copies |
 | `scripts/download-link.mjs` | Finds the latest release's disk image for the download buttons |

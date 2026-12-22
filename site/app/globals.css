@@ -308,7 +308,7 @@ main p {
   margin: 1.1rem 0 0;
 }
 
-/* --top is the header's height, where the bar of sections sticks */
+/* --top is the header's height */
 html {
   --top: 3.6rem;
   scroll-padding-top: var(--top);
@@ -656,7 +656,7 @@ html {
 .page-hero {
   margin: 0 auto;
   max-width: 76rem;
-  padding: 5.5rem 1.5rem 3.5rem;
+  padding: 5.5rem 1.5rem 1.5rem;
   text-align: center;
 }
 
@@ -667,48 +667,6 @@ html {
   line-height: 1.1;
   margin: 0 auto;
   max-width: 22ch;
-}
-
-.sections {
-  backdrop-filter: blur(12px);
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  border-bottom: 1px solid var(--line);
-  border-top: 1px solid var(--line);
-  position: sticky;
-  top: var(--top);
-  z-index: 9;
-}
-
-.sections ul {
-  display: flex;
-  gap: 1.75rem;
-  list-style: none;
-  margin: 0 auto;
-  max-width: 76rem;
-  overflow-x: auto;
-  padding: 0 1.5rem;
-  position: relative;
-  scrollbar-width: none;
-}
-
-.sections a {
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  display: block;
-  font-size: 0.9rem;
-  padding: 0.7rem 0 calc(0.7rem - 2px);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.sections a:hover,
-.sections a:focus-visible,
-.sections a[aria-current] {
-  color: var(--fg);
-}
-
-.sections a[aria-current] {
-  border-bottom-color: var(--accent);
 }
 
 .row {
@@ -731,6 +689,13 @@ html {
 @media (min-width: 64rem) {
   .row {
     grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+
+  /* The heading stays in view while its section is read */
+  .row h2 {
+    align-self: start;
+    position: sticky;
+    top: calc(var(--top) + 2rem);
   }
 }
 
@@ -859,7 +824,7 @@ html {
   }
 
   .page-hero {
-    padding-bottom: 2.5rem;
+    padding-bottom: 0.5rem;
     padding-top: 3.25rem;
   }
 

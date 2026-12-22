@@ -10,7 +10,7 @@ This file holds the owner's decisions for this site. The `krantho-docs-site` ski
 ## Shape (agreed with the owner, 2026-12-22)
 
 - dedupd.com is a pure product site for the app's users: Home, Safety, Compatibility, Guide, What's new. It is not a documentation site. Development, architecture, the full command reference and the full roadmap are in `docs/`, read on GitHub, and linked.
-- One site: every page has the same header, menu, width, type and opening. No sidebar and no separate layout for any page. The bar under the header lists a page's sections and marks the one in view.
+- One site: every page has the same header, menu, width, type and opening. No sidebar and no separate layout for any page. The header's menu is the only menu. No submenus of any kind: the owner does not like them. A section's heading stays in view beside its text, and the address follows the scroll.
 - Home is a hero and four sections (storage, safety, memory fit, keeping models), each a benefit that solves something for the reader. The owner's rule: 3 to 5 dead-clear selling points. There is no closing call to action, because it repeated the hero.
 - Words are in `site/content`, layout in code (`site/README.md`). Outline first for a new page or a new shape, and build after the owner agrees.
 
@@ -21,7 +21,7 @@ The reader is a tech-savvy person who runs local models in Ollama, LM Studio or 
 - Lead with the benefit, and support it with a concrete technical fact ("One 16 GB model, three apps, 16 GB on disk").
 - Speak to "you". Contractions are fine. Short sentences, short paragraphs.
 - Use the words of the reader's tools (GGUF, chat template, APFS). Leave out dedupd's internals: placer, content-addressed, adoption, reclaim, finding, revision.
-- On the Guide, name the exact buttons and screens. Keep `##` headings to a few words, because they are the links in the bar.
+- On the Guide, name the exact buttons and screens. Keep `##` headings to a few words.
 - No hype, no slogans without a fact, no colon that reveals the point, no asides between dashes, no speed claims that were not measured. Two earlier versions were rejected: one as AI slop (a storyteller's voice), one as a spec sheet for developers.
 - Planned is called planned, untested is called untested. No findings never reads as "safe". No Touch ID.
 
@@ -48,5 +48,5 @@ Every statement and command, on the site and in `docs/`, is checked against the 
 
 1. `cd site && pnpm build` passes, and every internal link and anchor in `out/` resolves. Renaming a `##` heading changes its anchor.
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`.
-3. Look at every page in light and dark at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the bar marks the right section.
+3. Look at every page in light and dark at 1440, 820, 390 and 360 pixels wide: no horizontal overflow, nothing clipped, the menu opens on a phone, the address follows the section read.
 4. `site/AGENTS.md` and `site/next-env.d.ts` are written by the build and are never committed.
