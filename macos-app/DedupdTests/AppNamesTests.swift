@@ -30,6 +30,9 @@ struct AppNamesTests {
         #expect(realSources.apps == ModelApp.allCases)
         #expect(plain.apps == [.bionic, .ollama, .huggingFace])
         #expect(plain.apps(for: here) == [.bionic, .ollama])
+        // Before the daemon has named its sources, a plain name is Hugging Face's.
+        #expect(ModelSources().apps(for: "org/r") == [.bionic, .ollama, .huggingFace])
+        #expect(ModelSources().apps(for: here) == [.bionic, .ollama])
     }
 
     @Test("The canned daemon refuses a cache the models of another source, as the real one does")

@@ -284,6 +284,29 @@ async fn a_model_goes_into_modelscopes_cache_and_out_of_it() {
 }
 
 #[tokio::test]
+async fn a_link_that_cannot_be_removed_does_not_undo_a_deactivation() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture().await;
+    let e = &f.e;
+    pulled(&f, &format!("{REPO}:Q4_K_M"), &[App::SourceCache]).await;
+    let link = link_of_the_tools(e);
+    let folder = link.parent().unwrap();
+    let writable = |yes: bool| {
+        let mode = if yes { 0o755 } else { 0o555 };
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    writable(false);
+    let plan = maintain::unplace_plan(&e.db, &e.store, &e.dirs, REPO, App::SourceCache).unwrap();
+    let done = maintain::deactivate(&e.db, &e.store, &e.dirs, &plan);
+    writable(true);
+    // The files are gone, so the model is out, whatever became of the link.
+    assert_eq!(done.unwrap(), 2);
+    assert!(link.is_symlink() && !cached(e).exists());
+    let told = dedupd_core::activity::recent(e.store.home(), 1);
+    assert_eq!(told[0].text, "Deactivated in the ModelScope cache");
+}
+
+#[tokio::test]
 async fn what_modelscopes_tools_downloaded_is_adopted_and_shared() {
     let f = fixture().await;
     let e = &f.e;

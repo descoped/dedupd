@@ -22,7 +22,7 @@ struct ModelSources: Equatable, Sendable {
     }
 
     /// The host in front of `org/name`, if there is one.
-    private static func host(_ repo: String) -> String? {
+    static func host(_ repo: String) -> String? {
         let parts = repo.split(separator: "/")
         return parts.count > 2 ? String(parts[0]) : nil
     }

@@ -30,14 +30,15 @@ pub fn app_words() -> String {
 /// source's for the cache its tools read.
 pub fn app(word: &str) -> Result<App, String> {
     let cache = |id: &str| MORE.iter().any(|s| s.cache.is_some() && s.id == id);
-    match word.trim().to_lowercase() {
-        id if cache(&id) => Ok(App::SourceCache),
-        _ => word.parse().map_err(|_: UnknownApp| {
-            format!(
-                "unknown app {word}; use one of {} (also: mlx, llama.cpp)",
-                app_words()
-            )
-        }),
+    if cache(&word.trim().to_lowercase()) {
+        return Ok(App::SourceCache);
+    }
+    match word.parse() {
+        Ok(app) if app != App::SourceCache => Ok(app),
+        Ok(_) | Err(UnknownApp(_)) => Err(format!(
+            "unknown app {word}; use one of {} (also: mlx, llama.cpp)",
+            app_words()
+        )),
     }
 }
 
@@ -81,6 +82,17 @@ mod tests {
 
     fn with(config: &Config, endpoint: Option<&str>) -> Result<Providers> {
         built_in(config, endpoint, &Governor::new(8, 0))
+    }
+
+    #[test]
+    fn the_cache_of_a_source_goes_by_the_word_of_the_source() {
+        assert_eq!(app("HF"), Ok(App::Hf));
+        for source in MORE.iter().filter(|s| s.cache.is_some()) {
+            assert_eq!(app(source.id), Ok(App::SourceCache));
+        }
+        // The word of the control API, which no help names.
+        let refused = app(App::SourceCache.as_str()).unwrap_err();
+        assert!(refused.starts_with("unknown app source-cache"), "{refused}");
     }
 
     #[test]

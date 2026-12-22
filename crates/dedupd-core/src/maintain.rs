@@ -927,15 +927,15 @@ pub fn unplace_apply(db: &Mutex<Db>, dirs: &AppDirs, plan: &UnplacePlan) -> Resu
             }
         }
     }
-    // The tools' own link to the model's folder, when that has gone.
+    // The tools' own link to the model's folder, when that has gone. The
+    // files are out by now, so a link that stays is no failure.
     if app == App::SourceCache
         && let Some(cache) = &dirs.source_cache
         && let Some(name) = cache.name_of(&plan.repo)
+        && let Err(e) = cache.cache.layout.clear_links(&cache.root, name)
     {
-        let layout = cache.cache.layout;
-        layout
-            .clear_links(&cache.root, name)
-            .with_context(|| format!("removing the links to {name} in {}", cache.root.display()))?;
+        let root = cache.root.display();
+        eprintln!("dedupd: could not remove the link to {name} in {root}: {e}");
     }
     Ok(removed.len())
 }

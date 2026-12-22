@@ -18,7 +18,7 @@ extension ModelSources {
         return apps.filter { app in
             switch app {
             case .bionic, .ollama: true
-            case .huggingFace: source?.host.isEmpty == true
+            case .huggingFace: Self.host(repo) == nil
             case .sourceCache: source?.cache != nil
             }
         }
