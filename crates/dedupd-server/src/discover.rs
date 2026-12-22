@@ -156,15 +156,19 @@ async fn search(server: &Arc<Server>, call: &Call) -> Response {
 /// failure gives none.
 async fn related(server: &Arc<Server>, repo: &str, meta: &ModelMeta) -> Vec<SearchHit> {
     let base = meta.base_model.as_deref().unwrap_or(without_host(repo));
-    let mut models = Vec::new();
-    for provider in server.engine.providers.iter() {
-        let source = provider.source();
-        let found = provider.related(base).await.unwrap_or_default();
-        models.extend(found.into_iter().map(|m| (source.named(&m.name), m)));
-    }
-    if models.is_empty() {
+    // The base model's own source is asked: a plain name is Hugging Face's,
+    // also when a model from another source states it.
+    let Some((provider, base)) = server.engine.providers.of(base) else {
         return Vec::new();
-    }
+    };
+    let Ok(found) = provider.related(base).await else {
+        return Vec::new();
+    };
+    let source = provider.source();
+    let models: Vec<_> = found
+        .into_iter()
+        .map(|m| (source.named(&m.name), m))
+        .collect();
     // Optional on the page: when it cannot be read, the related models
     // are shown without what is here.
     let engine = server.engine.clone();

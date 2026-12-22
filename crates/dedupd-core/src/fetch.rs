@@ -864,7 +864,8 @@ fn authorized(req: reqwest::RequestBuilder, value: &str) -> reqwest::RequestBuil
     });
     match header {
         Ok(v) => req.header(reqwest::header::AUTHORIZATION, v),
-        // Not a header's text: the request says so when it is sent.
+        // Not a header's text: sending the request fails, and nothing goes
+        // out without the value.
         Err(_) => req.header(reqwest::header::AUTHORIZATION, value),
     }
 }

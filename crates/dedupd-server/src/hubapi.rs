@@ -128,6 +128,7 @@ impl Server {
     ///
     /// A restricted repository is asked about upstream on every request,
     /// with the whole listing: the Hub's yes is for this client, now.
+    /// For the Hub routes only: it asks `Server::hub`.
     pub(crate) async fn revision(&self, repo: &str, rev: &str, auth: Option<&str>) -> Option<Rev> {
         let rev = &decode_path(rev);
         let is_open =
