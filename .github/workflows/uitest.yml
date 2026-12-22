@@ -77,6 +77,11 @@ jobs:
           set -euo pipefail
           just app-uitest CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO
 
+      # The real app, opened twice: no UI test can do this, as each runs one app on canned data.
+      - name: Check that only one app runs
+        if: ${{ !cancelled() }}
+        run: swift macos-app/scripts/check-one-app.swift macos-app/build/DerivedData/Build/Products/Debug/Dedupd.app
+
       - name: Count the app's crashes
         if: ${{ !cancelled() }}
         run: echo "crash reports $(find ~/Library/Logs/DiagnosticReports -name 'Dedupd*.ips' 2>/dev/null | wc -l | tr -d ' ')"

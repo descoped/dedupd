@@ -81,6 +81,7 @@ enum FixtureData {
         }
         return DaemonStatus(
             // The canned daemon is the one this app carries.
+            // The number alone, so the pictures the tests take name no commit.
             version: AppVersion.number,
             home: "/Users/example/.dedupd",
             endpoint: "https://huggingface.co",
