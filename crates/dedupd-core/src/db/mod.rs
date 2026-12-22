@@ -52,7 +52,8 @@ pub(super) fn verify_counts(column: &str) -> String {
 pub const PROVIDER_OLLAMA: &str = "ollama";
 
 /// `repos.provider` of a model a person can ask for, by its name: the host
-/// in front of it, or [`PROVIDER_HF`] when there is none.
+/// in front of it, or [`PROVIDER_HF`] when there is none. The host can be
+/// of a source this build does not have (`Sources::of` tells).
 pub fn provider_of(repo: &str) -> &str {
     names::host(repo).unwrap_or(PROVIDER_HF)
 }

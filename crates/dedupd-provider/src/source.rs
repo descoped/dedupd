@@ -153,6 +153,8 @@ mod tests {
         assert_eq!(there, Some((&THERE, "org/name")));
         assert_eq!(both.of("other.example/org/name"), None);
         assert!(both.has_name("there.example/org/name") && !both.has_name("a/b/c/d"));
+        // An empty host is no host, and not Hugging Face's.
+        assert!(!both.has_name("/org/name"));
         assert!(!both.has_name("there.example/org/na..me") && !both.has_name("org"));
 
         assert_eq!(both.title("org/name"), "Here");

@@ -9,7 +9,9 @@
 /// `host/org/name`.
 pub fn split_host(repo: &str) -> (Option<&str>, &str) {
     match repo.split_once('/') {
-        Some((host, name)) if name.split('/').count() == 2 => (Some(host), name),
+        Some((host, name)) if !host.is_empty() && name.split('/').count() == 2 => {
+            (Some(host), name)
+        }
         _ => (None, repo),
     }
 }
@@ -123,6 +125,7 @@ mod tests {
         let there = split_host("hub.example/org/name");
         assert_eq!(there, (Some("hub.example"), "org/name"));
         assert_eq!(split_host("a/b/c/d"), (None, "a/b/c/d"));
+        assert_eq!(split_host("/org/name"), (None, "/org/name"));
     }
 
     #[test]
