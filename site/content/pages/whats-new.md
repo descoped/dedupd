@@ -6,6 +6,19 @@ lead: "Changes in each version of dedupd, newest first."
 order: 4
 ---
 
+## Models in the ModelScope cache
+
+*v0.11.0, December 22, 2026*
+
+Models from ModelScope can be activated in `~/.cache/modelscope`, the folder that ModelScope's own tools read.
+
+- `modelscope` and `mlx_lm` load an activated model without downloading it again
+- Models that these tools downloaded are added to the library, and duplicates are replaced with APFS clones
+- `dedupd pull modelscope.cn/<organization>/<model> --for modelscope` in Terminal
+- The Library, Favorites and `dedupd list` have a Source column: Hugging Face or ModelScope
+
+`mlx_lm` reads the ModelScope cache when `MLXLM_USE_MODELSCOPE=True` is set. vLLM reads it too, but has not been tested with dedupd.
+
 ## Reorganized command line
 
 *v0.10.0, December 22, 2026*

@@ -32,7 +32,7 @@ export const home: Home = {
   find: {
     heading: 'Models from Hugging Face and ModelScope',
     paragraphs: [
-      'Select the site in the Source menu and search by name, format and task. A weights file that both sites publish has the same SHA-256 and is stored once.',
+      'Select the site in the Source menu and search by name, format and task. A weights file that both sites publish has the same SHA-256 and is stored once. Models from ModelScope can also be activated in the ModelScope cache, which ModelScope’s own tools and mlx_lm read.',
       'The Library shows the GGUF and MLX editions of a model in one row. If one edition runs in all your apps for the model, dedupd names it and shows the disk space you free by deleting the others.',
     ],
     link: { label: 'What works with each site', href: '/compatibility/#model-sources' },

@@ -36,7 +36,14 @@ Paste the URL of the model's page, or write its name with the host in front:
 dedupd pull modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q2_K --for ollama,bionic
 ```
 
-The Library and Favorites mark the model with ModelScope. In Ollama it is listed as `modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF`. No account is needed. Models that need a login or accepted terms are not supported.
+The Source column of the Library and Favorites shows ModelScope. In Ollama it is listed as `modelscope.cn/Qwen/Qwen2.5-0.5B-Instruct-GGUF`. No account is needed. Models that need a login or accepted terms are not supported.
+
+To load a model with ModelScope's own tools or `mlx_lm`, activate it in the ModelScope cache (`~/.cache/modelscope`):
+
+```sh
+dedupd pull modelscope.cn/mlx-community/SmolLM-135M-Instruct-4bit --for modelscope
+MLXLM_USE_MODELSCOPE=True mlx_lm.generate --model mlx-community/SmolLM-135M-Instruct-4bit --prompt "Hello"
+```
 
 ## Save favorites
 
@@ -44,7 +51,7 @@ Select the star beside a model's name to add it to the Favorites screen. If you 
 
 ## Deduplicate existing models
 
-The daemon scans the model folders of Ollama, LM Studio, Bionic and the Hugging Face cache when they change and every 5 minutes. It hashes new files, clones them into the store and replaces duplicates with APFS clones of identical content.
+The daemon scans the model folders of Ollama, LM Studio and Bionic, and the Hugging Face and ModelScope caches, when they change and every 5 minutes. It hashes new files, clones them into the store and replaces duplicates with APFS clones of identical content.
 
 The Storage screen shows the disk space saved. Use `df` to verify it. Finder and `du` can count each clone at full size.
 
