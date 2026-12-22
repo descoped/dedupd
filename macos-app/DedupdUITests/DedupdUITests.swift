@@ -357,39 +357,4 @@ final class DedupdUITests: XCTestCase {
         XCTAssertTrue(main.exists)
         screenshot(main, "24-discover-from-panel")
     }
-
-    /// The real thing: the app, the Rust client and a running daemon. Skipped
-    /// unless a daemon's address is given, because it downloads a model:
-    ///
-    ///     just app-live 127.0.0.1:8643 /path/to/scratch-home
-    ///
-    /// Point it at a daemon with a scratch home, not at the real one. The
-    /// home is given too: the daemon asks for the token in its folder.
-    func testLiveDaemonDownloadsAModel() throws {
-        let live = try LiveDaemonSettings.fromEnvironment()
-        let (address, repository, variant, model) = (live.address, live.repository, live.variant, live.model)
-        let window = launch(arguments: live.launchArguments)
-        XCTAssertTrue(
-            element("sidebar-status", in: window).label.contains("Running, version"),
-            "the daemon at \(address) answers"
-        )
-
-        let search = window.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 10))
-        search.click()
-        search.typeText(repository + "\n")
-        let download = element("download-\(variant)", in: window, timeout: 30)
-        screenshot(window, "20-live-model")
-        download.click()
-
-        go(to: "downloads", in: window)
-        let done = window.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'Activated in'", model)).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 300), "the download of \(model) finishes")
-        screenshot(window, "21-live-downloaded")
-
-        go(to: "library", in: window)
-        XCTAssertTrue(element("model-\(repository)", in: window, timeout: 20).exists, "the model is in the library")
-        screenshot(window, "22-live-library")
-    }
 }

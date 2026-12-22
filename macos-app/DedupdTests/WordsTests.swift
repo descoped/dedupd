@@ -86,9 +86,19 @@ struct WordsTests {
         #expect(realSources.page(there)?.absoluteString == "https://modelscope.cn/models/org/Repo-GGUF")
         #expect(RepoName.name(there) == "Repo-GGUF" && RepoName.organisation(there) == "org")
         #expect(realSources.title(of: there) == "ModelScope" && realSources.title(of: "org/r") == "Hugging Face")
+        #expect(realSources.mark(of: [there]) == "ModelScope", "a list says which model is not from Hugging Face")
+        #expect(realSources.mark(of: ["org/r"]) == nil && realSources.mark(of: [there, "org/r"]) == nil)
+        #expect(ModelSources().mark(of: [there]) == nil)
         #expect(realSources.each("or", \.title) == "Hugging Face or ModelScope")
         #expect(realSources.all.first?.host.isEmpty == true)
         #expect(ModelSources().page("org/r") == nil && ModelSources().title(of: "org/r") == "the source")
+    }
+
+    @Test("A model's state names the source it is compared with")
+    func stateAtSource() {
+        #expect(ModelHealth.different.label(source: "ModelScope") == "Differs from ModelScope")
+        #expect(ModelHealth.goneUpstream.label(source: "Hugging Face") == "Gone from Hugging Face")
+        #expect(LibraryRow(FixtureData.models[0]).healthRepo == FixtureData.models[0].repo)
     }
 
     @Test("What a deactivation removes, a folder's note and the token line")

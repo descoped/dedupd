@@ -115,9 +115,9 @@ app-screenshots:
     PY
     echo "Screenshots saved to macos-app/$OUT_DIR"
 
-# End to end against a running daemon: the app finds a model, downloads it and lists it. Use a daemon with a scratch home.
-app-live address home model="bartowski/SmolLM2-135M-Instruct-GGUF:Q4_K_M": app-gen
-    cd macos-app && rm -rf build/LiveResults.xcresult && TEST_RUNNER_DEDUPD_LIVE_ADDRESS={{address}} TEST_RUNNER_DEDUPD_LIVE_HOME={{home}} TEST_RUNNER_DEDUPD_LIVE_MODEL={{model}} {{xcb}} -only-testing:DedupdUITests/DedupdUITests/testLiveDaemonDownloadsAModel -resultBundlePath build/LiveResults.xcresult test
+# End to end against a running daemon: a model from ModelScope, then the same one from Hugging Face. Use a daemon with a scratch home. Takes over the screen.
+app-live address home: app-gen
+    cd macos-app && rm -rf build/LiveResults.xcresult && TEST_RUNNER_DEDUPD_LIVE_ADDRESS={{address}} TEST_RUNNER_DEDUPD_LIVE_HOME={{home}} {{xcb}} -only-testing:DedupdUITests/DedupdSourceUITests/testLiveDaemonHasEverySource -resultBundlePath build/LiveResults.xcresult test
 
 # Build the app and start it in place of the one that runs; it appears in the menu bar
 app-run: app-build

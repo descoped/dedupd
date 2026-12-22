@@ -1,7 +1,7 @@
 //! The read-only queries behind the library view, the totals and the
 //! storage screen.
 
-use super::{Db, PROVIDER_HF, app_column, count, used_by, verify_counts};
+use super::{Db, PROVIDER_HF, app_column, count, used_by, verify_counts, verify_state};
 use anyhow::Result;
 use dedupd_api::app::App;
 use dedupd_api::daemon::{AppUsage, Repository};
@@ -133,8 +133,8 @@ impl Db {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let counts: (i64, i64, i64, i64) = conn.query_row(
             &format!(
-                "SELECT {} FROM placements WHERE repo_id = ?1",
-                verify_counts("verify_state")
+                "SELECT {} FROM placements p WHERE p.repo_id = ?1",
+                verify_counts(&verify_state())
             ),
             [repo_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
@@ -202,10 +202,11 @@ impl Db {
 
     /// Every app file that holds a repository's content.
     pub fn placements_of(&self, repo_id: i64) -> Result<Vec<Placement>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT app, path, rel_path, size, sha256, shared, verify_state, origin
-             FROM placements WHERE repo_id = ?1 ORDER BY app, rel_path, path",
-        )?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT p.app, p.path, p.rel_path, p.size, p.sha256, p.shared, {}, p.origin
+             FROM placements p WHERE p.repo_id = ?1 ORDER BY p.app, p.rel_path, p.path",
+            verify_state()
+        ))?;
         Ok(stmt
             .query_map([repo_id], |r| {
                 let origin: String = r.get(7)?;
@@ -362,7 +363,7 @@ impl Db {
                     r.id, r.archived_at IS NOT NULL
              FROM repos r LEFT JOIN placements p ON p.repo_id = r.id
              GROUP BY r.id ORDER BY r.provider, r.name",
-            verify_counts("p.verify_state")
+            verify_counts(&verify_state())
         ))?;
         let rows = stmt
             .query_map([], |r| {

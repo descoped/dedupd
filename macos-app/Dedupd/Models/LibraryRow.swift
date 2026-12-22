@@ -68,6 +68,9 @@ struct LibraryRow: Identifiable, Equatable {
         return order.first(where: states.contains) ?? .archived
     }
 
+    /// The repository that state is of.
+    var healthRepo: String { (models.first { $0.health == health } ?? lead).repo }
+
     var isArchived: Bool { models.allSatisfy(\.isArchived) }
 
     /// The rows for these repositories: one each, or one for each model,

@@ -21,6 +21,17 @@ struct ModelSources: Equatable, Sendable {
         source(of: repo)?.title ?? "the source"
     }
 
+    /// What to mark these repositories of one model with in a list: the name
+    /// of their source when it is another than Hugging Face, whose models
+    /// have plain names; nil when they are not all from one.
+    func mark(of repos: [String]) -> String? {
+        let found = Set(repos.compactMap { source(of: $0)?.id })
+        guard found.count == 1, let first = repos.first, let source = source(of: first), !source.host.isEmpty else {
+            return nil
+        }
+        return source.title
+    }
+
     /// `org/name`, without the source.
     func name(_ repo: String) -> String {
         guard let host = source(of: repo)?.host, !host.isEmpty else {

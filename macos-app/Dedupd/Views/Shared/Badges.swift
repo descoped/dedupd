@@ -218,23 +218,27 @@ struct AppBadges: View {
     }
 }
 
-/// A model's state against Hugging Face: a symbol and, when there is room,
+/// A model's state against its source: a symbol and, when there is room,
 /// the words.
 struct HealthLabel: View {
     let health: ModelHealth
+    /// What the model's source is called.
+    let source: String
     var showsText = true
+
+    private var label: String { health.label(source: source) }
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: health.symbol)
                 .foregroundStyle(health.tint)
             if showsText {
-                Text(health.label)
+                Text(label)
             }
         }
-        .help(health.label)
+        .help(label)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(health.label)
+        .accessibilityLabel(label)
     }
 }
 

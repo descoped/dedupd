@@ -58,7 +58,7 @@ struct LibraryTable: View {
             TableColumn("State") { row in
                 // The symbol alone; the words are in its tooltip and in the
                 // inspector, so the column stays narrow beside it.
-                HealthLabel(health: row.health, showsText: false)
+                HealthLabel(health: row.health, source: daemon.sources.title(of: row.healthRepo), showsText: false)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
             .width(TableWidth.state)
@@ -98,7 +98,8 @@ struct LibraryTable: View {
             detail: row.lead.meta.license ?? "",
             comfortable: settings.density == .comfortable,
             fit: row.lead.fit,
-            editions: row.models.count
+            editions: row.models.count,
+            source: daemon.sources.mark(of: row.models.map(\.repo))
         )
         .background(RowShade(color: settings.rowColors.shade(verdict.tone)))
         .accessibilityIdentifier(row.isFamily ? row.id : "model-\(row.repo)")

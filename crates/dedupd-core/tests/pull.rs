@@ -175,6 +175,11 @@ async fn pull_places_into_three_apps_and_survives_upstream_removal() {
     assert_eq!(out.commit, COMMIT);
     assert!(out.notes.is_empty(), "{:?}", out.notes);
     assert_placed(&up, &e.dirs);
+    // Every file is what the provider gave, the settings it makes for
+    // Ollama included.
+    let totals = e.db().repositories().unwrap().remove(0);
+    assert_eq!((totals.unchecked, totals.not_upstream), (0, 0));
+    assert_eq!(totals.verified, totals.files);
     // The store's own files stay read-only.
     let blob = e.store.blob_path(&sha256(&up.weights));
     assert_eq!(fs::metadata(&blob).unwrap().mode() & 0o222, 0);

@@ -461,7 +461,7 @@ async fn cmd_pull(
         out.files,
         human(out.bytes),
         if out.from_archive {
-            " (from the kept copy; Hugging Face was not used)"
+            " (from the kept copy; nothing was asked online)"
         } else {
             ""
         }

@@ -30,11 +30,16 @@ struct ModelNameCell: View {
     var fit: Fit?
     /// How many editions of the model the row stands for.
     var editions = 1
+    /// The site the model is from, when it is not Hugging Face.
+    var source: String?
 
     var body: some View {
         HStack(spacing: 6) {
             names
                 .opacity(fit?.state.isDimmed == true ? 0.55 : 1)
+            if let source {
+                Tag(text: source)
+            }
             if editions > 1 {
                 Tag(text: Editions.count(editions))
             }
@@ -47,6 +52,7 @@ struct ModelNameCell: View {
     private var label: String {
         var words = "\(organisation)/\(name)"
         if comfortable, !detail.isEmpty { words += ", \(detail)" }
+        if let source { words += ", \(source)" }
         if editions > 1 { words += ", \(Editions.count(editions))" }
         return words
     }

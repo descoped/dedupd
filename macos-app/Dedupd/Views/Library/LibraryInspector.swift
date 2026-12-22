@@ -4,6 +4,7 @@ import SwiftUI
 /// Everything about the model selected in the library.
 struct LibraryInspector: View {
     @Environment(LibraryStore.self) private var library
+    @Environment(DaemonStore.self) private var daemon
     @State private var tab = InspectorTab.overview
 
     var body: some View {
@@ -11,7 +12,7 @@ struct LibraryInspector: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     ModelHeader(repo: model.repo, meta: model.meta)
-                    HealthLabel(health: model.health)
+                    HealthLabel(health: model.health, source: daemon.sources.title(of: model.repo))
                         .font(.callout)
                     Picker("Section", selection: $tab) {
                         ForEach(InspectorTab.allCases) { tab in

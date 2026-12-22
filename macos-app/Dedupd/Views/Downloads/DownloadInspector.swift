@@ -42,7 +42,7 @@ struct DownloadInspector: View {
                             FactRow("Goes into", job.appList)
                             if let commit = job.commit { FactRow("Revision", String(commit.prefix(12)), monospaced: true) }
                             if !job.include.isEmpty { FactRow("Only files", job.include.joined(separator: ", ")) }
-                            if job.offline { FactRow("Source", "Archive only, without contacting Hugging Face") }
+                            if job.offline { FactRow("Source", "Kept files only, nothing asked online") }
                             FactRow("Asked for", TimeFormat.full(TimeFormat.date(epoch: job.createdAt)))
                             if let finished = job.finishedAt {
                                 FactRow("Finished", TimeFormat.full(TimeFormat.date(epoch: finished)))
