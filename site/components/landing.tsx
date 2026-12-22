@@ -12,7 +12,7 @@ function Example({ example }: Readonly<{ example: Home['save']['example'] }>): R
   return (
     <figure className="example">
       <div className="example-case">
-        <p className="example-title">Separate copies</p>
+        <p className="example-title">Without dedupd</p>
         {example.apps.map((app) => (
           <div className="example-row" key={app}>
             <span className="example-app">{app}</span>
@@ -24,7 +24,7 @@ function Example({ example }: Readonly<{ example: Home['save']['example'] }>): R
         </p>
       </div>
       <div className="example-case example-case-after">
-        <p className="example-title">APFS clones</p>
+        <p className="example-title">With dedupd</p>
         <div className="example-row">
           <span className="example-app">Store</span>
           <span className="bar bar-full bar-store">{example.gb} GB</span>
@@ -71,15 +71,19 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
   return (
     <>
       <section className="hero">
-        <h1>{hero.title}</h1>
+        <h1>
+          {hero.title.map((line) => (
+            <span key={line}>{line} </span>
+          ))}
+        </h1>
         <p className="hero-lead">{hero.lead}</p>
         <div className="hero-actions">
           <a className="button" href={download}>
             {hero.primary}
           </a>
-          <a className="button button-quiet" href="#save">
-            {hero.secondary}
-          </a>
+          <Link className="button button-quiet" href={hero.secondary.href}>
+            {hero.secondary.label}
+          </Link>
         </div>
         <p className="hero-note">{hero.note}</p>
         <div className="hero-shot">
@@ -135,6 +139,9 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
           {fit.paragraphs.map((text) => (
             <p key={text}>{text}</p>
           ))}
+          <p>
+            <Link href={fit.link.href}>{fit.link.label}</Link>
+          </p>
         </div>
         <Shot
           name="discover"
@@ -151,6 +158,9 @@ export async function Landing({ home }: Readonly<{ home: Home }>): Promise<React
         {keep.paragraphs.map((text) => (
           <p key={text}>{text}</p>
         ))}
+        <p>
+          <Link href={keep.link.href}>{keep.link.label}</Link>
+        </p>
       </section>
     </>
   )

@@ -7,7 +7,7 @@
   "scripts": {
     "copy-images": "node scripts/copy-images.mjs",
     "dev": "pnpm run copy-images && pnpm run download && next dev --port 3000",
-    "build": "pnpm run copy-images && pnpm run download && next build",
+    "build": "pnpm run copy-images && pnpm run download && next build && node scripts/redirects.mjs",
     "download": "node scripts/download-link.mjs"
   },
   "dependencies": {

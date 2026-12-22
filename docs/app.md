@@ -1,8 +1,6 @@
 ---
 title: "The macOS app"
 description: "The screens of the dedupd menu bar app: Library, Discover, Favorites, Downloads, Activity, Storage and Daemon."
-group: Guide
-order: 2
 ---
 
 # The macOS app

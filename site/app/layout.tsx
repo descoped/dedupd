@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Analytics } from '../components/analytics'
+import { SiteHeader } from '../components/site-header'
 import { site } from '../lib/krantho'
 import './globals.css'
 
@@ -31,7 +32,13 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        {children}
+        <a className="skip" href="#main">
+          Skip to content
+        </a>
+        <SiteHeader />
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
         <footer className="site-footer">
           <div className="site-footer-inner">
             <span>
@@ -39,7 +46,9 @@ export default function RootLayout({
               <a href="https://github.com/descoped/dedupd/blob/main/LICENSE">MIT License</a>
             </span>
             <span>
-              Built with <a href="https://krantho.com">Krantho</a>
+              <a href="https://github.com/descoped/dedupd/tree/main/docs">Technical reference</a> ·{' '}
+              <a href="https://github.com/descoped/dedupd/issues">Report a problem</a> · Built with{' '}
+              <a href="https://krantho.com">Krantho</a>
             </span>
           </div>
         </footer>

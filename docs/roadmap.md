@@ -1,8 +1,6 @@
 ---
 title: "Roadmap"
 description: "Available features and planned work: the catalogue, ModelScope, Linux with NVIDIA GPUs and more apps."
-group: Project
-order: 7
 ---
 
 # Roadmap

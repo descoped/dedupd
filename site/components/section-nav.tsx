@@ -1,45 +1,53 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /**
- * The links of the landing page's header: each points at a section, and the
- * link of the section in view is marked as the page scrolls.
+ * The sections of the page being read, in a bar that stays under the header.
+ * The section in view is marked as the page scrolls. `title` is the heading's
+ * own HTML, from the site's own files.
  */
-export function SectionNav({ items }: Readonly<{ items: { id: string; label: string }[] }>): React.ReactElement {
-  const [active, setActive] = useState('')
+export function SectionNav({ items }: Readonly<{ items: { id: string; title: string }[] }>): React.ReactElement {
+  const [active, setActive] = useState(items[0]?.id ?? '')
+  const list = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
-    const sections = items
-      .map((item) => document.getElementById(item.id))
-      .filter((el): el is HTMLElement => el !== null)
-    // The section that crosses the line a third of the way down the window
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActive(entry.target.id)
-        }
-      },
-      { rootMargin: '-30% 0px -65% 0px' },
-    )
-    sections.forEach((section) => observer.observe(section))
-    const top = () => {
-      if (window.scrollY < 200) setActive('')
+    const ids = items.map((item) => item.id)
+    const mark = () => {
+      const atFoot = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4
+      // The last section whose top has passed a line a quarter down the window
+      const passed = ids.filter((id) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < window.innerHeight / 4)
+      setActive((atFoot ? ids.at(-1) : passed.at(-1)) ?? ids[0] ?? '')
     }
-    window.addEventListener('scroll', top, { passive: true })
+    mark()
+    window.addEventListener('scroll', mark, { passive: true })
+    window.addEventListener('resize', mark)
     return () => {
-      observer.disconnect()
-      window.removeEventListener('scroll', top)
+      window.removeEventListener('scroll', mark)
+      window.removeEventListener('resize', mark)
     }
   }, [items])
 
+  // On a narrow screen the bar scrolls sideways: keep the marked link in it
+  useEffect(() => {
+    const bar = list.current
+    const link = bar?.querySelector<HTMLElement>('[aria-current]')
+    if (bar && link) bar.scrollTo({ left: link.offsetLeft - bar.clientWidth / 2 + link.offsetWidth / 2 })
+  }, [active])
+
   return (
-    <>
-      {items.map((item) => (
-        <a key={item.id} className="top-anchor" href={`#${item.id}`} aria-current={active === item.id ? 'location' : undefined}>
-          {item.label}
-        </a>
-      ))}
-    </>
+    <nav className="sections" aria-label="On this page">
+      <ul ref={list}>
+        {items.map((item) => (
+          <li key={item.id}>
+            <a
+              href={`#${item.id}`}
+              aria-current={active === item.id ? 'location' : undefined}
+              dangerouslySetInnerHTML={{ __html: item.title }}
+            />
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }
